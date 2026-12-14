@@ -113,7 +113,7 @@ export function shiftSky(y, tm) {
       ctx.drawImage(backdrop[3], left, i, width, 2, left + drift, i, width, 2)
     }
   }
-  ctx.drawImage(backdrop[4], 0, 0)
+  if (!horizon.openWater) ctx.drawImage(backdrop[4], 0, 0)
   // Move only the upper branches. The trunks stay planted on both banks.
   const breeze = Math.sin(time * 1.45) + 0.45 * Math.sin(time * 0.64)
   for (let bank = 0; bank < 2; bank++) {
@@ -135,13 +135,14 @@ export function sunset(layout, variant = 0) {
   phone = layout.phone
   pad = layout.pad
   const rise = layout.rise
+  const stage = layout.stage
   let m = cv.closest('.phone'),
-    W = (cv.width = (m ? 195 : 512) + 2 * pad),
-    H = (cv.height = m ? 370 + rise / 2 : 320),
-    y0 = m ? H - 76 : 231,
-    sx = (m ? 138 : 380) + pad,
-    sy = m ? H - 137 : 139,
-    sz = m ? 39 : 61,
+    W = (cv.width = stage?.width ?? (m ? 195 : 512) + 2 * pad),
+    H = (cv.height = stage?.height ?? (m ? 370 + rise / 2 : 320)),
+    y0 = stage ? Math.round(H * 0.7) : m ? H - 76 : 231,
+    sx = stage ? Math.round(W * 0.825) : (m ? 138 : 380) + pad,
+    sy = stage ? Math.round(H * (m ? 0.535 : 0.492)) : m ? H - 137 : 139,
+    sz = stage ? Math.round(H * (m ? 0.084 : 0.146)) : m ? 39 : 61,
     ct = cv.getContext('2d')
   backdrop = []
   lastScroll = -1
@@ -250,8 +251,8 @@ export function sunset(layout, variant = 0) {
     f([glow, sun, pal[5], '#ae7780'][j % 4], x - w / 2, y0 + 3 + k * 90, w, 1 + R())
   }
   saveLayer()
-  let cliff = (m ? 80 : 259) + pad,
-    gy = H - (m ? 31 : 39)
+  let cliff = stage ? Math.round(0.22 * W) : (m ? 80 : 259) + pad,
+    gy = stage ? H + 10 : H - (m ? 31 : 39)
   for (let x = 0; x < cliff; x++) {
     let u = Math.sin(x * 0.052) * 1.3 + Math.sin(x * 0.21) * 0.9
     if (x > cliff - 68) u = 0
@@ -272,6 +273,6 @@ export function sunset(layout, variant = 0) {
     pine(W - offset, H + 9, 27 + R() * (m ? 43 : 78) + Math.min(span - offset, 85) * 0.36, '#11172e')
   }
   saveLayer()
-  horizon = { W, H, sx, sy, sz, y0, gy, cliff }
+  horizon = { W, H, sx, sy, sz, y0, gy, cliff, openWater: !!stage }
   skyFrame = -1
 }

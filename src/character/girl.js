@@ -322,7 +322,7 @@ const movement = {
   fall: motionRows.fall.map(movementFrame),
   land: movementFrame(motionRows.land),
 }
-function currentFrame(p, walk, landing, tm) {
+export function currentFrame(p, walk, landing, tm) {
   if (choice === celebration) return celebrationFrames[Math.floor(idleAge * 10)]
   if (walk) {
     if (!p.jump) return movement.run[Math.floor(tm * 14) % 8]

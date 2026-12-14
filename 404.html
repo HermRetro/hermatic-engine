@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#101939" />
+    <title>Page not found – HermRetro</title>
+    <link rel="icon" href="/favicon.png" />
+    <link rel="stylesheet" href="/src/world/world.css" />
+    <style>
+      body {
+        margin: 0;
+        color: #fff6d9;
+        background: #101939;
+        text-align: center;
+        font:
+          700 1rem system-ui,
+          sans-serif;
+      }
+      main {
+        position: relative;
+        isolation: isolate;
+        min-height: 100svh;
+        overflow: hidden;
+        display: grid;
+        place-content: start center;
+      }
+      img {
+        position: absolute;
+        z-index: -1;
+        bottom: 0;
+        left: 50%;
+        transform: translateX(-50%);
+        height: 100%;
+        width: 100%;
+        object-fit: cover;
+        object-position: 50% bottom;
+        image-rendering: pixelated;
+      }
+      #fallback h1 {
+        margin: 8svh 0 1.5rem;
+        font-size: clamp(1.3rem, 4vw, 2rem);
+        text-shadow: 0 4px #131735;
+      }
+      #fallback span {
+        display: block;
+        font: 900 clamp(4rem, 16svh, 10rem)/1 monospace;
+        text-shadow: 0 0.05em #131735;
+        color: #ffcf8d;
+      }
+      #fallback a {
+        justify-self: center;
+        color: #241d36;
+        background: #ffce85;
+        border-radius: 3px;
+        box-shadow:
+          0 4px #82564e,
+          0 7px #11142e;
+        padding: 1rem 1.5rem;
+        text-decoration: none;
+        margin-bottom: 2rem;
+      }
+      @media (max-height: 520px) {
+        #fallback h1 {
+          margin: 4svh 0 0.6rem;
+          font-size: 1.2rem;
+        }
+        #fallback span {
+          font-size: 16svh;
+        }
+        #fallback a {
+          padding: 0.7rem 1rem;
+        }
+      }
+      a:focus-visible {
+        outline: 3px solid #fff6d9;
+        outline-offset: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="fallback">
+      <img src="/sunset.png" alt="" />
+      <h1><span>404</span>Page not found</h1>
+      <a href="/">Back to HermRetro</a>
+    </main>
+    <main id="scene" hidden aria-label="World 4-04">
+      <div id="F" aria-hidden="true"><canvas></canvas></div>
+      <canvas id="game" aria-hidden="true"></canvas><canvas id="avatar" aria-hidden="true"></canvas>
+      <header id="hud">
+        <a href="/">HERM<span>RETRO</span></a>
+        <div id="progress" role="img" aria-label="Room 1 of 3"><i></i><i></i><i></i></div>
+        <div id="score" aria-live="polite">
+          <svg viewBox="0 0 12 16">
+            <path fill="#b97834" d="M4 0h4v1h2v2h1v2h1v6h-1v2h-1v2H8v1H4v-1H2v-2H1v-2H0V5h1V3h1V1h2Z" />
+            <path fill="#ffce56" d="M4 1h3v1h2v2h1v8H9v2H7v1H4v-1H3v-2H2V4h1V2h1Z" />
+            <path fill="#fff4b3" d="M3 4h1v7H3z" />
+            <path fill="#c2893d" d="M6 4h1v8H6z" />
+          </svg>
+          <div id="counter">0/3</div>
+        </div>
+        <button id="pause" aria-label="Pause" title="Pause (Esc)">
+          <svg viewBox="0 0 16 16"><path d="M3 2h4v12H3zM9 2h4v12H9z" /></svg>
+        </button>
+        <button id="reset" aria-label="Restart" title="Restart (R)">
+          <svg viewBox="0 0 16 16">
+            <path
+              d="M6 1h6v1h2v2h1v8h-1v2h-2v1H5v-1H3v-2H2v-2h2v1h1v1h1v1h5v-1h1v-1h1V5h-1V4h-1V3H6v1H5v1h3v2H1V0h2v3h1V2h2Z"
+            />
+          </svg>
+        </button>
+        <button id="night" aria-label="Switch to moonlight" title="Moonlight">
+          <svg id="moon" viewBox="0 0 16 16">
+            <path
+              d="M6 0h4v2H8v2H7v4h1v1h1v1h2v1h3V9h2v3h-1v1h-1v1h-2v1H5v-1H3v-1H2v-2H1V9H0V5h1V3h2V2h1V1h2Z"
+            /></svg
+          ><svg id="sun" viewBox="0 0 16 16">
+            <path
+              d="M7 0h2v3H7zm0 13h2v3H7zM0 7h3v2H0zm13 0h3v2h-3zM5 4h6v1h1v6h-1v1H5v-1H4V5h1ZM1 2h2v2H1zm12 0h2v2h-2zM1 12h2v2H1zm12 0h2v2h-2z"
+            />
+          </svg>
+        </button>
+      </header>
+      <h1 id="message" aria-live="polite">Level not found</h1>
+      <div id="time" hidden></div>
+      <div id="result" hidden>
+        <div id="record"></div>
+        <button id="again">Play again</button>
+      </div>
+      <a id="home" href="/"
+        ><svg viewBox="0 0 16 16">
+          <path
+            d="M7 1h2v1h1v1h1v1h1V3h2v4h1v1h1v2h-2v5H9v-5H7v5H2v-5H0V8h1V7h1V6h1V5h1V4h1V3h1V2h1Z"
+          /></svg
+        >Return home</a
+      >
+      <div class="pad move">
+        <button data-key="left" aria-label="Move left" aria-keyshortcuts="A" title="Move left (A)">
+          <svg aria-hidden="true" viewBox="0 0 12 12">
+            <path d="M5 1h2v2H5v2h7v2H5v2h2v2H5V9H3V7H1V5h2V3h2Z" /></svg
+          ><span>A</span></button
+        ><button data-key="right" aria-label="Move right" aria-keyshortcuts="D" title="Move right (D)">
+          <svg aria-hidden="true" viewBox="0 0 12 12">
+            <path d="M5 1h2v2H5v2h7v2H5v2h2v2H5V9H3V7H1V5h2V3h2Z" /></svg
+          ><span>D</span>
+        </button>
+      </div>
+      <div class="pad jump">
+        <button data-key="drop" aria-label="Drop through" aria-keyshortcuts="S" title="Drop through (S)">
+          <svg aria-hidden="true" viewBox="0 0 12 12">
+            <path d="M5 1h2v2H5v2h7v2H5v2h2v2H5V9H3V7H1V5h2V3h2Z" /></svg
+          ><span>S</span></button
+        ><button data-key="jump" aria-label="Jump" aria-keyshortcuts="Space" title="Jump (Space)">
+          <svg aria-hidden="true" viewBox="0 0 12 12">
+            <path d="M5 1h2v2H5v2h7v2H5v2h2v2H5V9H3V7H1V5h2V3h2Z" /></svg
+          ><span>Space</span>
+        </button>
+      </div>
+    </main>
+    <script type="module" src="/src/world/main.js"></script>
+  </body>
+</html>
