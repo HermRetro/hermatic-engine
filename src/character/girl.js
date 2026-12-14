@@ -84,8 +84,9 @@ const sideSteps = [
 ]
 const danceCycle = sideSteps.map(([side, level]) => celebrationFrame(side, level))
 const celebrationFrames = [...danceCycle, ...danceCycle, danceCycle[0]]
+const watching = idleNames.length + 1
 const celebration = idleNames.length
-const loops = [3, 2.1, 2.5, 2.4, 3.1, 2.3, 2.6, 3.4, 3.6, 5.4, 3.8, celebrationFrames.length / 10]
+const loops = [3, 2.1, 2.5, 2.4, 3.1, 2.3, 2.6, 3.4, 3.6, 5.4, 3.8, celebrationFrames.length / 10, 2.2]
 const firefly = idleNames.indexOf('Firefly')
 /** @type {Array<[number, number, ...string[]] | null>} */
 const sleeveFrames = [
@@ -152,9 +153,10 @@ let prevFrame,
   choice = motion.matches ? -1 : firefly,
   idleAge = 0,
   wait = 1.6,
+  lastLook = -10,
   lastUsed = idleNames.map(() => -100)
 if (!motion.matches) lastUsed[firefly] = 0
-export function idleUpdate(dt, walk, arrived, tm) {
+export function idleUpdate(dt, walk, arrived, tm, atStudio) {
   const reduce = motion.matches
   if (reduce) {
     choice = -1
@@ -173,8 +175,13 @@ export function idleUpdate(dt, walk, arrived, tm) {
     const options = idleNames.flatMap((_, i) =>
       tm - lastUsed[i] < (i < 4 ? 10 : i < 8 ? 23 : 40) ? [] : Array(i < 4 ? 5 : i < 8 ? 3 : 1).fill(i),
     )
-    choice = options[Math.floor(Math.random() * options.length)] ?? 0
-    lastUsed[choice] = tm
+    if (atStudio && tm - lastLook >= 8) {
+      choice = watching
+      lastLook = tm
+    } else {
+      choice = options[Math.floor(Math.random() * options.length)] ?? 0
+      lastUsed[choice] = tm
+    }
     idleAge = 0
   }
   if (choice >= 0 && idleAge >= loops[choice]) {
@@ -206,7 +213,7 @@ function frameFor(act, tick, blink) {
   const nod = round(
     act === 0
       ? (1 - beat) * 1.6 * v
-      : act === 6
+      : act === 6 || act === watching
         ? 3 * v
         : act === 7 || act === 4
           ? -2 * v
@@ -230,7 +237,7 @@ function frameFor(act, tick, blink) {
       } else
         for (let j = 0; j < 6; j++)
           for (let i = 0; i < (x === 20 && j < 2 ? 5 : 4); i++) {
-            const y = j + 24 - (act === 7 && v > 0.6 ? 1 : 0)
+            const y = j + 24 + (act === watching && v > 0.5 ? 1 : 0) - (act === 7 && v > 0.6 ? 1 : 0)
             g[y][x + glance + i] = 'K'
           }
     }
