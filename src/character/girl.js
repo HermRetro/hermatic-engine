@@ -3,19 +3,19 @@ import { clamp, lerp, ease } from '../math.js'
 import { canvas, sprite, outlined } from '../pixels.js'
 import motionRows from './movement.json'
 import faceRows from './portrait.json'
-const idleNames = [
-  'Music bob',
-  'Hair flutter',
-  'Weight shift',
-  'Foot tap',
-  'Stretch',
-  'Curious glance',
-  'Edge peek',
-  'Sunset gaze',
-  'Dance',
-  'Sleep',
-  'Firefly',
+
+const idles = [
+  { name: 'Music bob', duration: 3, cooldown: 10, weight: 5 },
+  { name: 'Hair flutter', duration: 2.1, cooldown: 10, weight: 5 },
+  { name: 'Weight shift', duration: 2.5, cooldown: 10, weight: 5 },
+  { name: 'Foot tap', duration: 2.4, cooldown: 10, weight: 5 },
+  { name: 'Curious glance', duration: 2.3, cooldown: 23, weight: 3 },
+  { name: 'Edge peek', duration: 2.6, cooldown: 23, weight: 3 },
+  { name: 'Sunset gaze', duration: 3.4, cooldown: 23, weight: 3 },
+  { name: 'Sleep', duration: 5.4, cooldown: 40, weight: 1 },
+  { name: 'Firefly', duration: 3.8, cooldown: 40, weight: 1 },
 ]
+
 function celebrationFrame(side, level) {
   const pic = canvas(104, 104),
     c = pic.getContext('2d'),
@@ -84,10 +84,10 @@ const sideSteps = [
 ]
 const danceCycle = sideSteps.map(([side, level]) => celebrationFrame(side, level))
 const celebrationFrames = [...danceCycle, ...danceCycle, danceCycle[0]]
-const watching = idleNames.length + 1
-const celebration = idleNames.length
-const loops = [3, 2.1, 2.5, 2.4, 3.1, 2.3, 2.6, 3.4, 3.6, 5.4, 3.8, celebrationFrames.length / 10, 2.2]
-const firefly = idleNames.indexOf('Firefly')
+const celebration = idles.length
+const watching = celebration + 1
+const loops = [...idles.map((idle) => idle.duration), celebrationFrames.length / 10, 2.2]
+const firefly = idles.findIndex((idle) => idle.name === 'Firefly')
 /** @type {Array<[number, number, ...string[]] | null>} */
 const sleeveFrames = [
   null,
@@ -154,7 +154,7 @@ let prevFrame,
   idleAge = 0,
   wait = 1.6,
   lastLook = -10,
-  lastUsed = idleNames.map(() => -100)
+  lastUsed = idles.map(() => -100)
 if (!motion.matches) lastUsed[firefly] = 0
 export function idleUpdate(dt, walk, arrived, tm, atStudio) {
   const reduce = motion.matches
@@ -172,13 +172,13 @@ export function idleUpdate(dt, walk, arrived, tm, atStudio) {
 
   idleAge += dt
   if (choice < 0 && idleAge > wait) {
-    const options = idleNames.flatMap((_, i) =>
-      tm - lastUsed[i] < (i < 4 ? 10 : i < 8 ? 23 : 40) ? [] : Array(i < 4 ? 5 : i < 8 ? 3 : 1).fill(i),
-    )
     if (atStudio && tm - lastLook >= 8) {
       choice = watching
       lastLook = tm
     } else {
+      const options = idles.flatMap(({ cooldown, weight }, i) =>
+        tm - lastUsed[i] < cooldown ? [] : Array(weight).fill(i),
+      )
       choice = options[Math.floor(Math.random() * options.length)] ?? 0
       lastUsed[choice] = tm
     }
@@ -205,17 +205,18 @@ function frameFor(act, tick, blink) {
   const lift = act === firefly ? clamp(Math.min(tick - 5, 33 - tick), 0, 5) : 0
   const tilt = 2 * Math.min(2, lift)
   if (lift) tuckHair(g, lift)
-  const dance = act === 8,
-    sleep = act === 9,
-    smile = dance || (act === firefly && tick > 17 && tick < 26)
-  const down = round(dance ? -4 * Math.abs(beat) * v : 0)
-  const sway = round(act === 2 ? 3 * v : act === 6 ? -6 * v : dance ? 4 * beat * v : sleep ? -2 * v : 0)
+  const name = idles[act]?.name
+  const sleep = name === 'Sleep'
+  const smile = act === firefly && tick > 17 && tick < 26
+  const sway = round(
+    name === 'Weight shift' ? 3 * v : name === 'Edge peek' ? -6 * v : sleep ? -2 * v : 0,
+  )
   const nod = round(
-    act === 0
+    name === 'Music bob'
       ? (1 - beat) * 1.6 * v
-      : act === 6 || act === watching
+      : name === 'Edge peek' || act === watching
         ? 3 * v
-        : act === 7 || act === 4
+        : name === 'Sunset gaze'
           ? -2 * v
           : sleep
             ? (4 + sin(6 * pi * u)) * v
@@ -225,19 +226,22 @@ function frameFor(act, tick, blink) {
                 ? tick
                 : 0,
   )
-  const breeze = round(act === 1 ? sin(6 * pi * u) * v * 5 : 0)
-  const closed =
-    blink || (sleep && u > 0.16 && u < 0.92) || (act === 4 && u > 0.24 && u < 0.76) || (dance && v > 0.7)
-  const glance = act === 5 ? round(v * (u < 0.45 ? -1 : 2)) : 0
+  const breeze = round(name === 'Hair flutter' ? sin(6 * pi * u) * v * 5 : 0)
+  const closed = blink || (sleep && u > 0.16 && u < 0.92)
+  const glance = name === 'Curious glance' ? round(v * (u < 0.45 ? -1 : 2)) : 0
   if (act !== firefly) {
     for (let y = 24; y <= 29; y++) for (let x = 11; x < 26; x++) g[y][x] = 'W'
     for (let x of [12, 20]) {
       if (closed) {
-        for (let i = 0; i < 5; i++) g[27 - (smile && i > 0 && i < 4 ? 1 : 0)][x + i] = 'K'
+        for (let i = 0; i < 5; i++) g[27][x + i] = 'K'
       } else
         for (let j = 0; j < 6; j++)
           for (let i = 0; i < (x === 20 && j < 2 ? 5 : 4); i++) {
-            const y = j + 24 + (act === watching && v > 0.5 ? 1 : 0) - (act === 7 && v > 0.6 ? 1 : 0)
+            const y =
+              j +
+              24 +
+              (act === watching && v > 0.5 ? 1 : 0) -
+              (name === 'Sunset gaze' && v > 0.6 ? 1 : 0)
             g[y][x + glance + i] = 'K'
           }
     }
@@ -253,62 +257,21 @@ function frameFor(act, tick, blink) {
     c.fillStyle = color
     c.fillRect(28 + round(x), 18 + round(y), w, h)
   }
-  function segment(a, b, r, col) {
-    const n = Math.max(1, Math.ceil(Math.hypot(a[0] - b[0], a[1] - b[1])))
-    for (let j = 0; j <= n; j++)
-      block(lerp(a[0], b[0], j / n) - r, lerp(a[1], b[1], j / n) - r, r * 2, r * 2, col)
-  }
-  function limb(points, leg = false) {
-    /** @type {Array<[number, string]>} */
-    const layers = [
-      [leg ? 6 : 4, 'white'],
-      [leg ? 4 : 2, 'black'],
-      [2, 'white'],
-    ]
-    for (const [r, color] of layers) {
-      if (leg || color === 'black' || r === 4)
-        for (let i = 1; i < points.length; i++) segment(points[i - 1], points[i], r, color)
-      const [x, y] = points.at(-1)
-      if (!leg && r === 2 && color === 'white') block(x - 2, y - 2, 4, 4, color)
-      if (leg && r !== 2) block(x - r - 3, y - r, 2 * r + 4, r * 2, color)
-    }
-  }
-  if (dance) {
-    for (const side of [1, -1]) {
-      const s = side * (beat * v)
-      const heel = round(70 + down - (s > 0 ? 10 : 2) * Math.abs(s))
-      const hip = 21 + side * 5
-      limb(
-        [
-          [hip, 55 + down],
-          [hip + Math.min(0, s * 9) - 2, 63 + down - 4 * Math.abs(s)],
-          [hip + s * 9, heel],
-        ],
-        true,
-      )
-    }
-  }
-  if (act === 4 && v > 0.05)
-    for (let side of [-1, 1])
-      limb([
-        [21 + side * 5, 48],
-        [21 + side * (9 + 19 * v), 48 - v * 6],
-        [21 + side * (9 + 21 * v), 55 - v * 32],
-      ])
   for (let y = 0; y < 76; y++) {
-    if (y >= 58 && dance) break
     const move = round(sway * clamp((58 - y) / 16, 0, 1)),
-      Y = y + round(down * clamp((76 - y) / 21, 0, 1)) + (y < 44 ? nod : 0)
+      Y = y < 44 ? y + nod : y
     for (let x = 0; x < 48; x++) {
       const ch = g[y][x]
       if (ch === '.') continue
       const flutter = y > 30 && y < 46 && x > 31 ? round((breeze * (y - 30)) / 15) : 0
       const tap =
-        act === 3 && x < 22 && y > 65 ? round((3 * Math.max(0, sin(u * 8 * pi)) * v * (y - 65)) / 10) : 0
+        name === 'Foot tap' && x < 22 && y > 65
+          ? round((3 * Math.max(0, sin(u * 8 * pi)) * v * (y - 65)) / 10)
+          : 0
       block(x + move + flutter + (y < 44 ? tilt : 0), Y - tap, 1, 1, ch === 'W' ? 'white' : 'black')
     }
   }
-  if (nod < 0) block(13 + sway, 44 + nod + down, 16, -nod, 'black')
+  if (nod < 0) block(13 + sway, 44 + nod, 16, -nod, 'black')
   if (act === firefly) fireflyGesture(tick, lift, block, c)
   if (sleep && v > 0.8)
     for (let j = 0; j < 2; j++) {
@@ -321,20 +284,12 @@ function frameFor(act, tick, blink) {
       block(x, y + 3, 2, 1, 'white')
       block(x, y + 4, 5, 1, 'white')
     }
-  if (act === 0 && v > 0.6) {
+  if (name === 'Music bob' && v > 0.6) {
     const x = 52 + round(2 * beat),
       y = 16 - round(8 * ((u * 3) % 1))
     block(x, y, 2, 7, '#ffcf8b')
     block(x + 1, y, 4, 2, '#ffcf8b')
     block(x - 3, y + 6, 5, 3, '#ffcf8b')
-  }
-  if (dance) {
-    const swing = beat * v
-    limb([
-      [27 + sway, 47 + down],
-      [27 + sway - 7 * swing, 52 + down],
-      [25 + sway - 14 * swing, 54 + down - 6 * Math.abs(swing)],
-    ])
   }
   cache.set(key, out)
   return out
