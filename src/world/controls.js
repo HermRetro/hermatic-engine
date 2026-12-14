@@ -6,12 +6,14 @@ const bindings = new Map([
   ['KeyD', 'right'],
   ['ArrowRight', 'right'],
   ['Space', 'jump'],
-  ['ArrowUp', 'jump'],
+  ['ArrowUp', 'up'],
+  ['KeyW', 'up'],
+  ['KeyE', 'use'],
   ['KeyS', 'drop'],
   ['ArrowDown', 'drop'],
 ])
 
-export function controls(restart, pause) {
+export function controls(restart, pause, map) {
   const held = new Map()
   const taps = new Set()
   const buttons = all('[data-key]')
@@ -36,7 +38,11 @@ export function controls(restart, pause) {
     if (e.ctrlKey || e.metaKey || e.altKey) return
     if (e.code === 'Space' && e.target instanceof HTMLButtonElement) return
     if (!e.repeat && e.code === 'KeyR') restart()
-    if (!e.repeat && e.code === 'Escape') pause()
+    if (!e.repeat && e.code === 'KeyM') map()
+    if (e.code === 'Escape') {
+      e.preventDefault()
+      if (!e.repeat) pause()
+    }
     const key = bindings.get(e.code)
     if (!key) return
     e.preventDefault()
@@ -65,6 +71,9 @@ export function controls(restart, pause) {
       const input = {
         left: active('left') || taps.has('left'),
         right: active('right') || taps.has('right'),
+        up: active('up') || taps.has('up'),
+        upTap: taps.has('up'),
+        use: taps.has('use'),
         jump: taps.has('jump'),
         held: active('jump'),
         drop: taps.has('drop'),

@@ -275,4 +275,5 @@ export function sunset(layout, variant = 0) {
   saveLayer()
   horizon = { W, H, sx, sy, sz, y0, gy, cliff, openWater: !!stage }
   skyFrame = -1
+  return backdrop
 }

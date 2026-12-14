@@ -1,5 +1,5 @@
 import { canvas, pixels } from '../pixels.js'
-export function terrain({ W, H, phone, night }, later, platforms) {
+export function terrain({ W, H, phone, night }, platforms) {
   let seed = 52
   let target = canvas(W, H)
   let px = pixels(target.getContext('2d'))
@@ -52,10 +52,10 @@ export function terrain({ W, H, phone, night }, later, platforms) {
       if (h > 2) px(top, j + (rand() < 0.5 ? -1 : 1), y - h - 1)
     }
   }
-  function digits(later) {
-    const titleWidth = later ? (phone ? 0.47 : 0.23) : phone ? 0.805 : 0.474
-    const titleHeight = later ? (phone ? 0.105 : 0.117) : phone ? 0.174 : 0.244
-    const titleTop = later ? (phone ? 0.153 : 0.125) : phone ? 0.142 : 0.148
+  function digits() {
+    const titleWidth = phone ? 0.805 : 0.474
+    const titleHeight = phone ? 0.174 : 0.244
+    const titleTop = phone ? 0.142 : 0.148
     const tile = Math.min((W * titleWidth) / 25, (H * titleHeight) / 9)
     const x0 = r((W - 25 * tile) / 2),
       y0 = r(H * titleTop),
@@ -116,8 +116,8 @@ export function terrain({ W, H, phone, night }, later, platforms) {
       y = 10,
       w = p.w,
       bank = p.bank,
-      base = night ? '#9dd5f5' : '#ffcc87',
-      edge = night ? '#6389bb' : '#bf7161'
+      base = p.accent,
+      edge = p.region >= 3 ? '#6389bb' : '#bf7161'
     const ink = '#11172f'
     if (bank) px(ink, x, y, w, H - y)
     const size = phone ? 6 : 8
@@ -162,7 +162,7 @@ export function terrain({ W, H, phone, night }, later, platforms) {
     }
   }
 
-  digits(later)
+  digits()
   const title = target
   const islands = platforms.map((p, i) => {
     target = canvas(p.w, p.bank ? H : 40)

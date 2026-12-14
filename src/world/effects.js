@@ -4,8 +4,9 @@ import { coinsArt } from '../scene/coins.js'
 const r = Math.round,
   S = Math.sin
 function finishFlag(G, px, platforms, phone, t, lit) {
-  const p = platforms.at(-1),
-    x = p.flag,
+  const p = platforms.find((p) => p.flag != null)
+  if (!p) return
+  const x = p.flag,
     y = p.y - (phone ? 49 : 40)
   px('#12162d', x - 1, y, 4, p.y - y)
   px('#f9d395', x, y, 1, p.y - y)
@@ -30,14 +31,7 @@ export function effects(G, layout, platforms, fx, spark, age, won, hero) {
     px(c, x - 1, y, 3)
     px(c, x, y - 2, 1, 5)
   }
-  finishFlag(
-    G,
-    px,
-    platforms,
-    phone,
-    fx,
-    platforms.every((p) => !p.coin),
-  )
+  finishFlag(G, px, platforms, phone, fx, won)
   if (night) {
     for (let i = 0; i < 56; i++) {
       const x = (i * 61 + 67) % W,
@@ -57,28 +51,8 @@ export function effects(G, layout, platforms, fx, spark, age, won, hero) {
       }
     G.globalAlpha = 1
   }
-  for (let i = 0; i < 11; i++) {
-    let a = (fx * 0.4 + i * 0.739) % 1
-    const p = platforms[1 + (i % 2)]
-    if (a > 0.72) continue
-    G.globalAlpha = 1 - a / 0.72
-    px(i % 2 ? '#c67a6f' : '#766587', p.x + S(i * 7) * (0.042 * W) + a * 6, p.y + 12 + 90 * a * a, 2, 2)
-  }
-  G.globalAlpha = 1
-  for (let i = 0; i < 14; i++) {
-    let x = ((i * 73 + 19) % W) + 6 * S(fx * 0.65 + i),
-      y = H * (0.65 + 0.21 * S(i * 9)) + S(fx + i) * 4
-    let a = (1 + S(fx * 2 + i * 5)) / 2
-    if (a < 0.45) continue
-    G.globalAlpha = a * 0.23
-    px('#ffc96a', x - 1, y - 1, 3, 3)
-    G.globalAlpha = a
-    px('#ffeda5', x, y)
-  }
-  G.globalAlpha = 1
-
   for (const [i, p] of platforms.entries()) {
-    if (!p.coin) continue
+    if (p.coin == null) continue
     const x = p.coin,
       y = p.y - (phone ? 24 : 27) + r(2 * S(fx * 2.5 + i * 1.4))
     const frame = Math.max(0, Math.floor((fx * 7 + i * 1.6) % 12) - 8)

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { start } from '../src/world/atlas.js'
 import { advance, newGame, step } from '../src/world/game.js'
 
 function run(game, count, keys = {}) {
@@ -19,18 +20,18 @@ function run(game, count, keys = {}) {
 
 test('No autoplay, continuous movement, and no dropping through solid banks', () => {
   const game = newGame()
-  const start = game.hero.x
+  const initialX = game.hero.x
   run(game, 20 / step)
   assert.equal(game.started, false)
-  assert.equal(game.hero.x, start)
+  assert.equal(game.hero.x, initialX)
   run(game, 10, { drop: true })
-  assert.equal(game.hero.ground, game.ledges[0])
+  assert.equal(game.hero.ground, start)
   run(game, 15, { left: true })
-  assert.ok(game.hero.x < start)
-  assert.equal(game.hero.ground, game.ledges[0])
+  assert.ok(game.hero.x < initialX)
+  assert.equal(game.hero.ground, start)
   run(game, 36, { right: true })
-  assert.ok(game.hero.x > start)
-  assert.equal(game.score, 0)
+  assert.ok(game.hero.x > initialX)
+  assert.equal(game.coins.size, 0)
 })
 test('Jump height follows the hold, with no second jump in the air', () => {
   const short = newGame(),
@@ -58,19 +59,21 @@ test('Falling respawns on this bank and retains collected coins', () => {
   const game = newGame()
   run(game, 66, { right: true, jump: true, held: true })
   run(game, 36)
-  assert.equal(game.score, 1)
-  assert.equal(game.hero.ground, game.ledges[1])
-  assert.deepEqual(run(game, 120, { drop: true }), ['fall', 'spawn'])
-  assert.equal(game.hero.ground, game.ledges[0])
-  assert.equal(game.score, 1)
-  assert.equal(game.ledges[1].coin, false)
+  assert.equal(game.coins.size, 1)
+  assert.equal(game.hero.ground, game.ledges[start.id + 1])
+  assert.deepEqual(run(game, 160, { drop: true }), ['fall', 'spawn'])
+  assert.equal(game.hero.ground, start)
+  assert.equal(game.coins.size, 1)
+  assert.ok(game.coins.has(start.id + 1))
   assert.equal(newGame().ledges[1].coin, true)
 })
-test('The flag only advances after all three coins are collected', () => {
+test('The opening flag is a landmark, with free movement in either direction', () => {
   const game = newGame()
-  const last = game.ledges.at(-1)
-  Object.assign(game.hero, { x: 409, y: last.y, ground: last })
-  run(game, 60, { drop: true })
+  const bank = game.ledges[start.id + 3]
+  Object.assign(game.hero, { x: 375, y: bank.y, ground: bank })
+  run(game, 36, { right: true })
+  assert.ok(game.hero.x > 413)
   assert.equal(game.phase, 'playing')
-  assert.ok(game.reminder > 0)
+  run(game, 70, { left: true })
+  assert.ok(game.hero.x < 370)
 })
