@@ -66,11 +66,26 @@ function flock(ctx, time, base, bats) {
     ctx.globalAlpha = 1
   }
 }
-export function shiftSky(y, tm) {
+// Mirrored repeats keep both ridge profiles continuous in either direction.
+function ridgeStrip(ctx, layer, offset) {
+  const width = layer.width
+  const index = Math.floor(offset / width)
+  for (let i = index; i <= index + 1; i++) {
+    ctx.save()
+    ctx.translate(i * width - offset, 0)
+    if (i % 2) {
+      ctx.translate(width, 0)
+      ctx.scale(-1, 1)
+    }
+    ctx.drawImage(layer, 0, 0)
+    ctx.restore()
+  }
+}
+export function shiftSky(y, tm, travel = 0) {
   if (!backdrop.length || y >= horizon.H * (phone ? 2 : 2.5)) return
   const step = Math.round(y / (phone ? 2 : 2.5)),
     frame = motion.matches ? 0 : Math.floor(tm * 18)
-  if (step === lastScroll && skyFrame === frame) return
+  if (!horizon.openWater && step === lastScroll && skyFrame === frame) return
   const { W, H, sx, sy, sz, y0, gy, cliff } = horizon
   const ctx = $('#F canvas').getContext('2d'),
     dot = pixels(ctx),
@@ -102,8 +117,13 @@ export function shiftSky(y, tm) {
   ctx.globalAlpha = 1
   meteors(ctx, time, skyY + (phone ? 34 : 28), phone ? clamp((H - 290) * 0.29, 13, 38) : 50)
   flock(ctx, time, sy + skyY - (phone ? 10 : 14), false)
-  ctx.drawImage(backdrop[1], 0, Math.round(step * 0.095))
-  ctx.drawImage(backdrop[2], 0, Math.round(step * 0.048))
+  if (horizon.openWater) {
+    ridgeStrip(ctx, backdrop[1], Math.round(travel * 0.15))
+    ridgeStrip(ctx, backdrop[2], Math.round(travel * 0.29))
+  } else {
+    ctx.drawImage(backdrop[1], 0, Math.round(step * 0.095))
+    ctx.drawImage(backdrop[2], 0, Math.round(step * 0.048))
+  }
   ctx.drawImage(backdrop[3], 0, 0)
   if (!motion.matches) {
     const left = Math.max(4, sx - sz - 4),
@@ -113,7 +133,8 @@ export function shiftSky(y, tm) {
       ctx.drawImage(backdrop[3], left, i, width, 2, left + drift, i, width, 2)
     }
   }
-  if (!horizon.openWater) ctx.drawImage(backdrop[4], 0, 0)
+  if (horizon.openWater) return
+  ctx.drawImage(backdrop[4], 0, 0)
   // Move only the upper branches. The trunks stay planted on both banks.
   const breeze = Math.sin(time * 1.45) + 0.45 * Math.sin(time * 0.64)
   for (let bank = 0; bank < 2; bank++) {
@@ -140,9 +161,9 @@ export function sunset(layout, variant = 0) {
     W = (cv.width = stage?.width ?? (m ? 195 : 512) + 2 * pad),
     H = (cv.height = stage?.height ?? (m ? 370 + rise / 2 : 320)),
     y0 = stage ? Math.round(H * 0.7) : m ? H - 76 : 231,
-    sx = stage ? Math.round(W * 0.825) : (m ? 138 : 380) + pad,
+    sx = stage ? Math.round(W / 2 + Math.min(W * (m ? 0.3 : 0.325), 146)) : (m ? 138 : 380) + pad,
     sy = stage ? Math.round(H * (m ? 0.535 : 0.492)) : m ? H - 137 : 139,
-    sz = stage ? Math.round(H * (m ? 0.084 : 0.146)) : m ? 39 : 61,
+    sz = stage ? Math.round(H * (m ? 0.106 : 0.146)) : m ? 39 : 61,
     ct = cv.getContext('2d')
   backdrop = []
   lastScroll = -1

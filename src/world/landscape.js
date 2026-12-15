@@ -1,252 +1,279 @@
-import { canvas, pixels } from '../pixels.js'
-import { clamp, ease } from '../math.js'
-import { sunset } from '../scene/sunset.js'
-
-const r = Math.round,
-  S = Math.sin
-function pine(dot, x, y, h, color) {
-  dot(color, x - 2, y - h, 4, h)
-  for (let i = 0; i < 7; i++) {
-    const height = h * (0.15 + i * 0.018)
-    for (let j = 0; j < height; j++) {
-      const half = r((j + 1) * 0.63 + S(j * 2 + i) * 1.6)
-      dot(color, x - half, y - h + i * h * 0.102 + j, half * 2 + 1, 1)
+import { canvas } from '../pixels.js'
+import { floorAt, lakeOrigin, regionAt, paths, ramp } from './atlas.js'
+import { brush, ink, plum, violet, peach, rose } from './brush.js'
+import { lake } from './lake.js'
+import { wildlife } from './wildlife.js'
+const S = Math.sin,
+  R = Math.round
+const span = 440
+// Paint in world space. Adjacent chunks draw the same overhanging silhouettes.
+function hillside(a) {
+  const top = Math.min(...[0, 110, 220, 330, 440].map((i) => floorAt(a + i))) - 398
+  const layer = canvas(span, 990),
+    ctx = layer.getContext('2d')
+  ctx.translate(-a, -top)
+  const { d, pine, rock, rnd, tuft, hanging } = brush(ctx, 9000 + a)
+  for (let x = a; x < a + span; x++) {
+    const y = floorAt(x),
+      region = regionAt(x)
+    // The roof rises out of the ravine and joins the next bank without a scene transition.
+    if (x >= 3790 && x < 6200) {
+      const depth = ramp(x, 3790, 4380) * (1 - ramp(x, 5680, 6200))
+      const roof = y - R(84 + depth * 142 + 16 * S(x * 0.024) + 5 * S(x * 0.13))
+      const crest = roof - R(depth * 280)
+      d('#10152f', x, crest, 1, roof - crest + 1)
+      d('#17213e', x, roof, 1, y - roof + 2)
+      for (let j = 0; j < 3; j++) {
+        const r = y - R(126 - j * 34 + 12 * S(x * 0.034 + j) + 6 * S(x * 0.083))
+        d(['#243151', '#22435d', '#1a304c'][j], x, Math.max(roof, r), 1, 150)
+      }
+      d('#1e2847', x, roof - 12, 1, 19)
+      d('#344469', x, roof + 4, 1, 4 + 4 * S(x * 0.38))
+      if (x % 8 === 0) {
+        let len = 10 + R(26 * Math.abs(S(x * 0.02)))
+        for (let j = 0; j < len; j++) {
+          let w = R(6 * (1 - j / len))
+          d('#18203d', x - w, roof + j, 2 * w + 1)
+          d('#405479', x, roof + j, w)
+        }
+      }
+      if (x % 35 === 0) pine(x, crest + 5, 120 + rnd() * 84, ink)
+    }
+    if (x >= -165 && x < 2255) {
+      d(ink, x, 508, 1, 470)
+      continue
+    }
+    const snow = region > 3,
+      cave = region === 3
+    const color = snow ? '#d8ebf0' : cave ? '#93e3dc' : peach
+    d(ink, x, y, 1, 604)
+    d(plum, x, y, 1, 13 + S(x * 0.026) * 4)
+    d(violet, x, y + 2, 1, 5 + rnd() * 3)
+    if (x % 9) d('#242644', x, y + 9, 1, 5 + rnd() * 8)
+    d(snow ? '#7798be' : cave ? '#478994' : rose, x, y, 1, 3 + rnd() * 2)
+    d(color, x, y, 1, 1 + rnd())
+    if (rnd() < 0.25) d(color, x, y - 1)
+    if (!snow && !cave && rnd() < 0.095) tuft(x, y)
+    if (rnd() < 0.022) rock(x, y + 33, 7 + rnd() * 9, 6 + rnd() * 9)
+  }
+  // Ancient aqueduct, with broken parapets and hanging roots.
+  for (let x = a - 110; x <= a + span + 110; x += 110) {
+    const y = floorAt(x)
+    if (x > 2350 && x < 3760) {
+      const n = R(91 + 28 * S(x))
+      for (let j = 0; j < n; j += 11) {
+        d('#1d213c', x - 15, y - j - 12, 31, 12)
+        d('#483954', x - 14, y - j - 11, 19, 10)
+        d('#835367', x - 14, y - j - 11, 4, 9)
+        d('#c47469', x - 14, y - j - 11, 10)
+      }
+      d(ink, x - 19, y - n - 12, 40, 12)
+      d('#955e67', x - 18, y - n - 11, 38, 4)
+      d(peach, x - 18, y - n - 11, 30)
+      if (x % 330 !== 0)
+        for (let i = 0; i < 110; i++) {
+          const u = i / 110
+          const h = R(
+            y -
+              n -
+              5 +
+              (floorAt(x + 110) - y + n - R(91 + 28 * S(x + 110))) * u -
+              42 * Math.sqrt(4 * u * (1 - u)),
+          )
+          d(ink, x + i, h, 1, 17)
+          d(i % 11 ? plum : ink, x + i, h, 1, 13)
+          d('#a16673', x + i, h, 1, 4)
+          d('#ffb377', x + i, h)
+        }
+      hanging(x + 12, y - n - 5, 36)
+    }
+    if (x < -170 || (x > 6080 && x < 8500)) {
+      const snow = x > 0
+      for (let j = 0; j < 4; j++) {
+        const ax = x + j * 27
+        pine(ax, floorAt(ax) + 2, 62 + Math.abs(S(ax * 19)) * 115, ink, snow ? '#91a8c6' : '#454569')
+      }
+    }
+    if (x >= 8490) {
+      // Ribbed piers and a copper orrery along the summit.
+      const h = 36 + R(Math.abs(S(x)) * 61)
+      d(ink, x - 9, y - h, 19, h + 1)
+      d(plum, x - 7, y - h, 7, h)
+      d('#9d728a', x - 8, y - h, 2, h)
+      d(peach, x - 10, y - h, 21, 2)
+      for (let i = 0; i < 64; i++) {
+        const angle = (i * Math.PI) / 32
+        d('#e59870', x + 13 * Math.cos(angle), y - h - 14 + 13 * S(angle), 2, 2)
+      }
+      d(ink, x - 2, y - h - 29, 4, 29)
+      d('#ffdb97', x - 1, y - h - 16, 3, 4)
+    }
+  }
+  return { layer, top }
+}
+function branch(name, route) {
+  const start = route[0].x - 38,
+    end = route.at(-1).x + 38
+  const low = Math.max(...route.map((p) => p.y))
+  const top = Math.min(...route.map((p) => p.y)) - 235
+  const below = route[0].y > floorAt(route[0].x)
+  const bottom = below ? low + 265 : Math.max(...route.map((p) => floorAt(p.x))) + 36
+  const image = canvas(end - start + 1, bottom - top)
+  const ctx = image.getContext('2d')
+  ctx.translate(-start, -top)
+  const { d, disk, pine, rock, hanging, tuft, post } = brush(ctx, 10670 + start)
+  const wood = ['Sunken Wharf', 'Pine Crown', 'Star Rail'].includes(name)
+  // Tall supports are painted behind the deck. Their bases follow the slope underneath.
+  if (!below)
+    for (let x = start + 40; x < end; x += 113) {
+      const y = floorAt(x, name),
+        base = floorAt(x)
+      if (name === 'Pine Crown') {
+        pine(x, base, base - y + 65, ink, '#434258')
+        pine(x + 15, y + 6, 100 + R(30 * S(x)), '#191f3d', '#595379')
+      }
+      const tower = name === 'Bell Tower'
+      for (let j = -10; j <= 10; j++) {
+        const shade = tower ? (j < -6 ? '#9e6264' : j < -1 ? '#53364a' : '#2e233b') : j < -7 ? plum : ink
+        d(shade, x + j, y, 1, floorAt(x + j) - y)
+      }
+      for (let b = y + 7; b < base - 7; b += tower ? 17 : 53) {
+        d(ink, x - 11, b, 23, 3)
+        d(tower ? '#9d5761' : violet, x - 11, b, 17)
+      }
+      if (name === 'Sky Garden') {
+        for (let j = -40; j <= 40; j++) {
+          const height = R(Math.sqrt(1600 - j * j) * 0.63)
+          d('#292640', x + j, y - 21 - height, 1, height + 19)
+          d('#674065', x + j, y - 21 - height, 1, 5 + 4 * S(j * 0.39))
+          if (j % 6 === 0) d('#f69597', x + j, y - 21 - height, 3, 2)
+        }
+        d(ink, x - 4, y - 28, 8, 29)
+      }
+    }
+  for (let x = start; x <= end; x++) {
+    const y = floorAt(x, name),
+      v = x - start
+    if (below) {
+      const roof = R(
+        y - 154 + 12 * S(x * 0.027) + 6 * S(x * 0.081) + 32 * Math.exp(-Math.min(v, end - x) / 26),
+      )
+      d('#19203e', x, roof, 1, y - roof + 55)
+      d('#343456', x, roof, 1, 6 + 5 * S(x * 0.12))
+      d(name === 'Root Hollow' ? '#38283e' : '#243353', x, y - 84 + S(x * 0.04) * 13, 1, 110)
+      d('#263955', x, y - 23, 1, 60)
+      const ridge = R(31 + 22 * S(x * 0.031) + 6 * S(x * 0.113))
+      d('#1c2545', x, y - ridge, 1, ridge - 16)
+      if (name === 'Root Hollow') {
+        const curl = S(x * 0.04) * 12
+        d('#663d4f', x, roof + curl, 1, 8)
+        d('#bc7061', x, roof + curl + 6)
+      }
+      if (name === 'Sunken Wharf') {
+        d('#172039', x, y + 14, 1, 90)
+        const q = v % 138
+        if (q < 8) {
+          d('#35223c', x, roof, 1, y - roof + 45)
+          if (q < 2) d('#b26454', x, roof + 3, 1, y - roof - 6)
+        }
+        if (q > 30 && q < 112) {
+          const hull = R(6 + Math.sqrt(1 - ((q - 71) / 41) ** 2) * 17)
+          d('#121936', x, y - 55, 1, hull)
+          d('#995962', x, y - 55, 1, 2)
+          if (q === 66) d('#181733', x, y - 111, 3, 58)
+          if (q > 67 && q < 100) d('#694661', x, y - 110 + (q - 67) * 1.3, 1, 46 - (q - 67) * 1.3)
+        }
+      }
+      if (x % 13 === 0) hanging(x, roof + 2, 15 + R(25 * Math.abs(S(x))))
+      if (x % 41 === 0) rock(x, y, 15, 21)
+    }
+    d(ink, x, y, 1, below && !wood ? 256 : 14)
+    d(wood ? '#804653' : plum, x, y + 2, 1, 8)
+    if (x % 9 !== 0) d(wood ? '#bb7262' : violet, x, y + 1, 1, 5)
+    d(name === 'Crystal Deep' ? '#83ece8' : peach, x, y, 1, 2)
+    if (name === 'Sky Garden' && v % 5 === 0) {
+      tuft(x, y)
+      if (v % 25 === 0) hanging(x, y + 10, 25 + R(15 * S(x)))
+    }
+    if (wood && v % 55 === 0) post(x, y, 21)
+    if (wood && v % 55 !== 0) d(rose, x, y - 17 + S((v * Math.PI) / 55) ** 2 * 5, 1, 2)
+  }
+  if (name === 'Mirror Grotto' || name === 'Crystal Deep') {
+    for (let j = 0; j < 22; j++) {
+      const x = start + 19 + j * 40,
+        y = floorAt(x, name)
+      disk('#385a7b', x, y - 106, 3)
+      disk('#9aeade', x, y - 106, 1)
+    }
+  }
+  return { image, start, top }
+}
+// Keep only the strips visible through this camera, including the wind margin.
+function forest(rate, far) {
+  const strips = new Map(),
+    width = 640
+  function strip(start) {
+    const image = canvas(width, 249),
+      ctx = image.getContext('2d')
+    ctx.translate(-start, 0)
+    const { pine } = brush(ctx, 8000 + start)
+    const spacing = far ? 6 : 10
+    for (let x = Math.floor((start - 80) / spacing) * spacing; x < start + width + 80; x += spacing) {
+      const u = x - lakeOrigin * rate
+      const opening = far
+        ? Math.max(1 - ramp(u, 110, 218), ramp(u, 478, 573))
+        : Math.max(1 - ramp(u, 132, 210), ramp(u, 574, 684))
+      const scale =
+        opening * (1 - ramp(x, rate * 1750, rate * 2050)) +
+        0.68 * ramp(x, rate * 2400, rate * 2750) * (1 - ramp(x, rate * 6770, rate * 7170))
+      if (scale > 0)
+        pine(
+          x,
+          244,
+          (far ? 100 + 54 * S(x * 3.94) : 148 + 61 * S(x * 2.27)) * scale,
+          far ? '#262c4d' : '#191f3c',
+          far ? '#41406a' : '#353356',
+        )
+    }
+    return image
+  }
+  return (ctx, x, y, t) => {
+    const from = R(x * rate - Math.max(0, ctx.canvas.width - 460) * 0.5 * (1 - rate))
+    for (const a of strips.keys())
+      if (a < from - 2 * width || a > from + ctx.canvas.width + width) strips.delete(a)
+    for (let a = Math.floor((from - 3) / width) * width; a < from + ctx.canvas.width + 3; a += width) {
+      if (!strips.has(a)) strips.set(a, strip(a))
+      const image = strips.get(a)
+      for (let j = 0; j < 249; j += 14) {
+        const gust = R((S(t * 1.5) + 0.65 * S(t * 0.71)) * Math.max(0, (209 - j) / 136))
+        ctx.drawImage(image, 0, j, width, 14, a - from + gust, j - y, width, 14)
+      }
     }
   }
 }
-function arch(dot, x, y, w, h, stone, shade) {
-  for (let j = 0; j < h; j += 7) {
-    const d = Math.max(0, w * 0.39 - j + 14)
-    const pillar = j < 14 ? w / 2 : r(w * 0.075 + ((d * d) / w) * 1.9)
-    for (const edge of [x, x + w - pillar]) {
-      dot(shade, edge, y + j, pillar, 7)
-      dot(stone, edge + 1, y + j + 1, pillar - 2, 5)
-      dot('#b37c88', edge + 1, y + j + 1, pillar - 2)
+export function landscape() {
+  const lakeTrail = lake(),
+    cached = new Map(),
+    branches = []
+  const far = forest(0.57, true),
+    near = forest(0.79, false)
+  for (const [name, route] of paths) if (name) branches.push(branch(name, route))
+  return (ctx, g, t, x, y, W, H) => {
+    const drift = R(52 * Math.tanh((y - 8) / 150))
+    far(ctx, x, drift, t)
+    near(ctx, x, drift * 2, t)
+    for (const [a] of cached) if (a < x - 2 * span || a > x + W + span) cached.delete(a)
+    for (let a = Math.floor(x / span) * span; a < x + W; a += span) {
+      if (!cached.has(a)) cached.set(a, hillside(a))
+      const { layer, top } = cached.get(a)
+      ctx.drawImage(layer, a - x, top - y)
     }
-    dot('#33274c', x + 2, y + j, 3, 6)
-  }
-  dot('#ffbd83', x, y, w, 2)
-  for (let j = 0; j < 42; j++) {
-    dot('#343051', x + w / 2, y + 13 + j, 1)
-    if (j < 24) dot('#be786c', x + 6 + S(j * 0.4) * 2, y + j, 2, 2)
-  }
-  dot('#3e294b', x + w / 2 - 6, y + 52, 13, 14)
-  dot('#f49c64', x + w / 2 - 4, y + 51, 9, 12)
-  dot('#ffdf92', x + w / 2 - 6, y + 61, 13, 2)
-}
-function pattern(h, kind) {
-  const layer = canvas(540, h + 100)
-  const dot = pixels(layer.getContext('2d'))
-  for (let x = 0; x < 540; x++) {
-    if (kind === 'cave') {
-      const ridge = 65 + 26 * S(x * 0.054) + 13 * S(x * 0.112) + 8 * S(x * 0.445)
-      dot('#0a1831', x, 0, 1, ridge + 50)
-      dot('#143553', x, ridge + 48, 1, 12 + S(x * 0.3) * 8)
-      dot('#102e4b', x, h + 10 + 22 * S(x * 0.052), 1, 130)
-    }
-    if (kind === 'cloud') {
-      const y = h * 0.82 + 24 * S((x * Math.PI) / 54) + 10 * S((x * Math.PI) / 15) + S(x) * 1.3
-      dot('#717da6', x, y, 1, 150)
-      dot('#a2b3d1', x, y, 1, 4)
-      dot('#464971', x, y + 35 + S(x * 0.19) * 4, 1, 140)
-    }
-  }
-  if (kind === 'forest' || kind === 'trees') {
-    const far = kind === 'forest'
-    for (let i = 0; i < (far ? 21 : 7); i++) {
-      const x = (i * 169 + 35) % 540
-      const height = h * (far ? 0.48 + 0.17 * S(i * 45) : 0.78 + 0.24 * S(i * 47))
-      for (const offset of [-540, 0, 540])
-        pine(dot, x + offset, h + 65, height, far ? '#185161' : '#0a263e')
-    }
-  }
-  if (kind === 'ruins') {
-    for (let j = 0; j < 6; j++)
-      arch(dot, j * 90, h * 0.6 - 36 * S(j * 1.5), 89, 220, '#765272', '#463359')
-  }
-  if (kind === 'cave') {
-    for (let i = 0; i < 36; i++) {
-      const x = (i * 83) % 540
-      const len = 30 + 21 * S(i * 97)
-      const tip = 90 + 26 * S(x * 0.054) + 13 * S(x * 0.112) + (i % 6) * 5
-      for (let k = 0; k < len; k++) {
-        const w = (len - k) * 0.23
-        dot('#1c5365', x - w, tip + k, 2 * w + 1)
-        dot('#237680', x, tip + k, w)
-      }
-    }
-  }
-  if (kind === 'roots') {
-    for (let j = 0; j < 8; j++) {
-      for (let i = 0; i < 230; i++) {
-        const x = j * 76 + S(i * 0.041 + j) * 18
-        dot('#301f39', x, i, 18 - i * 0.07, 3)
-        dot('#754053', x + 2, i, 3, 3)
-        if (i > 92) dot('#452837', x + (i - 92) * 0.38, i * 0.83, 6, 3)
-      }
-      dot('#66314a', j * 76 + 12, 218, 12, 17)
-      dot('#e97067', j * 76 + 4, 216, 26, 6)
-      dot('#ffcc85', j * 76 + 9, 212, 17, 5)
-    }
-  }
-  if (kind === 'wharf') {
-    for (let j = 0; j < 6; j++) {
-      const x = j * 90,
-        y = h * 0.62 + S(j * 61) * 25
-      for (const i of [10, 21]) {
-        dot('#152039', x + i, y - 38, 10, 260)
-        dot('#39304b', x + i, y - 38, 3, 260)
-        for (let k = 0; k < 6; k++) dot('#9b6557', x + i - 1, y - 27 + k * 2, 12, 1)
-      }
-      for (let i = 0; i < 13; i++) dot('#342942', x + i * 7, y + S(i * 0.49) * 6, 6, 8)
-      dot('#26334a', x + 22, y - 54, 3, 18)
-      dot('#26334a', x + 22, y - 54, 20, 3)
-      dot('#090e27', x + 39, y - 54, 1, 20)
-      dot('#755266', x + 35, y - 37, 9, 14)
-      dot('#ffbe75', x + 36, y - 35, 7, 9)
-      dot('#fff3bb', x + 38, y - 33, 3, 7)
-    }
-  }
-  if (kind === 'summits') {
-    for (let x = 0; x < 540; x++) {
-      const slope = Math.abs(((x + 45) % 90) - 45)
-      const y = h * 0.59 + slope * 1.18 + (Math.floor((x + 45) / 90) % 3) * 12 + S(x * 0.54) * 3
-      dot('#323e73', x, y, 1, h)
-      const snow = Math.max(0, 23 - slope * 0.72 + S(x * 0.51) * 4)
-      dot('#969acb', x, y, 1, snow)
-      if ((x + 45) % 90 < 45) dot('#e8def2', x, y, 1, snow * 0.64)
-    }
-  }
-  if (kind === 'trees') dot('#0a263e', 0, h + 18, 540, 90)
-  return layer
-}
-
-function wrap(ctx, layer, x, y = 0) {
-  const w = layer.width
-  const offset = ((r(x) % w) + w) % w
-  for (let i = -offset; i < ctx.canvas.width; i += w) ctx.drawImage(layer, i, y)
-}
-export function landscape({ W, H, phone }, ctx) {
-  const sets = [0, 2, 1].map((v) =>
-    sunset({ phone, pad: 0, rise: 0, stage: { width: W, height: H } }, v),
-  )
-  const extras = new Map()
-  const dot = pixels(ctx)
-  function overlay(name, alpha, dx, dy) {
-    if (alpha <= 0) return
-    if (!extras.has(name)) extras.set(name, pattern(H, name))
-    ctx.globalAlpha = alpha
-    wrap(ctx, extras.get(name), dx, dy - 50)
-    ctx.globalAlpha = 1
-  }
-  return (camera, t, theme, secret, restored) => {
-    const { x, y } = camera
-    const ramp = (v, a, b) => ease(clamp((v - a) / (b - a), 0, 1))
-    const twilight = ramp(x, 1410, 2200),
-      moon = ramp(x, 3750, 5250)
-    const pineMix = 1 - ramp(x, -790, -195)
-    const cave = Math.max(ramp(y, 285, 418), ramp(x, 3750, 4260) * (1 - ramp(x, 5470, 6180)))
-    const high = ramp(x, 5800, 6500)
-    const peak = ramp(x, 7620, 8400)
-    const submerged = cave * ramp(x, -230, 120) * (1 - ramp(x, 2850, 3400))
-    const ruins = twilight * (1 - ramp(x, 3310, 4100))
-    const vertical = r(clamp((224 - y) * 0.065, -40, 40))
-    const palette = theme === null ? [1, twilight, moon] : [Number(theme === 0), 0, Number(theme === 1)]
-    for (const [i, layers] of sets.entries()) {
-      if (!palette[i]) continue
-      ctx.globalAlpha = palette[i]
-      ctx.drawImage(layers[0], 0, 0)
-      wrap(ctx, layers[1], x * 0.082)
-      wrap(ctx, layers[2], x * 0.16)
-      ctx.drawImage(layers[3], 0, 0)
-      const l = r(W * 0.825 - H * 0.17)
-      for (let j = r(H * 0.71); j < H; j += 3) {
-        const drift = r(S(t * 2 + j * 0.41) * 2)
-        ctx.drawImage(layers[3], l, j, H * 0.34, 3, l + drift, j, H * 0.34, 3)
-      }
-    }
-    ctx.globalAlpha = 1
-    for (let i = 0; i < 12; i++) {
-      const at = ((((i * 193 + t * (2 + (i % 4)) - x * 0.11) % (W + 94)) + W + 94) % (W + 94)) - 80
-      const y0 = H * 0.49 + S(i * 31) * 27
-      ctx.globalAlpha = 0.28
-      dot('#896988', at, y0, 60, 1)
-      dot('#ffdda6', at + 12, y0 + 2, 25, 1)
-    }
-    ctx.globalAlpha = pineMix * 0.73
-    dot('#0f4551', 0, 0, W, H)
-    ctx.globalAlpha = 1
-    overlay('forest', pineMix, x * 0.26, vertical * 0.5)
-    overlay('trees', pineMix, x * 0.48, vertical)
-    overlay('ruins', ruins * 0.76, x * 0.36, vertical)
-    overlay('summits', peak, x * 0.24, vertical * 0.45)
-    overlay('cloud', high, x * 0.33 + t * 3, vertical * 0.3)
-    ctx.globalAlpha = cave
-    dot('#0c2039', 0, 0, W, H)
-    if (cave)
-      for (let j = 0; j < 11; j++) {
-        const w = W / 8
-        const k = (((j * w - x * 0.12) % (W + w)) + W + w) % (W + w)
-        for (let i = 0; i < H; i += 4) {
-          const offset = S(i * 0.032 + j * 4) * 14 + S(i * 0.4) * 2
-          dot('#16334e', k - w + offset, i, w * 0.43, 4)
-          dot('#193d56', k - w + offset, i, w * 0.09, 4)
-        }
-      }
-    ctx.globalAlpha = 1
-    overlay('cave', cave, x * 0.44, vertical)
-    overlay('roots', cave * pineMix, x * 0.31, vertical)
-    overlay('wharf', submerged, x * 0.4, vertical)
-    if (cave) {
-      ctx.globalAlpha = 0.74 * cave
-      for (let i = 0; i < 38; i++) {
-        const dx = ((((i * 137 - x * 0.38) % W) + W) % W) + 3 * S(t + i)
-        const dy = H - ((i * 19 + t * 14) % H)
-        dot('#81dcdf', dx, dy, 2, 1)
-        if (submerged > 0.4) {
-          dot('#5fadce', dx - 1, dy + 1, 1, 2)
-          dot('#5fadce', dx + 2, dy + 1, 1, 2)
-          dot('#5fadce', dx, dy + 3, 2, 1)
-        }
-      }
-      ctx.globalAlpha = 1
-    }
-    if (restored && high > 0) {
-      for (let i = 0; i < W; i += 3) {
-        const top = H * 0.24 + 22 * S(i * 0.021 + t * 0.6) + 10 * S(i * 0.052 + t)
-        const length = 26 + 18 * S(i * 0.033 + t * 0.8)
-        for (let j = 0; j < 5; j++) {
-          ctx.globalAlpha = high * (5 - j) * 0.069
-          dot(secret ? '#73ffd8' : '#b794ff', i, top - (length * j) / 5, 3, length / 5 + 1)
-        }
-      }
-      ctx.globalAlpha = 1
-    }
-    if (high > 0 || secret) {
-      ctx.globalAlpha = secret ? 1 : high
-      for (let k = 0; k < (secret ? 6 : 2); k++) {
-        let last
-        for (let i = 0; i < 6; i++) {
-          const ax = W * (0.12 + 0.51 * (k % 2)) + i * 15
-          const ay = H * 0.17 + S(i * 4 + k * 3) * 13 + Math.floor(k / 2) * 34
-          if (last) for (let j = 0; j < 15; j++) dot('#9195c9', ax - j, ay + ((last - ay) * j) / 15)
-          dot('#fff6cc', ax - 1, ay, 3)
-          dot('#fff6cc', ax, ay - 1, 1, 3)
-          last = ay
-        }
-      }
-      ctx.globalAlpha = 1
-    }
-    if (cave < 0.6 && high < 0.3 && pineMix < 0.5) {
-      const cycle = t % 6
-      const cx = W * 0.32 + cycle * 33
-      const cy = H * 0.7 + 28 - 42 * S(cycle * Math.PI)
-      if (cycle < 1) {
-        dot('#ffa57e', cx, cy, 6, 3)
-        dot('#fed69e', cx + 1, cy + 2, 4, 2)
-        dot('#e78c79', cx - 2, cy + S(t * 20), 2, 3)
-        dot('#141737', cx + 4, cy)
-      }
-    }
+    lakeTrail(ctx, g, t, x, y, W)
+    for (const b of branches)
+      if (b.start < x + W && b.start + b.image.width > x) ctx.drawImage(b.image, b.start - x, b.top - y)
+    ctx.save()
+    ctx.translate(-x, -y)
+    wildlife(ctx, g, t, x, y, W, H)
+    ctx.restore()
   }
 }

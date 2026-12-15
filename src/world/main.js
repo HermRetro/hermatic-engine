@@ -1,8 +1,8 @@
 import { $, all, motion } from '../shared.js'
-import { newGame, advance, action, respawn, restore, save, step, nearbyLadder } from './game.js'
+import { newGame, advance, action, respawn, restore, save, step, nearbyLadder, explore } from './game.js'
 import { regions, totalCoins } from './atlas.js'
 import { controls } from './controls.js'
-import { paint, resize } from './render.js'
+import { paint, resize, tap } from './render.js'
 import { chart } from './map.js'
 
 const scene = $('#scene'),
@@ -80,20 +80,21 @@ function update() {
   if (scene.dataset.region !== regions[game.region].name)
     scene.dataset.region = regions[game.region].name
   scene.classList.toggle('playing', game.started)
-  $('#message').hidden = game.started || !!panel
+  const atBridge = scene.classList.contains('at-bridge')
+  $('#message').hidden = !atBridge || !!panel
   const text = game.duration > 0 ? game.notice : game.trail || regions[game.region].name
-  const label = game.started && !panel ? text : ''
+  const label = game.started && !panel && !atBridge ? text : ''
   if ($('#area').textContent !== label) $('#area').textContent = label
   timer.hidden = !game.started
   const time = format(game.elapsed)
   if (timer.textContent !== time) timer.textContent = time
   const count = game.coins.size + '/' + totalCoins
   if ($('#counter').textContent !== count) $('#counter').textContent = count
-  const use = action(game)
-  const button = $('[data-key="use"]')
-  button.hidden = !use || !!panel
-  if (use && button.querySelector('b').textContent !== use) button.querySelector('b').textContent = use
-  $('[data-key="up"]').classList.toggle('ready', !!nearbyLadder(h) || h.ground?.door != null)
+  const use = game.tour || game.target !== null ? 'Stop' : action(game) || 'Explore'
+  const button = $('#travel')
+  button.hidden = !!panel || !!h.climbing
+  if (button.querySelector('b').textContent !== use) button.querySelector('b').textContent = use
+  $('.climb').hidden = !nearbyLadder(h) || !h.ground?.ladder
   const night = $('#night')
   const title = scene.classList.contains('night') ? 'Sunset' : 'Moonlight'
   if (night.title !== title) {
@@ -107,14 +108,19 @@ function refresh(resetView = false) {
   update()
 }
 function loop(ms) {
-  const dt = previous === undefined ? 0 : Math.min(0.1, (ms - previous) / 1000)
+  const dt = previous === undefined ? 0 : Math.min(0.25, (ms - previous) / 1000)
   previous = ms
   if (!document.hidden && (!panel || panel === 'won')) {
     let event
     const rev = game.revision
     accumulator += dt
-    while (accumulator >= step) {
-      event = advance(game, input.read()) ?? event
+    while (accumulator + 1e-9 >= step) {
+      const command = input.read()
+      if (command.use && (game.tour || game.target !== null || !action(game))) {
+        explore(game)
+        command.use = false
+      }
+      event = advance(game, command) ?? event
       accumulator -= step
     }
     if (game.revision !== rev || (game.started && game.clock - lastSave >= 5)) persist()
@@ -139,6 +145,16 @@ motion.addEventListener('change', () => refresh())
 $('#night').onclick = () => {
   theme = scene.classList.contains('night') ? 0 : 1
   refresh()
+}
+$('#travel').onpointerdown = (e) => e.preventDefault()
+$('#travel').onclick = () => {
+  input.clear()
+  input.interact()
+}
+$('#game').onclick = (e) => {
+  if (panel || game.hero.climbing) return
+  input.clear()
+  tap(game, e.offsetX)
 }
 $('#pause').onclick = pause
 $('#map').onclick = map

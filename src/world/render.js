@@ -1,107 +1,87 @@
 import { $, motion } from '../shared.js'
-import { clamp, lerp } from '../math.js'
 import { currentFrame, idleUpdate } from '../character/girl.js'
-import { ledges, regions, start } from './atlas.js'
+import { sunset, shiftSky } from '../scene/sunset.js'
+import { ledges, coinX, coinY } from './atlas.js'
+import { visibleCoin, walkTo } from './game.js'
 import { terrain } from './terrain.js'
 import { effects } from './effects.js'
 import { landscape } from './landscape.js'
 import { air, objects } from './objects.js'
-import { follow } from './camera.js'
+import { follow, opening } from './camera.js'
 
 const scene = $('#scene'),
   layer = $('#game'),
   ctx = layer.getContext('2d')
 const avatar = $('#avatar'),
   ink = avatar.getContext('2d')
-const sky = $('#F canvas')
-const view = { x: 220, y: 238, moved: false, warp: -1 }
-let layout, art, background, frame, spark, theme
+const view = { x: 0, y: 239, warp: -1 }
+let layout, title, background, frame, spark
 let time = 0,
   still = 0
-
 export function resize(game, variant, reset = false) {
-  if (reset) {
-    Object.assign(view, { x: 220, y: 238, moved: game.checkpoint !== start, warp: -1 })
-    idleUpdate(0, 1, false, time, false)
-  }
-  theme = variant
+  if (reset) idleUpdate(0, 1, false, time, false)
   const ratio = scene.clientWidth / scene.clientHeight
-  const phone = ratio < 1
-  const H = phone ? 370 : 320,
-    W = Math.max(1, Math.round(H * ratio))
-  const scale = Math.min(W, 615) / 440
-  const sizeInfo = { W, H, phone, scale, night: variant === 1 }
-  layout = sizeInfo
+  const phone = ratio < 1,
+    H = phone ? 370 : 320
+  const W = Math.max(142, Math.min(1560, Math.round(H * ratio)))
+  layout = { W, H, phone, night: variant === 1 }
   scene.classList.toggle('phone', phone)
+  scene.classList.toggle('night', layout.night)
   layer.width = W
   layer.height = H
   ctx.imageSmoothingEnabled = false
-  background = landscape(layout, sky.getContext('2d'))
-  art = terrain(
-    layout,
-    ledges.map((p) => ({
-      w: Math.max(1, Math.round((p.right - p.left) * scale)),
-      bank: p.solid,
-      region: p.region,
-      accent: regions[p.region].accent,
-    })),
-  )
+  sunset({ phone, pad: 0, rise: 0, stage: { width: W, height: H } }, variant ?? 0)
+  background ??= landscape()
+  title = terrain(layout)
   avatar.width = avatar.height = 104
-  const size = ((phone ? 0.42 : 0.56) * 104 * scene.clientHeight) / H
+  const size = ((phone ? 0.42 : 0.5) * 104 * scene.clientHeight) / H
   avatar.style.width = avatar.style.height = size + 'px'
   frame = spark = null
+  view.warp = -1
 }
-
+export function tap(game, offset) {
+  walkTo(game, view.x + (offset * layout.W) / layer.clientWidth)
+}
 export function paint(g, dt, event) {
-  const { W, H, phone, scale } = layout
-  const h = g.hero
-  const reduced = motion.matches
+  const { W, H, phone } = layout
+  const h = g.hero,
+    reduced = motion.matches
   time += dt
   const t = reduced ? 0 : time
-  follow(view, g, dt, W / scale, reduced)
-  const moving = Math.abs(h.vx) > 1 || (!h.ground && !h.climbing) || (h.climbing && h.vy < 0)
+  follow(view, g, dt, W, reduced)
+  const moving = Math.abs(h.vx) > 1 || !h.ground
   still = moving ? 0 : still + dt
-  const origin = H * (phone ? 0.53 : 0.57)
-  const baseline = lerp(phone ? 248 : 238, origin, clamp(Math.abs(view.x - 220) / 210, 0, 1))
-  const X = (x) => Math.round(W / 2 + (x - view.x) * scale)
-  const Y = (y) => Math.round(baseline + y - view.y)
+  const ox = Math.round(view.x),
+    oy = Math.round(view.y - (phone ? 248 : 239))
+  const X = (x) => Math.round(x) - ox,
+    Y = (y) => Math.round(y) - oy
   const x = X(h.x),
     y = Y(h.y)
-  const night = theme === 1 || (theme === null && view.x > 4550)
-  layout.night = night
-  scene.classList.toggle('night', night)
-  background({ x: view.x - 220, y: view.y }, t, theme, g.secret, g.restored)
+  shiftSky(0, t, ox - opening(W))
   ctx.clearRect(0, 0, W, H)
-  const offset = Math.round((220 - view.x) * scale * 0.83)
-  const titleY = Y(238) - (phone ? 248 : 238)
-  if (Math.abs(offset) < W) {
-    ctx.globalAlpha = Math.abs(x - W / 2 - offset) < W * 0.25 && y < H * 0.5 ? 0.3 : 1
-    ctx.drawImage(art.title, offset, titleY)
-    ctx.globalAlpha = 1
-  }
+  const offset = Math.round((opening(W) - view.x) * 1.55 + (78 - h.x) * 1.44)
+  const atBridge = !g.trail && !h.climbing && Math.abs(offset) < W
+  scene.classList.toggle('at-bridge', atBridge && Math.abs(offset) < W * 0.52)
+  if (atBridge) ctx.drawImage(title, offset, 0)
+  $('#message').style.left = 50 + (offset * 100) / W + '%'
+  background(ctx, g, t, ox, oy, W, H)
   const platforms = []
-  for (const s of g.ledges) {
-    const left = X(s.left),
-      top = Y(s.y),
-      w = art.islands[s.id].width
-    if (left + w < -44 || left > W + 44 || top < -40 || top > H + Math.max(135, s.ladder)) continue
-    const p = {
-      source: s,
-      x: X(s.x),
-      left,
-      w,
-      y: top,
-      coin: s.coin && !g.coins.has(s.id) ? X(s.x) : null,
-      flag: s.flag ? X(s.right - 16) : null,
+  for (const s of ledges) {
+    if (visibleCoin(g, s)) {
+      const cx = X(coinX(s))
+      if (cx > -14 && cx < W + 14) platforms.push({ coin: cx, y: Y(coinY(s)), flag: null })
     }
-    platforms.push(p)
+    if (
+      s.shaft ||
+      X(s.x) < -114 ||
+      X(s.x) > W + 114 ||
+      Y(s.y) < -30 ||
+      Y(s.y) > H + Math.max(225, s.ladder)
+    )
+      continue
+    const p = { source: s, x: X(s.x), left: X(s.left), w: s.right - s.left, y: Y(s.y) }
     objects(ctx, p, g, t, !reduced)
-  }
-  for (const p of platforms) {
-    const s = p.source
-    if (s.hidden) ctx.globalAlpha = clamp((154 - Math.abs(h.x - s.x)) / 75, 0.06, 1)
-    ctx.drawImage(art.islands[s.id], p.left, p.y - 10)
-    ctx.globalAlpha = 1
+    if (s.flag) platforms.push({ flag: X(s.right - 22), y: p.y, coin: null })
   }
   if ((event === 'coin' || event === 'cart') && !reduced) spark = { x: h.x, y: h.y - 25, at: time }
   const burst = spark ? { x: X(spark.x), y: Y(spark.y) } : null
@@ -115,7 +95,6 @@ export function paint(g, dt, event) {
     ink.drawImage(image, 0, 0)
     frame = image
   }
-  avatar.hidden = g.phase === 'fallen'
   avatar.style.left = (x / W) * 100 + '%'
   avatar.style.top = (y / H) * 100 + '%'
   avatar.style.transform = 'translate(-50%,-90.385%) scaleX(' + -h.dir + ')'

@@ -1,8 +1,8 @@
 import { canvas, pixels } from '../pixels.js'
-export function terrain({ W, H, phone, night }, platforms) {
+export function terrain({ W, H, phone, night }) {
   let seed = 52
-  let target = canvas(W, H)
-  let px = pixels(target.getContext('2d'))
+  const target = canvas(W, H)
+  const px = pixels(target.getContext('2d'))
   function rand() {
     return (seed = (16807 * seed) % 2147483647) / 2147483647
   }
@@ -111,64 +111,6 @@ export function terrain({ W, H, phone, night }, platforms) {
       }
     }
   }
-  function island(p, i) {
-    const x = 0,
-      y = 10,
-      w = p.w,
-      bank = p.bank,
-      base = p.accent,
-      edge = p.region >= 3 ? '#6389bb' : '#bf7161'
-    const ink = '#11172f'
-    if (bank) px(ink, x, y, w, H - y)
-    const size = phone ? 6 : 8
-    for (let j = 0; j < w; j += size) {
-      const n = Math.min(size, w - j),
-        h = bank
-          ? size * 4
-          : 5 + r((0.27 + rand() * 0.6) * (1 - Math.abs(((j + n * 0.5) / w) * 2 - 1)) * size * 3)
-      px(ink, x + j, y, n, h + 4)
-      px('#3a3656', x + j, y + 2, n, h - 2)
-      px('#555073', x + j, y + 3, n - 1, 3)
-      px('#242644', x + j, y + 8, n - 1, Math.max(1, h - 8))
-      if (h > 12) {
-        px('#191d38', x + j, y + 10, n - 2, h - 9)
-        px('#131832', x + j, y + 14, n - 3, Math.max(1, h - 13))
-      }
-      if (rand() > 0.47) px('#797099', x + j + 2, y + 4, 2, 1)
-      if (bank) px(ink, x + j, y + 10 + r(rand() * 11), n, 19)
-      if (!bank && rand() > 0.5) px('#242641', x + j + 1, y + h + 3, 2, 2)
-    }
-    px(edge, x, y + 1, w, 2)
-    px(base, x, y, w, 1)
-    for (let j = 1; j < w - 2; j++) {
-      if (rand() < 0.4) px(base, x + j, y + 1)
-      if (rand() < 0.2) px(edge, x + j, y + 2, 1, 2)
-      if (rand() < 0.06) px(base, x + j, y - 1)
-    }
-    if (!bank) {
-      grass(x + 4, y, 4)
-      grass(x + w - 4, y, 3)
-      vine(x + w - 7, y + 10, 10 + (i % 3) * 3)
-    } else {
-      const s = i ? x + 6 : x + w - 6
-      grass(s, y, 6)
-      for (let k = 0; k < 4; k++) {
-        const f = i ? x + w - 9 - k * 5 : x + 5 + k * 6
-        grass(f, y, 6)
-        px('#72536d', f, y - 7, 1, 6)
-        px('#f78678', f - 1, y - 8, 3, 3)
-        px('#ffeea5', f, y - 8)
-      }
-    }
-  }
-
   digits()
-  const title = target
-  const islands = platforms.map((p, i) => {
-    target = canvas(p.w, p.bank ? H : 40)
-    px = pixels(target.getContext('2d'))
-    island(p, i)
-    return target
-  })
-  return { title, islands }
+  return target
 }

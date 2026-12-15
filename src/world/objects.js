@@ -96,10 +96,17 @@ export function objects(ctx, p, g, t, animate) {
       dot('#ffd599', x - 6, y - j, 13)
     }
   }
-  if (s.region === 3 || s.y > 430) {
+  if ((!s.trail && s.region === 3) || s.trail === 'Crystal Deep') {
     for (let j = 0; j < 3; j++) crystal(dot, p.left + 5 + j * 4, y, 12 + 12 * Math.abs(S(s.id + j)))
   }
   if (s.door !== null) {
+    // Feed the fall from a mossy shelf in the cliff.
+    for (let j = -42; j <= 42; j++) {
+      const h = Math.round(29 * Math.sqrt(1 - (j / 42) ** 2))
+      dot('#1b203f', x + j, y - 220 - h, 1, h + 7)
+      dot('#41406a', x + j, y - 221 - h, 1, 6)
+      dot('#bb8c80', x + j, y - 221 - h)
+    }
     dot('#26213d', x - 15, y - 32, 31, 32)
     dot('#494667', x - 12, y - 36, 25, 34)
     dot('#101832', x - 9, y - 29, 19, 29)
@@ -116,7 +123,7 @@ export function objects(ctx, p, g, t, animate) {
     dot('#ffe4a0', x - 3, y - 20, 7, 2)
   }
   if (s.camp) {
-    const a = s.id === start.id ? p.left + 18 : p.left + p.w * 0.18
+    const a = s.id === start.id ? p.left + 18 : x
     const lit = g.fires.has(s.id)
     for (let j = 0; j < 5; j++) {
       dot('#2f2137', a - 10 + j * 4, y - 4, 5, 5)
@@ -127,9 +134,12 @@ export function objects(ctx, p, g, t, animate) {
       dot(lit ? '#ff8051' : '#d0a585', a + j, y - 4 - h, 1, h)
       if (lit) dot('#ffe78e', a + j, y - 4 - h * 0.61, 1, h * 0.61)
     }
-    for (let j = 0; j < 5; j++) dot('#ffdd87', a + S(t + j) * 6, y - 6 - ((t * 15 + j * 5) % 26))
+    if (lit)
+      for (let j = 0; j < 5; j++) dot('#ffdd87', a + S(t + j) * 6, y - 6 - ((t * 15 + j * 5) % 26))
   }
   if (s.bell) {
+    ctx.save()
+    ctx.translate(s.bell === 1 ? -38 : 18, 0)
     const ink = g.bells & s.bell ? '#a3ffe5' : '#ffc576'
     dot('#24233f', x - 20, y - 66, 4, 66)
     dot('#342441', x - 20, y - 66, 26, 4)
@@ -138,6 +148,14 @@ export function objects(ctx, p, g, t, animate) {
     dot(ink, x - 5, y - 53, 11, 13)
     dot(ink, x - 8, y - 42, 17, 3)
     dot(ink, x - 1, y - 38, 3, 3)
+    if (g.bells & s.bell) {
+      for (const side of [-1, 1]) {
+        const wave = 10 + Math.round((t * 16) % 12)
+        dot('#a3ffe5', x + wave * side, y - 51, 1, 8)
+        dot('#a3ffe5', x + (wave - 1) * side, y - 53, 1, 2)
+      }
+    }
+    ctx.restore()
   }
   if ((s.cart >= 0 && !g.carts.has(s.cart)) || (s.id === summit.id && !g.restored)) {
     const a = y - 38 + S(t * 3) * 2
@@ -151,13 +169,7 @@ export function objects(ctx, p, g, t, animate) {
     if (s.cart === 2 && g.bells !== 3) dot('#82425b', x - 12, a + 11, 25, 3)
     if (s.id === summit.id) for (let j = 0; j < 16; j++) dot('#332039', x + S(j * 0.6) * 2, a + j, 2)
   }
-  if (s.hidden) {
-    for (let i = 0; i < 14; i++) {
-      const a = p.left + p.w * (i / 14)
-      dot('#fff3a4', a, y - 2 + S(t * 3 + i) * 3, 1 + (i % 2))
-    }
-  }
-  if (!animate || s.door !== null || s.camp || s.ladder || s.cart >= 0) return
+  if (!animate || s.door !== null || s.camp || s.ladder || s.cart >= 0 || !s.trail) return
   const d = Math.hypot(g.hero.x - s.x, g.hero.y - s.y)
   const near = clamp((85 - d) / 60, 0, 1)
   const a = p.left + 9

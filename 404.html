@@ -89,7 +89,7 @@
       <div id="F" aria-hidden="true"><canvas></canvas></div>
       <canvas id="game" aria-hidden="true"></canvas><canvas id="avatar" aria-hidden="true"></canvas>
       <header id="hud">
-        <a href="/">HERM<span>RETRO</span></a>
+        <a id="home" href="/" aria-label="Return home">HERM<span>RETRO</span></a>
         <button id="map" aria-label="World map" title="World map (M)" aria-keyshortcuts="M">
           <svg viewBox="0 0 18 16">
             <path
@@ -132,9 +132,7 @@
       <h1 id="message" aria-live="polite">Level not found</h1>
       <div id="time" hidden></div>
       <div id="area" aria-live="polite"></div>
-      <div class="pad action">
-        <button data-key="use" hidden><span>E</span><b></b></button>
-      </div>
+
       <dialog id="journal" aria-labelledby="heading">
         <h2 id="heading"></h2>
         <div id="location"></div>
@@ -143,13 +141,12 @@
         <div id="record"></div>
         <div id="choices"><button id="resume">Continue</button><button id="again">New game</button></div>
       </dialog>
-      <a id="home" href="/"
-        ><svg viewBox="0 0 16 16">
-          <path
-            d="M7 1h2v1h1v1h1v1h1V3h2v4h1v1h1v2h-2v5H9v-5H7v5H2v-5H0V8h1V7h1V6h1V5h1V4h1V3h1V2h1Z"
-          /></svg
-        >Return home</a
-      >
+      <button id="travel" aria-keyshortcuts="E">
+        <svg viewBox="0 0 16 16">
+          <path d="M7 0h2v2h5v1h1v1h1v1h-1v1h-1v1H9v2h4v5H9v2H7v-2H2v-1H1v-1H0v-1h1v-1h1V9h5V7H3V2h4Z" />
+        </svg>
+        <b>Explore</b>
+      </button>
       <div class="pad climb">
         <button
           data-key="up"
@@ -174,7 +171,12 @@
         </button>
       </div>
       <div class="pad jump">
-        <button data-key="drop" aria-label="Drop through" aria-keyshortcuts="S" title="Drop through (S)">
+        <button
+          data-key="drop"
+          aria-label="Descend or interact"
+          aria-keyshortcuts="S"
+          title="Descend or interact (S)"
+        >
           <svg aria-hidden="true" viewBox="0 0 12 12">
             <path d="M5 1h2v2H5v2h7v2H5v2h2v2H5V9H3V7H1V5h2V3h2Z" /></svg
           ><span>S</span></button

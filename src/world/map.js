@@ -1,5 +1,5 @@
-import { ledges, regions, left, right, camps, cartridges, totalCoins } from './atlas.js'
-import { percent } from './game.js'
+import { ledges, regions, left, right, camps, cartridges, totalCoins, coinX, coinY } from './atlas.js'
+import { percent, visibleCoin } from './game.js'
 import { $ } from '../shared.js'
 import { pixels } from '../pixels.js'
 
@@ -45,7 +45,7 @@ export function chart(g) {
     }
     if (p.ladder) dot('#837492', x, Y(p.y - p.ladder), 2, p.ladder * 0.102)
     dot(regions[p.region].accent, X(p.left), y, X(p.right) - X(p.left) + 1, 3)
-    if (p.coin && !g.coins.has(p.id)) dot('#ffcf57', x, y - 4, 3, 3)
+    if (visibleCoin(g, p)) dot('#ffcf57', X(coinX(p)), Y(coinY(p)) - 4, 3, 3)
     if (p.cart >= 0 && !g.carts.has(p.cart)) dot(cartridges[p.cart][1], x - 2, y - 8, 6, 6)
     if (p.door != null) dot('#3de0ed', x - 2, y - 7, 5, 6)
     if (p.camp) {

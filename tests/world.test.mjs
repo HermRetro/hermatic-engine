@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { start } from '../src/world/atlas.js'
+import { floorAt, start } from '../src/world/atlas.js'
 import { advance, newGame, step } from '../src/world/game.js'
 
 function run(game, count, keys = {}) {
@@ -43,37 +43,33 @@ test('Jump height follows the hold, with no second jump in the air', () => {
   run(high, 1, { jump: true, held: true })
   assert.ok(high.hero.vy > velocity)
 })
-test('Late jumps work briefly beyond the edge and buffered jumps fire on landing', () => {
-  const game = newGame()
-  run(game, 32, { right: true })
-  assert.equal(game.hero.ground, null)
-  run(game, 1, { jump: true, held: true })
-  assert.ok(game.hero.vy < 0)
-  const other = newGame()
-  run(other, 81, { jump: true, held: true })
-  assert.ok(other.hero.vy > 0)
-  run(other, 10, { jump: true, held: true })
-  assert.ok(other.hero.vy < 0)
+
+test('The path follows the bridge, turns on the next step, and stops cleanly', () => {
+  const g = newGame()
+  run(g, 108, { right: true })
+  assert.equal(g.hero.vx, 196)
+  assert.equal(g.hero.y, floorAt(g.hero.x))
+  assert.ok(g.hero.y > 239)
+  assert.equal(g.coins.size, 1)
+  run(g, 1, { left: true })
+  assert.ok(g.hero.vx < 0)
+  run(g, 6)
+  assert.equal(g.hero.vx, 0)
 })
-test('Falling respawns on this bank and retains collected coins', () => {
-  const game = newGame()
-  run(game, 66, { right: true, jump: true, held: true })
-  run(game, 36)
-  assert.equal(game.coins.size, 1)
-  assert.equal(game.hero.ground, game.ledges[start.id + 1])
-  assert.deepEqual(run(game, 160, { drop: true }), ['fall', 'spawn'])
-  assert.equal(game.hero.ground, start)
-  assert.equal(game.coins.size, 1)
-  assert.ok(game.coins.has(start.id + 1))
-  assert.equal(newGame().ledges[1].coin, true)
+test('A quiet visit wakes the pool, and a jump does not collect the hidden coin', () => {
+  const g = newGame()
+  run(g, 674, { right: true })
+  run(g, 25, { jump: true })
+  assert.ok(g.quiet === 0)
+  run(g, 340)
+  assert.ok(g.quiet > 2)
+  assert.ok(g.coins.has(start.id + 2))
 })
-test('The opening flag is a landmark, with free movement in either direction', () => {
-  const game = newGame()
-  const bank = game.ledges[start.id + 3]
-  Object.assign(game.hero, { x: 375, y: bank.y, ground: bank })
-  run(game, 36, { right: true })
-  assert.ok(game.hero.x > 413)
-  assert.equal(game.phase, 'playing')
-  run(game, 70, { left: true })
-  assert.ok(game.hero.x < 370)
+test('The opening trail is safe in either direction even during a buffered jump', () => {
+  const g = newGame()
+  run(g, 65, { right: true, jump: true, held: true })
+  run(g, 14, { right: true, jump: true, held: true })
+  run(g, 100, { left: true })
+  assert.equal(g.hero.y, floorAt(g.hero.x))
+  assert.equal(g.phase, 'playing')
 })

@@ -1,11 +1,28 @@
 import { clamp } from '../math.js'
-import { ledges, start, summit, left, right, regionAt, cartridges, totalCoins, camps } from './atlas.js'
+import {
+  ledges,
+  start,
+  summit,
+  regionAt,
+  regions,
+  cartridges,
+  totalCoins,
+  camps,
+  paths,
+  shafts,
+  nearest,
+  floorAt,
+  coinX,
+  coinY,
+  cabinCoin,
+  poolCoin,
+  cabinX,
+  poolX,
+} from './atlas.js'
 
 export const step = 1 / 120
 export const saveKey = 'hermretro.world404.explore.v1'
 const bestKey = saveKey + '.best'
-const ladders = ledges.filter((p) => p.ladder)
-const movers = ledges.filter((p) => p.dx || p.dy)
 export const complete = (g) => g.coins.size === totalCoins && g.carts.size === cartridges.length
 export function percent(g) {
   const total = totalCoins + cartridges.length + camps.length + 1
@@ -14,16 +31,16 @@ export function percent(g) {
 function spawn(ground) {
   return {
     x: ground === start ? 78 : ground.x,
-    y: ground.y,
+    y: ground === start ? floorAt(78) : ground.y,
     vx: 0,
     vy: 0,
     dir: 1,
     ground,
-    grace: 0,
+
     buffer: 0,
     landing: 0,
     climbing: null,
-    lastFloor: ground.y,
+    lastFloor: ground === start ? floorAt(78) : ground.y,
   }
 }
 export function newGame() {
@@ -35,7 +52,11 @@ export function newGame() {
     seen: new Set(
       ledges.filter((p) => Math.abs(p.x - 78) < 125 && Math.abs(p.y - 238) < 130).map((p) => p.id),
     ),
-    ledges: ledges.map((p) => ({ ...p, previousY: p.y })),
+    cabin: false,
+    quiet: 0,
+    target: null,
+    tour: null,
+    waiting: 0,
     checkpoint: start,
     phase: 'playing',
     started: false,
@@ -120,6 +141,9 @@ function announce(g, label) {
   g.duration = 1.7
 }
 function arrive(g, p) {
+  cancelTravel(g)
+  g.cabin = false
+  g.quiet = 0
   g.hero = spawn(p)
   g.warp++
   g.region = p.region
@@ -129,8 +153,23 @@ function arrive(g, p) {
 export function respawn(g) {
   arrive(g, g.checkpoint)
 }
-export function action(g) {
+export function nearbyLadder(h) {
+  if (!h.ground) return null
+  return shafts.find((s) => Math.abs(s.x - h.x) < 23 && (h.ground === s.top || h.ground === s.bottom))
+}
+function atCabin(g) {
+  return g.hero.ground && !g.trail && Math.abs(g.hero.x - cabinX) < 32
+}
+function feature(g) {
   const p = g.hero.ground
+  if (!p || Math.abs(g.hero.x - p.x) > 32) return null
+  return p
+}
+export function action(g) {
+  if (atCabin(g)) return g.cabin ? 'Leave' : 'Enter'
+  const shaft = nearbyLadder(g.hero)
+  if (shaft) return g.hero.ground === shaft.top ? 'Descend' : 'Climb'
+  const p = feature(g)
   if (!p) return null
   if (p.id === summit.id)
     return g.carts.size < 3
@@ -145,7 +184,12 @@ export function action(g) {
   return null
 }
 function interact(g) {
-  const p = g.hero.ground
+  if (atCabin(g)) {
+    g.cabin = !g.cabin
+    if (g.cabin) announce(g, 'Keeper’s cabin')
+    return 'cabin'
+  }
+  const p = feature(g)
   if (!p) return
   if (p.id === summit.id && g.carts.size < 3) {
     announce(g, 'Cartridges ' + g.carts.size + '/3')
@@ -177,147 +221,199 @@ function interact(g) {
     return 'passage'
   }
 }
-function moveLedges(g) {
-  for (const base of movers) {
-    const p = g.ledges[base.id]
-    const wave = Math.sin(g.clock * 1.9 + base.id)
-    const shift = base.dx * wave
-    if (g.hero.ground?.id === p.id) g.hero.x += base.x + shift - p.x
-    p.x = base.x + shift
-    p.left = base.left + shift
-    p.right = base.right + shift
-    p.previousY = p.y
-    p.y = base.y + base.dy * wave
+
+export const speed = 196
+export function cancelTravel(g) {
+  g.tour = null
+  g.waiting = 0
+  g.target = null
+}
+export function walkTo(g, x) {
+  cancelTravel(g)
+  if (g.hero.climbing) return
+  const path = paths.get(g.trail)
+  g.target = clamp(x, path[0].x, path.at(-1).x)
+}
+export function explore(g) {
+  if (g.tour || g.target !== null) {
+    cancelTravel(g)
+    return
   }
+  if (g.hero.climbing) return
+  if (g.trail) {
+    const path = paths.get(g.trail)
+    walkTo(g, g.hero.dir < 0 ? path[0].x : path.at(-1).x)
+    return
+  }
+  // Beyond the lake, lead to the next junction in the direction of travel.
+  if (g.hero.x < -165 || g.hero.x > 2255) {
+    const route = paths.get('')
+    const options = route.filter(
+      (p) => p.camp || p.bell || p.door !== null || p === summit || shafts.some((s) => s.x === p.x),
+    )
+    const ahead = g.hero.dir > 0 ? options : options.reverse()
+    const next = ahead.find((p) => (p.x - g.hero.x) * g.hero.dir > 32)
+    walkTo(g, next?.x ?? (g.hero.dir > 0 ? summit.x : route[0].x))
+    return
+  }
+  const outward = [
+    [252, 1.1],
+    [627, 1.3],
+    [poolX, 3.4],
+    [1928, 2.2],
+    [2218, 1.4],
+  ]
+  g.tour = outward
+    .filter(([x]) => x > g.hero.x + 22)
+    .concat([
+      [cabinX, 2.4],
+      [78, 0],
+    ])
 }
-export function nearbyLadder(h) {
-  return ladders.find((l) => Math.abs(l.x - h.x) < 25 && h.y <= l.y + 4 && h.y > l.y - l.ladder + 1)
+function guide(g) {
+  if (!g.tour || g.target !== null) return
+  g.waiting -= step
+  if (atCabin(g) && !g.cabin && g.waiting < 1.8 && g.waiting > 0.25) interact(g)
+  if (g.waiting > 0) return
+  if (g.tour.length) [g.target, g.waiting] = g.tour.shift()
+  else cancelTravel(g)
 }
-function move(h, platforms, input) {
-  const direction = Number(!!input.right) - Number(!!input.left)
-  if (input.up && !h.climbing) h.climbing = nearbyLadder(h)
+function climb(h, shaft) {
+  h.x = shaft.x
+  h.climbing = h.ground === shaft.top ? shaft.bottom : shaft.top
+  h.ground = null
+  h.vx = h.buffer = 0
+}
+function move(g, input) {
+  const h = g.hero
   if (h.climbing) {
-    if (input.jump || input.drop || (direction && !input.up)) {
+    const goal = h.climbing
+    const delta = goal.y - h.y
+    h.vy = Math.sign(delta) * 155
+    h.y = h.lastFloor = h.y + clamp(delta, -155 * step, 155 * step)
+    if (h.y === goal.y) {
+      h.ground = goal
       h.climbing = null
       h.vy = 0
-      h.grace = input.jump ? 0.09 : 0
-    } else {
-      const ladder = h.climbing
-      h.x = ladder.x
-      h.vx = h.buffer = 0
-      h.vy = input.up ? -115 : 0
-      h.ground = null
-      h.y = Math.max(ladder.y - ladder.ladder, h.y - (input.up ? 115 * step : 0))
-      h.lastFloor = h.y
-      if (h.y === ladder.y - ladder.ladder) {
-        h.climbing = null
-        h.vy = 0
-        h.ground = platforms.find((p) => p.x === h.x && p.y === h.y)
-      }
-      return
-    }
-  }
-  const push = h.ground ? 1500 : 890
-  if (direction) h.dir = direction
-  h.vx += clamp(direction * 169 - h.vx, -push * step, push * step)
-  h.landing = Math.max(0, h.landing - step)
-  h.grace = h.ground ? 0.09 : Math.max(0, h.grace - step)
-  h.buffer = input.jump ? 0.115 : Math.max(0, h.buffer - step)
-  if (input.drop && h.ground && !h.ground.solid) {
-    // Let a deliberate drop at the head of a ladder line up with its rungs.
-    const shaft = ladders.find((l) => Math.abs(h.x - l.x) < 25 && h.y === l.y - l.ladder)
-    if (shaft && !direction) {
-      h.x = shaft.x
-      h.vx = 0
-    }
-    h.y = h.ground.y + 1
-    h.vy = 60
-    h.ground = null
-    h.grace = h.buffer = 0
-  }
-  if (h.grace > 0 && h.buffer > 0) {
-    h.vy = -350
-    h.ground = null
-    h.grace = h.buffer = 0
-  }
-  h.x = clamp(h.x + h.vx * step, left + 25, right - 25)
-  const above = (p) => h.x >= p.left - 3 && h.x <= p.right + 3
-  if (h.ground) {
-    h.y = h.lastFloor = h.ground.y
-    if (above(h.ground)) return
-    h.ground = null
-  }
-  const previous = h.y
-  h.vy = Math.min(460, h.vy + (h.vy < 0 && !input.held ? 2100 : 960) * step)
-  h.y += h.vy * step
-  if (h.vy < 0) return
-  for (const p of platforms) {
-    if (!above(p) || previous > p.previousY || h.y < p.y) continue
-    h.y = h.lastFloor = p.y
-    h.vy = 0
-    h.ground = p
-    h.landing = 0.08
-    break
-  }
-}
-export function advance(g, input) {
-  if (g.phase === 'won') return
-  if (!g.started) {
-    if (!(input.left || input.right || input.jump || input.drop || input.up || input.use)) return
-    g.started = true
-  }
-  g.clock += step
-  if (!g.restored) g.elapsed += step
-  g.duration = Math.max(0, g.duration - step)
-  if (g.phase === 'fallen') {
-    g.delay -= step
-    if (g.delay <= 0) {
-      respawn(g)
-      return 'spawn'
+      g.trail = goal.trail
+      announce(g, goal.trail || regions[goal.region].name)
     }
     return
   }
-  moveLedges(g)
+  const direction =
+    g.target === null ? Number(!!input.right) - Number(!!input.left) : Math.sign(g.target - h.x)
+  const pace = g.tour ? (g.target === cabinX ? 210 : 182) : speed
+  if (direction) {
+    h.dir = direction
+    if (h.vx * direction <= 0) h.vx = direction * 104
+  }
+  const push = (direction ? 2000 : 4800) * step
+  h.vx += clamp(direction * pace - h.vx, -push, push)
+  h.buffer = input.jump ? 0.115 : Math.max(0, h.buffer - step)
+  h.landing = Math.max(0, h.landing - step)
+  if (h.buffer > 0 && h.ground) {
+    h.ground = null
+    h.vy = -350
+    h.buffer = 0
+  }
+  const route = paths.get(g.trail)
+  const x = clamp(h.x + h.vx * step, route[0].x, route.at(-1).x)
+  if (g.target !== null && (x - g.target) * (h.x - g.target) <= 0) {
+    h.x = g.target
+    g.target = null
+    h.vx = 0
+  } else {
+    if (h.x === x) h.vx = 0
+    h.x = x
+  }
+  const floor = floorAt(h.x, g.trail)
+  if (!h.ground) {
+    h.vy = Math.min(540, h.vy + (h.vy < 0 && !input.held ? 2100 : 960) * step)
+    h.y += h.vy * step
+    if (h.y < floor) return
+    h.landing = 0.08
+  }
+  h.y = h.lastFloor = floor
+  h.vy = 0
+  h.ground = nearest(h.x, g.trail)
+}
+export function visibleCoin(g, item) {
+  return (
+    item.coin &&
+    !g.coins.has(item.id) &&
+    (item !== cabinCoin || g.cabin) &&
+    (item !== poolCoin || g.quiet >= 1.25)
+  )
+}
+function discover(g) {
   const h = g.hero
-  if (input.use || (input.upTap && h.ground?.door != null)) {
-    const event = interact(g)
-    if (event) return event
-  }
-  move(h, g.ledges, input)
-  if (h.y > h.lastFloor + 162) {
-    g.phase = 'fallen'
-    g.delay = 0.36
-    return 'fall'
-  }
-  const p = h.ground
+  if (!atCabin(g)) g.cabin = false
+  const still = h.ground && !g.trail && Math.abs(h.x - poolX) < 100 && !h.vx
+  g.quiet = clamp(g.quiet + (still ? step : -step * 4), 0, 5)
   g.region = regionAt(h.x)
-  if (p && p.trail !== g.trail) {
-    g.trail = p.trail
-    if (g.trail) announce(g, g.trail)
-  }
-  if (p && p.camp && g.checkpoint.id !== p.id) {
-    g.checkpoint = ledges[p.id]
+  const p = h.ground
+  if (p?.camp && Math.abs(p.x - h.x) < 35 && g.checkpoint !== p) {
+    g.checkpoint = p
     g.fires.add(p.id)
     g.revision++
     announce(g, 'Checkpoint')
   }
-  for (const item of g.ledges) {
-    if (Math.abs(h.x - item.x) > 125 || Math.abs(h.y - item.y) > 130) continue
-    if (!g.seen.has(item.id)) {
+  let event
+  for (const item of ledges) {
+    const dx = Math.abs(h.x - item.x),
+      dy = Math.abs(h.y - item.y)
+    if (dx < 125 && dy < 130 && !g.seen.has(item.id)) {
       g.seen.add(item.id)
       g.revision++
     }
-    if (Math.abs(h.x - item.x) > 17 || h.y < item.y - 34 || h.y > item.y + 14) continue
-    if (item.coin && !g.coins.has(item.id)) {
-      g.coins.add(item.id)
-      g.revision++
-      return 'coin'
+    if (visibleCoin(g, item)) {
+      const inReach =
+        item === poolCoin
+          ? still && g.quiet >= 2.1
+          : Math.abs(h.x - coinX(item)) < 21 && Math.abs(h.y - coinY(item) + 15) < 43
+      if (inReach) {
+        g.coins.add(item.id)
+        g.revision++
+        event = 'coin'
+      }
     }
-    if (item.cart >= 0 && !g.carts.has(item.cart) && (item.cart !== 2 || g.bells === 3)) {
+    if (
+      dx < 21 &&
+      dy < 36 &&
+      item.cart >= 0 &&
+      !g.carts.has(item.cart) &&
+      (item.cart !== 2 || g.bells === 3)
+    ) {
       g.carts.add(item.cart)
       g.revision++
       announce(g, cartridges[item.cart][0] + ' · ' + g.carts.size + '/5')
-      return 'cart'
+      event = 'cart'
     }
   }
+  return event
+}
+export function advance(g, input) {
+  if (g.phase === 'won') return
+  const manual = input.left || input.right || input.jump || input.drop || input.upTap || input.use
+  if (manual) cancelTravel(g)
+  if (!g.started && !manual && !g.tour && g.target === null && !input.up) return
+  g.started = true
+  g.clock += step
+  if (!g.restored) g.elapsed += step
+  g.duration = Math.max(0, g.duration - step)
+  guide(g)
+  const shaft = nearbyLadder(g.hero)
+  if (
+    shaft &&
+    (input.use ||
+      (input.drop && g.hero.ground === shaft.top) ||
+      ((input.upTap || input.up) && g.hero.ground === shaft.bottom))
+  ) {
+    climb(g.hero, shaft)
+  } else if (input.use || input.upTap || input.drop) {
+    const event = interact(g)
+    if (event) return event
+  }
+  move(g, input)
+  return discover(g)
 }

@@ -1,3 +1,4 @@
+import { clamp, ease, lerp } from '../math.js'
 // The central trail is measured in 440-unit stretches. Heights are absolute,
 // so any two trails can share a junction without loading another scene.
 export const regions = [
@@ -18,6 +19,26 @@ export const cartridges = [
   ['Amethyst', '#e8a2ff'],
   ['Starlight', '#ffeb83'],
 ]
+export const ramp = (x, a, b) => ease(clamp((x - a) / (b - a), 0, 1))
+// The lake district artwork uses the original sketch's local coordinates.
+export const lakeOrigin = -222
+export function lakeFloor(x) {
+  return Math.round(
+    239 -
+      6 * ramp(x, 175, 244) +
+      6 * ramp(x, 255, 300) +
+      (x >= 379 && x <= 567 ? 11 * Math.sin((Math.PI * (x - 379)) / 188) : 0) -
+      15 * ramp(x, 577, 712) +
+      10 * ramp(x, 735, 811) -
+      12 * ramp(x, 856, 949) +
+      128 * ramp(x, 967, 1280) +
+      10 * ramp(x, 1301, 1432) -
+      126 * ramp(x, 1568, 1862) -
+      17 * ramp(x, 1930, 2064) +
+      10 * ramp(x, 2240, 2390),
+  )
+}
+
 const profile = [
   // Forest switchbacks
   [132, 165, 140, 107],
@@ -64,7 +85,7 @@ function platform(x, y, w, props = {}) {
     left: x - w / 2,
     right: x + w / 2,
     region: regionAt(x),
-    solid: false,
+    shaft: false,
     flag: false,
     coin: false,
     cart: -1,
@@ -72,9 +93,6 @@ function platform(x, y, w, props = {}) {
     ladder: 0,
     door: null,
     bell: 0,
-    dx: 0,
-    dy: 0,
-    hidden: false,
     trail: '',
     ...props,
   }
@@ -89,28 +107,16 @@ for (const [n, heights] of profile.entries()) {
   const section = n - 6
   for (const [column, y] of heights.entries()) {
     const i = section * 4 + column
-    const w = [84, 68, 74, 82, 88, 80, 64, 76][(i + 24) % 8]
-    const camp = i % 8 === 0
-    const p = platform(i * 110 + 55, y, camp ? 100 : w, { camp, solid: i === 0 || i === 87 })
+    const x = i * 110 + 55
+    const p = platform(x, x >= -165 && x <= 2255 ? lakeFloor(x - lakeOrigin) : y, 110, {
+      camp: i % 8 === 0,
+    })
     trunk.set(i, p)
     if (column === 1 || column === 2) gold(p)
   }
 }
-// Preserve the original takeoff, coin arc and landing.
-for (const [i, l, r] of [
-  [0, -8, 107],
-  [1, 144, 200],
-  [2, 236, 290],
-  [3, 329, 441],
-  [87, right - 104, right],
-]) {
-  Object.assign(trunk.get(i), { left: l, right: r, x: (l + r) / 2 })
-}
 gold(trunk.get(3))
-trunk.get(3).flag = true
 trunk.get(87).flag = true
-for (const i of [-18, -7, 13, 22, 30, 43, 51, 57, 61, 66, 73, 79, 85]) trunk.get(i).dx = 13
-for (const i of [-10, 6, 25, 38, 48, 59, 68, 76, 82]) trunk.get(i).dy = 13
 export const trails = [
   // Each branch connects two different points by way of two vertical shafts.
   // The signed offset sets its elevation above or below the main trail.
@@ -153,17 +159,19 @@ for (const trail of trails) {
   for (let i = from; i <= to; i++) {
     const end = i === from || i === to
     const y = base + (end ? 0 : trail.offsets[i - from - 1])
-    const p = platform(trunk.get(i).x, y, end ? 90 : 72, { trail: name })
+    const p = platform(trunk.get(i).x, y, 110, { trail: name })
     if (end) {
       const main = trunk.get(i)
-      main.dx = main.dy = 0
+
       const low = rise < 0 ? main : p
       low.ladder = Math.abs(main.y - y)
-      // Balconies either side of the shaft break the descent into short drops.
-      const levels = Math.ceil(low.ladder / 153)
+      // Keep established discovery IDs and place the old shaft coins on the ropes.
+      const originalY = (i) => profile[Math.floor(i / 4) + 6][((i % 4) + 4) % 4]
+      const oldBase = rise + (rise < 0 ? Math.min : Math.max)(originalY(from), originalY(to))
+      const levels = Math.ceil(Math.abs(originalY(i) - oldBase) / 153)
       for (let j = 1; j < levels; j++) {
-        const sign = i === from ? -1 : 1
-        const shelf = platform(p.x + sign * 31, low.y - Math.round((low.ladder * j) / levels), 78, {
+        const shelf = platform(p.x, low.y - Math.round((low.ladder * j) / levels), 14, {
+          shaft: true,
           trail: name,
         })
         if (j === 1 && i === from) gold(shelf)
@@ -171,10 +179,6 @@ for (const trail of trails) {
     } else {
       if (i === middle && cart >= 0) p.cart = cart
       else if ([from + 1, from + 2, to - 1, to - 2].includes(i)) gold(p)
-      if (i === middle + 1) p.hidden = true
-      if (i === middle - 1) p.dx = 11
-      if (name === 'Star Rail' && i % 2 === 0) p.dx = 15
-      if (name === 'Root Hollow' && i === middle) p.dy = 10
     }
   }
 }
@@ -197,3 +201,45 @@ export const summit = trunk.get(87)
 export const start = trunk.get(0)
 export const camps = ledges.filter((p) => p.camp)
 export const mainTrail = [...trunk.values()]
+
+export const cabinX = 122 + lakeOrigin,
+  poolX = 1400 + lakeOrigin
+export const cabinCoin = trunk.get(3),
+  poolCoin = trunk.get(2)
+const relocated = new Map([
+  [trunk.get(1), 474 + lakeOrigin],
+  [cabinCoin, cabinX],
+  [poolCoin, poolX],
+  [trunk.get(10), 1288],
+])
+export function coinX(p) {
+  return relocated.get(p) ?? p.x
+}
+export const paths = new Map([['', mainTrail]])
+export const shafts = []
+for (const { name, from, to } of trails) {
+  const route = ledges.filter((p) => p.trail === name && !p.shaft)
+  paths.set(name, route)
+  for (const [main, side] of [
+    [trunk.get(from), route[0]],
+    [trunk.get(to), route.at(-1)],
+  ]) {
+    const [top, bottom] = main.y < side.y ? [main, side] : [side, main]
+    shafts.push({ x: main.x, top, bottom })
+  }
+}
+export function nearest(x, trail = '') {
+  const route = paths.get(trail)
+  return route[clamp(Math.round((x - route[0].x) / 110), 0, route.length - 1)]
+}
+export function floorAt(x, trail = '') {
+  if (!trail && x >= -165 && x <= 2255) return lakeFloor(x - lakeOrigin)
+  const route = paths.get(trail)
+  const i = clamp(Math.floor((x - route[0].x) / 110), 0, route.length - 2)
+  const a = route[i],
+    b = route[i + 1]
+  return Math.round(lerp(a.y, b.y, ramp(x, a.x, b.x)))
+}
+export function coinY(p) {
+  return p.shaft ? p.y : floorAt(coinX(p), p.trail)
+}

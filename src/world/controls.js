@@ -16,6 +16,8 @@ const bindings = new Map([
 export function controls(restart, pause, map) {
   const held = new Map()
   const taps = new Set()
+  let direction = null,
+    frames = 0
   const buttons = all('[data-key]')
   const active = (key) => [...held.values()].includes(key)
   function highlight() {
@@ -24,13 +26,20 @@ export function controls(restart, pause, map) {
   function press(id, key) {
     if (!active(key)) taps.add(key)
     held.set(id, key)
+    if (key === 'left' || key === 'right') {
+      direction = key
+      frames = 6
+    }
     highlight()
   }
   function release(id) {
-    if (held.delete(id)) highlight()
+    if (!held.delete(id)) return
+    if (active('left') || active('right')) frames = 0
+    highlight()
   }
   function clear() {
     held.clear()
+    frames = 0
     taps.clear()
     highlight()
   }
@@ -43,6 +52,7 @@ export function controls(restart, pause, map) {
       e.preventDefault()
       if (!e.repeat) pause()
     }
+    if (document.querySelector('dialog[open]')) return
     const key = bindings.get(e.code)
     if (!key) return
     e.preventDefault()
@@ -62,15 +72,24 @@ export function controls(restart, pause, map) {
         (e) => release(e.pointerId)
     button.oncontextmenu = (e) => e.preventDefault()
     button.onclick = (e) => {
-      if (!e.detail) taps.add(button.dataset.key)
+      if (!e.detail) {
+        press('keyboard', button.dataset.key)
+        release('keyboard')
+      }
     }
   }
   return {
     clear,
+    interact() {
+      taps.add('use')
+    },
     read() {
+      let move = frames > 0 ? direction : null
+      for (const key of held.values()) if (key === 'left' || key === 'right') move = key
+      if (frames > 0) frames--
       const input = {
-        left: active('left') || taps.has('left'),
-        right: active('right') || taps.has('right'),
+        left: move === 'left',
+        right: move === 'right',
         up: active('up') || taps.has('up'),
         upTap: taps.has('up'),
         use: taps.has('use'),

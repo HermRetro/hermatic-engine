@@ -143,7 +143,7 @@ svg {
   letter-spacing: 0.01em;
   font-weight: 400;
 }
-#home {
+#travel {
   position: absolute;
   bottom: 6.5%;
   left: 50%;
@@ -166,14 +166,14 @@ svg {
     700 3.25cqh system-ui,
     sans-serif;
 }
-#home svg {
+#travel svg {
   height: 3.6cqh;
   width: 3.6cqh;
 }
-#home:hover {
+#travel:hover {
   filter: brightness(1.09);
 }
-#home:active {
+#travel:active {
   transform: translate(-50%, 0.65cqh);
   box-shadow: 0 0.4cqh #11152c;
 }
@@ -241,14 +241,14 @@ svg {
   font-size: min(7.05cqw, 4.8cqh);
   top: 39%;
 }
-#scene.phone #home {
+#scene.phone #travel {
   font-size: 4.1cqw;
   height: min(12.6cqw, 9cqh);
   padding: 0 5.4cqw;
   bottom: 18%;
   gap: 1.5cqw;
 }
-#scene.phone #home svg {
+#scene.phone #travel svg {
   width: 5.1cqw;
   height: 5.1cqw;
 }
@@ -374,45 +374,6 @@ svg {
   text-transform: uppercase;
   pointer-events: none;
 }
-#scene.playing #home {
-  height: 6.5cqh;
-  font-size: 2.4cqh;
-  bottom: 7.7%;
-  padding: 0 2cqh;
-}
-#scene.phone.playing #home {
-  height: min(10cqw, 6cqh);
-  font-size: 3.6cqw;
-  bottom: 16.6%;
-}
-#scene .climb {
-  bottom: max(18%, calc(6.4% + 50px));
-}
-#scene .action {
-  bottom: max(18%, calc(6.4% + 50px));
-  left: auto;
-  right: 5.2%;
-}
-#scene .action button {
-  flex-direction: row;
-  width: auto;
-  padding: 0 1.6cqh;
-  gap: 1cqh;
-  background: #141733;
-  color: var(--amber);
-}
-#scene.phone .climb,
-#scene.phone .action {
-  bottom: calc(var(--pad-bottom) + 5cqh + 10cqw);
-  height: auto;
-}
-#scene.phone .action button {
-  font-size: 3.6cqw;
-  width: auto;
-  max-width: 42cqw;
-  padding: 0 2cqw;
-  height: 12cqw;
-}
 #scene .climb button.ready {
   color: var(--amber);
   border-color: var(--amber);
@@ -524,9 +485,53 @@ svg {
 #scene.playing #area:empty {
   display: none;
 }
-#scene.phone.playing:has(.action button:not([hidden])) #home {
-  bottom: calc(var(--pad-bottom) + 6cqh + 23cqw);
-}
+
 #scene:not(.phone) #time {
   z-index: 3;
+}
+
+#travel {
+  z-index: 2;
+  min-width: 31cqh;
+  max-width: 42cqw;
+  padding: 0 2cqh;
+}
+#travel b {
+  font-weight: 700;
+}
+#scene .climb {
+  bottom: max(17%, calc(6.4% + 50px));
+}
+#scene.phone .climb {
+  bottom: calc(var(--pad-bottom) + 17cqw);
+  height: auto;
+}
+#scene.phone #travel {
+  min-width: 36cqw;
+  max-width: 64cqw;
+  bottom: 17%;
+  padding: 0 3cqw;
+}
+#game {
+  cursor: crosshair;
+}
+#scene.phone #time {
+  font-size: min(3.75cqw, 2.4cqh);
+}
+#scene #travel[hidden],
+#scene .climb[hidden] {
+  display: none;
+}
+@media (max-aspect-ratio: 1/1) {
+  #scene.phone .pad:not(.climb) {
+    height: 15cqw;
+  }
+  #scene.phone .climb {
+    bottom: var(--pad-bottom);
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  #scene.phone:has(.climb:not([hidden])) #time {
+    visibility: hidden;
+  }
 }

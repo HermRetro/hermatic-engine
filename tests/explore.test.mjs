@@ -1,76 +1,47 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { newGame, advance, restore, save, respawn, percent } from '../src/world/game.js'
-import { ledges, trails, mainTrail, camps, summit } from '../src/world/atlas.js'
+import { newGame, advance, restore, save, respawn, percent, walkTo, explore } from '../src/world/game.js'
+import { ledges, shafts, mainTrail, camps, summit } from '../src/world/atlas.js'
 
-test('The full route can be completed through movement inputs in both directions', () => {
-  const g = newGame(),
-    h = g.hero
-  const main = (i) => mainTrail[i + 24]
-  const tick = (input = {}) => {
-    const event = advance(g, input)
-    assert.notEqual(event, 'fall', 'fell near ' + h.x + ' at ' + h.y)
+test('The entire world and both ends of every side trail are connected on foot', () => {
+  const g = newGame()
+  function walk(x) {
+    walkTo(g, x)
+    for (let j = 0; j < 2600 && g.target !== null; j++) advance(g, {})
+    assert.equal(g.hero.x, x)
+    assert.ok(g.hero.ground)
   }
-  function walk(target, limit = 180) {
-    for (let i = 0; i < limit; i++) {
-      const d = target() - h.x
-      if (Math.abs(d) < 2 && Math.abs(h.vx) < 15) return
-      const stop = (h.vx * Math.abs(h.vx)) / (h.ground ? 3000 : 1780)
-      tick({ left: d < stop - 1, right: d > stop + 1 })
-    }
-    assert.fail('Could not settle near ' + target())
+  function cross(node) {
+    const shaft = shafts.find((s) => s.top === node || s.bottom === node)
+    const down = node === shaft.top
+    const dest = down ? shaft.bottom : shaft.top
+    advance(g, down ? { drop: true } : { upTap: true })
+    for (let j = 0; j < 820 && g.hero.climbing; j++) advance(g, {})
+    assert.equal(g.hero.ground.id, dest.id)
+    assert.equal(g.trail, dest.trail)
+    return dest
   }
-  function jump(base) {
-    const dest = g.ledges[base.id]
-    const sign = Math.sign(dest.x - h.x)
-    const ground = h.ground
-    walk(() => (sign > 0 ? ground.right - 16 : ground.left + 16))
-    for (let i = 0; i < 140; i++) {
-      const d = dest.x - h.x,
-        stop = (h.vx * Math.abs(h.vx)) / 1780
-      tick({ jump: i === 0, held: true, left: d < stop - 1, right: d > stop + 1 })
-      if (h.ground) break
-    }
-    assert.equal(
-      h.ground?.id,
-      dest.id,
-      'jump from ' + ground.id + ' to ' + dest.id + ' at ' + h.x + ',' + h.y,
+  walk(-100)
+  assert.equal(advance(g, { use: true }), 'cabin')
+  advance(g, {})
+  walk(mainTrail[0].x)
+  for (const p of mainTrail) {
+    walk(p.x)
+    if (p.bell) advance(g, { use: true })
+    if (p.x === 1155) for (let j = 0; j < 270; j++) advance(g, {})
+  }
+  for (let i = mainTrail.length - 1; i >= 0; i--) {
+    const p = mainTrail[i]
+    walk(p.x)
+    if (!shafts.some((s) => s.top === p || s.bottom === p)) continue
+    const other = cross(p)
+    const end = shafts.find(
+      (s) => s.x !== p.x && (s.top.trail === other.trail || s.bottom.trail === other.trail),
     )
-    walk(() => dest.x)
+    walk(end.x)
+    walk(p.x)
+    cross(other)
   }
-  function descend(dest) {
-    while (h.ground.id !== dest.id) {
-      tick({ drop: true })
-      for (let i = 0; !h.ground && i < 120; i++) tick()
-      assert.ok(h.ground)
-      if (h.ground.coin) walk(() => h.ground.x)
-      walk(() => dest.x)
-    }
-  }
-  function climb(dest) {
-    for (let i = 0; h.ground?.id !== dest.id && i < 740; i++) tick({ up: true })
-    assert.equal(h.ground?.id, dest.id)
-  }
-  for (let i = -1; i >= -24; i--) jump(main(i))
-  for (let i = -23; i <= 87; i++) {
-    jump(main(i))
-    if (h.ground.bell) tick({ use: true })
-    const trail = trails.find((t) => t.from === i)
-    if (!trail) continue
-    if (trail.name === 'Bell Tower') {
-      for (let k = i + 1; k <= 29; k++) jump(main(k))
-      tick({ use: true })
-      for (let k = 28; k >= i; k--) jump(main(k))
-    }
-    const route = ledges.filter((p) => p.trail === trail.name && Math.abs(p.x % 110) === 55)
-    if (trail.rise > 0) descend(route[0])
-    else climb(route[0])
-    for (const p of route.slice(1)) jump(p)
-    for (const p of route.slice(0, -1).reverse()) jump(p)
-    if (trail.rise > 0) climb(main(i))
-    else descend(main(i))
-  }
-  assert.equal(h.ground.id, summit.id)
   assert.deepEqual(
     ledges.filter((p) => p.coin && !g.coins.has(p.id)).map((p) => p.id),
     [],
@@ -78,18 +49,32 @@ test('The full route can be completed through movement inputs in both directions
   assert.equal(g.coins.size, 100)
   assert.equal(g.carts.size, 5)
   assert.equal(g.fires.size, camps.length)
-  tick({ use: true })
-  assert.equal(g.phase, 'won')
-  assert.ok(g.secret)
+  for (const p of mainTrail) walk(p.x)
+  assert.equal(advance(g, { use: true }), 'win')
   assert.equal(percent(g), 100)
+  assert.ok(g.secret)
 })
-
+test('Guided walk finds the three lake secrets and returns control at the bridge', () => {
+  const g = newGame()
+  explore(g)
+  for (let j = 0; j < 5000 && g.tour; j++) advance(g, {})
+  assert.equal(g.hero.x, 78)
+  assert.equal(g.tour, null)
+  assert.equal(g.cabin, false)
+  for (const p of mainTrail.slice(25, 28)) assert.ok(g.coins.has(p.id))
+  explore(g)
+  advance(g, {})
+  advance(g, { left: true })
+  assert.equal(g.tour, null)
+  assert.ok(g.hero.vx < 0)
+})
 test('Both sides of each waterfall passage round trip and retain the active camp', () => {
   const g = newGame()
   const gates = ledges.filter((p) => p.door !== null)
   assert.equal(gates.length, 6)
   for (const gate of gates) {
-    g.hero.ground = gate
+    Object.assign(g.hero, { ground: gate, x: gate.x, y: gate.y })
+    g.trail = gate.trail
     assert.equal(advance(g, { use: true }), 'passage')
     assert.equal(g.hero.ground.id, gate.door)
     assert.equal(advance(g, { upTap: true }), 'passage')
