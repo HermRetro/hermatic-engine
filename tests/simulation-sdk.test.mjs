@@ -701,3 +701,47 @@ test('A nearby chest hundreds of pixels above the player stays out of reach', ()
   assert.equal(sim.step({ use: true }), null)
   assert.equal(sim.flags.size, 0)
 })
+
+test('Straddling a moderate slope never pins a walker at a fork or crossing', () => {
+  for (const crossing of [false, true])
+    for (const reverse of [false, true])
+      for (let offset = 0; offset < 20; offset++) {
+        const main = {
+          ...floor,
+          points: [
+            [0, 100],
+            [crossing ? 400 : 100, 100],
+          ],
+        }
+        const branch = {
+          ...floor,
+          id: 'steep',
+          points: crossing
+            ? [
+                [90, 120],
+                [200, -100],
+              ]
+            : [
+                [100, 100],
+                [200, -100],
+              ],
+        }
+        const road = {
+          ...floor,
+          id: 'road',
+          points: [
+            [100, 100],
+            [400, 100],
+          ],
+        }
+        const surfaces = crossing ? [main, branch] : [main, branch, road]
+        const map = scene([{ id: 'approach', kind: 'spawn', x: offset / 10 }], {
+          spawn: 'approach',
+          surfaces: reverse ? surfaces.reverse() : surfaces,
+        })
+        const sim = createSimulation(map, { movement: { maxSlope: 1 } })
+        run(sim, 120, { right: true })
+        assert.ok(sim.player.x > 150)
+        assert.equal(sim.player.y, 100)
+      }
+})

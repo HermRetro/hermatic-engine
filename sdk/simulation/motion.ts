@@ -39,6 +39,7 @@ export function motion(map: CompiledWorld, settings?: Partial<Movement>) {
   for (const [id, surface] of map.surfaces) {
     contours.set(id, {
       id,
+      points: surface.points,
       left: surface.points[0][0],
       right: surface.points.at(-1)![0],
       surface: (x) => heightAt(surface, x),

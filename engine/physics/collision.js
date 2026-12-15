@@ -35,12 +35,38 @@ export function contour(points, props = {}) {
     top: Math.min(...heights),
     bottom: Math.max(...heights),
     surface,
+    points,
     ...props,
   }
 }
 
 const level = (p, x) => (p.surface ? p.surface(x) : p.top)
 const tolerance = 0.001
+// Test the grade of each crossed segment. A flat approach to a junction
+// must not dilute the slope of a short step onto a steeper branch.
+function tooSteep(shape, x, next, limit) {
+  if (x === next || !shape.surface) return false
+  const from = clamp(x, shape.left, shape.right)
+  const points = shape.points
+  if (!points) return level(shape, from) - level(shape, next) > Math.abs(next - from) * limit + tolerance
+  const left = Math.min(from, next),
+    right = Math.max(from, next)
+  const direction = Math.sign(next - from)
+  let low = 0,
+    high = points.length - 1
+  while (low + 1 < high) {
+    const mid = (low + high) >>> 1
+    if (points[mid][0] <= left) low = mid
+    else high = mid
+  }
+  for (let i = low; i + 1 < points.length && points[i][0] < right; i++) {
+    const [a, y] = points[i],
+      [b, z] = points[i + 1]
+    if (direction * (y - z) > (b - a) * limit + Number.EPSILON) return true
+  }
+  return false
+}
+
 export function sweep(body, size, dx, dy, shapes, maxSlope = Infinity) {
   const { x, y, ground } = body
   const { half, height } = size
@@ -91,18 +117,12 @@ export function sweep(body, size, dx, dy, shapes, maxSlope = Infinity) {
       (dx > 0 ? ground.right : ground.left) === join &&
       Math.abs(level(ground, join) - level(p, join)) < tolerance
     const following = dy >= 0 && ground && (Math.abs(before - y) < tolerance || linked)
-    // Limit grounded ascents only. A jump can still reach the upper ledge.
-    if (
-      ground &&
-      dy >= 0 &&
-      y - after > Math.abs(next - x) * maxSlope + tolerance &&
-      (following || y <= before + tolerance)
-    ) {
+    if (!following && y > before + tolerance && y > after + tolerance) continue
+    if (!following && feet < after - tolerance) continue
+    if (maxSlope !== Infinity && ground && dy >= 0 && tooSteep(p, x, next, maxSlope)) {
       blocked = true
       continue
     }
-    if (!following && y > before + tolerance && y > after + tolerance) continue
-    if (!following && feet < after - tolerance) continue
     if (support && feet <= after) continue
     support = p
     feet = after

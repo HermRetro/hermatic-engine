@@ -23,6 +23,7 @@ interface Shape extends Span {
   top?: number
   bottom?: number
   solid?: boolean
+  points?: readonly (readonly number[])[]
   surface?(x: number): number
   at?(x: number): unknown
   trail?: string
