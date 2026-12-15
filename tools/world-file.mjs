@@ -25,7 +25,7 @@ export function localRequest(req) {
   )
 }
 
-export function editorServer(server) {
+export function editorServer(server, { document, model }) {
   server.middlewares.use('/__world/save', async (req, res) => {
     res.setHeader('Content-Type', 'text/plain')
     if (req.method !== 'POST' || !localRequest(req)) {
@@ -41,8 +41,8 @@ export function editorServer(server) {
         chunks.push(chunk)
       }
       const { doc, previous } = JSON.parse(Buffer.concat(chunks).toString())
-      const { compile } = await server.ssrLoadModule('/editor/model.js')
-      writeMap(resolve(server.config.root, 'games/world-404/design.json'), doc, previous, compile)
+      const { compile } = await server.ssrLoadModule(model)
+      writeMap(resolve(server.config.root, document), doc, previous, compile)
       res.end('Saved')
     } catch (error) {
       res.statusCode = 400
