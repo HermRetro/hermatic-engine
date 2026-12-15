@@ -204,6 +204,10 @@ test(
     const sprite = [...files.keys()].find((path) => path.includes('sprite@2x'))
     assert.ok(sprite)
     assert.equal(await page.evaluate(async (path) => (await fetch(path + '#frame')).status, sprite), 200)
+    assert.equal(
+      await page.evaluate(async (path) => (await fetch(path.replace('@', '%40'))).status, sprite),
+      200,
+    )
     for (const path of ['index.html', '', 'index.html?from=home', '#beacon', 'index.html#start']) {
       const response = await page.goto(url + path)
       assert.equal(response.fromServiceWorker(), true)

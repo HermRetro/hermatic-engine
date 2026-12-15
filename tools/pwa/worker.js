@@ -3,7 +3,19 @@ const scope = self.registration.scope
 const prefix = 'hermatic-pwa:' + scope + '#'
 const cacheName = prefix + game.version
 const entry = new URL(game.entry, scope).href
-const resources = new Map(game.files.map(([name, integrity]) => [new URL(name, scope).href, integrity]))
+const resources = new Map(
+  game.files.map(([name, integrity]) => [new URL('./' + name, scope).href, integrity]),
+)
+
+// Accept equivalent escaped paths without treating an encoded slash as a
+// directory separator or allowing a different URL outside this game.
+function canonical(url) {
+  return url.pathname
+    .split('/')
+    .map((part) => encodeURIComponent(decodeURIComponent(part)))
+    .join('/')
+}
+const keys = new Map([...resources.keys()].map((key) => [canonical(new URL(key)), key]))
 
 async function store(cache, url, integrity) {
   // Pretty-URL hosts commonly redirect index.html to its directory. Keep
@@ -57,8 +69,14 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url)
   url.hash = ''
   if (request.mode === 'navigate') url.search = ''
-  const key = url.href === scope ? entry : url.href
-  if (!resources.has(key)) return
+  if (!url.href.startsWith(scope) || url.search) return
+  let key
+  try {
+    key = url.href === scope ? entry : keys.get(canonical(url))
+  } catch {
+    return
+  }
+  if (!key) return
   event.respondWith(
     caches.match(key, { cacheName, ignoreVary: true }).then((response) => response ?? fetch(request)),
   )
