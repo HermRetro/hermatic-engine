@@ -1,5 +1,8 @@
+import { roomName } from './interiors/visit.js'
+import { entrances, open } from './interiors/places.js'
 import {
   ledges,
+  floorAt,
   regions,
   span,
   left,
@@ -71,8 +74,16 @@ export function chart(g) {
       dot('#6dbbbe', X(p.x + (q.x - p.x) * i), Y(p.y + (q.y - p.y) * i) + Math.sin(i * Math.PI) * 13, 2)
     }
   }
-  const x = X(g.hero.x),
-    y = Y(g.hero.y)
+  for (const gate of entrances) {
+    if (!g.discoveries.has(gate.floor.id) || !open(g, gate)) continue
+    const x = X(gate.outside),
+      y = Y(floorAt(gate.outside))
+    dot('#ffdc9b', x - 2, y - 10, 5, 7)
+    dot('#ffdc9b', x - 1, y - 11, 3)
+    dot('#372946', x - 1, y - 8, 3, 5)
+  }
+  const x = X(g.room?.outside ?? g.hero.x),
+    y = Y(g.room ? floorAt(g.room.outside) : g.hero.y)
   for (let j = 0; j < 7; j++) dot('#ffffff', x - 6 + j, y - 10 + j, 13 - 2 * j, 1)
   dot('#fff', x - 1, y, 4, 4)
   cv.setAttribute(
@@ -84,5 +95,6 @@ export function chart(g) {
     g.carts.size + '/' + cartridges.length + ' cartridges',
     g.fires.size + '/' + camps.length + ' fires',
   ].join(' · ')
-  $('#location').textContent = (g.trail || regions[g.region].name) + ' · ' + percent(g) + '%'
+  $('#location').textContent =
+    (g.room ? roomName(g.room) : g.trail || regions[g.region].name) + ' · ' + percent(g) + '%'
 }

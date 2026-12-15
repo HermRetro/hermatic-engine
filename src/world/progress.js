@@ -1,3 +1,4 @@
+import { combination, discoveryKeys } from './interiors/places.js'
 import { byKey, cartridges, ledges } from './atlas.js'
 import { upgradeCamp } from './legacy.js'
 import { newGame } from './game.js'
@@ -18,6 +19,8 @@ export function saveProgress(g, storage) {
         carts: Array.from(g.carts, (id) => cartridges[id].id),
         fires: locationKeys(g.fires),
         seen: locationKeys(g.seen),
+        discoveries: [...g.discoveries],
+        dials: g.dials,
         bells: g.bells,
         restored: g.restored,
         secret: g.secret,
@@ -55,6 +58,16 @@ export function loadProgress(storage) {
     g.carts = new Set(carts)
     g.fires = new Set([...g.fires, ...fires])
     g.seen = new Set([...g.seen, ...seen])
+    if (Array.isArray(data.discoveries)) {
+      g.discoveries = new Set(data.discoveries.filter((key) => discoveryKeys.has(key)))
+      if (
+        Array.isArray(data.dials) &&
+        data.dials.length === combination.length &&
+        data.dials.every((v) => Number.isInteger(v) && v >= 0 && v < 3)
+      )
+        g.dials = data.dials
+      if (g.discoveries.has('dials')) g.dials = [...combination]
+    }
     g.bells = data.bells & 3
     g.restored = data.restored === true && g.carts.size >= 3
     g.secret = g.restored && data.secret === true

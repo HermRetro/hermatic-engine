@@ -1,3 +1,4 @@
+import { roomName } from './interiors/visit.js'
 import { $, all, motion } from '../shared.js'
 import { newGame, advance, action, respawn, step, nearbyLadder } from './game.js'
 import { regions, totalCoins } from './atlas.js'
@@ -71,7 +72,11 @@ function update() {
   scene.classList.toggle('playing', game.started)
   const atBridge = scene.classList.contains('at-bridge')
   $('#message').hidden = !atBridge || !!panel
-  const text = game.duration > 0 ? game.notice : game.trail || regions[game.region].name
+  const text = game.room
+    ? roomName(game.room)
+    : game.duration > 0
+      ? game.notice
+      : game.trail || regions[game.region].name
   const label = game.started && !panel && !atBridge ? text : ''
   if ($('#area').textContent !== label) $('#area').textContent = label
   const count = game.coins.size + '/' + totalCoins
@@ -80,7 +85,7 @@ function update() {
   const button = $('[data-key="use"]')
   button.hidden = !use
   if (use && button.textContent !== use) button.textContent = use
-  $('.climb').hidden = !nearbyLadder(h) || !h.ground?.ladder
+  $('.climb').hidden = !!game.room || !nearbyLadder(h) || !h.ground?.ladder
   const night = $('#night')
   const title = scene.classList.contains('night') ? 'Sunset' : 'Moonlight'
   if (night.title !== title) {

@@ -10,8 +10,7 @@ export function lakeLife(lanterns, grass, flowers) {
     const { d, line, disk } = brush(ctx)
     const player = g.hero.x - lakeOrigin,
       dir = g.hero.dir,
-      rest = g.quiet,
-      interior = g.cabin
+      rest = g.quiet
     function sails(t) {
       let x = 2150,
         y = ground(x) - 88
@@ -67,9 +66,7 @@ export function lakeLife(lanterns, grass, flowers) {
       }
     }
     function flag(t) {
-      const c = [cabinCoin, poolCoin, bridgeCoin[25]].every((p) => g.coins.has(p.id))
-        ? '#ffcd61'
-        : '#d95f63'
+      const c = [cabinCoin, poolCoin, bridgeCoin].every((p) => g.coins.has(p.id)) ? '#ffcd61' : '#d95f63'
       const a = 2440,
         b = ground(a) - 96
       for (let i = 0; i < 33; i++) {
@@ -111,29 +108,6 @@ export function lakeLife(lanterns, grass, flowers) {
       d('#ffe19b', x - 2, y - 3, 5, 7)
       d(cream, x - 1, y - 2, 2, 5)
       d(rose, x - 3, y - 5, 7)
-    }
-    function room(t) {
-      d(ink, 63, 180, 119, 59)
-      d('#42273e', 67, 183, 111, 55)
-      for (let j = 0; j < 7; j++) d('#281e37', 67, 186 + 8 * j, 111)
-      for (let i = 0; i < 3; i++) {
-        d(red, 73, 197 + i * 14, 24, 2)
-        for (let j = 0; j < 5; j++) {
-          let h = ((i + j * 13) % 6) + 5
-          d([plum, '#c46c5a', '#ffbc76'][j % 3], 74 + j * 4, 197 + i * 14 - h, 3, h)
-        }
-      }
-      d(ink, 143, 205, 30, 34)
-      d(violet, 146, 187, 22, 23)
-      d('#89526a', 140, 202, 35, 4)
-      d(peach, 140, 202, 35)
-      light(157, 229, 30, t)
-      for (let j = 0; j < 16; j++) {
-        let h = 10 + 5 * S(t * 6 + j * 0.47) + 2 * S(t * 12 + j)
-        d('#f67350', 150 + j, 236 - h, 1, h)
-        d('#ffd066', 150 + j, 236 - h * 0.52, 1, h * 0.52)
-      }
-      d(rose, 145, 236, 26, 3)
     }
     function water(t) {
       for (let j = 0; j < 92; j++) {
@@ -194,7 +168,6 @@ export function lakeLife(lanterns, grass, flowers) {
           2 + 3 * a,
         )
       }
-      if (interior) room(t)
     }
     if (x + W > 2060) sails(t)
     if (x + W > 2300) flag(t)

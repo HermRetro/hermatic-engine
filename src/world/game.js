@@ -19,9 +19,11 @@ import {
   coinY,
   cabinCoin,
   poolCoin,
-  cabinX,
   poolX,
 } from './atlas.js'
+
+import { entrance, fixture, combination } from './interiors/places.js'
+import { enter, useFixture, panScope } from './interiors/visit.js'
 
 export const step = 1 / 120
 export const complete = (g) => g.coins.size === totalCoins && g.carts.size === cartridges.length
@@ -55,7 +57,9 @@ export function newGame() {
         .filter((p) => Math.abs(p.x - spawnX) < 125 && Math.abs(p.y - spawnY) < 130)
         .map((p) => p.id),
     ),
-    cabin: false,
+    room: null,
+    discoveries: new Set(),
+    dials: combination.map((v, i) => (v + 1 + (i % 2)) % 3),
     quiet: 0,
     checkpoint: start,
     atCamp: start,
@@ -78,7 +82,7 @@ function announce(g, label) {
   g.duration = 1.7
 }
 function arrive(g, p) {
-  g.cabin = false
+  g.room = null
   g.quiet = 0
   g.hero = spawn(p)
   g.atCamp = p.camp ? p : null
@@ -97,16 +101,14 @@ export function nearbyLadder(h) {
     (s) => Math.abs(s.x - h.x) < 23 && (h.ground === s.top || h.ground === s.bottom),
   )
 }
-function atCabin(g) {
-  return g.hero.ground && !g.trail && Math.abs(g.hero.x - cabinX) < 32
-}
 function feature(g) {
   const p = g.hero.ground
   if (!p || Math.abs(g.hero.x - p.x) > 32) return null
   return p
 }
 export function action(g) {
-  if (atCabin(g)) return g.cabin ? 'Leave' : 'Enter'
+  if (g.room) return fixture(g)?.label ?? null
+  if (entrance(g)) return 'Enter'
   const p = feature(g)
   if (!p) return null
   if (p === summit) return g.carts.size < 3 ? 'Check' : g.restored ? 'Finish' : 'Restore'
@@ -117,11 +119,8 @@ export function action(g) {
   return null
 }
 function interact(g) {
-  if (atCabin(g)) {
-    g.cabin = !g.cabin
-    if (g.cabin) announce(g, 'Keeper’s cabin')
-    return 'cabin'
-  }
+  const gate = entrance(g)
+  if (gate) return enter(g, gate)
   const p = feature(g)
   if (!p) return
   if (p.id === summit.id && g.carts.size < 3) {
@@ -166,11 +165,18 @@ function move(g, input) {
     const goal = h.climbing
     const delta = goal.y - h.y
     h.vy = Math.sign(delta) * 155
-    h.y = h.lastFloor = h.y + clamp(delta, -155 * step, 155 * step)
+    const travel = clamp(delta, -155 * step, 155 * step)
+    if (g.room) h.x += travel * g.room.slope
+    h.y = h.lastFloor = h.y + travel
     if (h.y === goal.y) {
       h.ground = goal
       h.climbing = null
       h.vy = 0
+      if (g.room) {
+        g.room.floor = goal
+        g.discoveries.add(goal.id)
+        return
+      }
       g.trail = goal.trail
       announce(g, goal.trail || regions[goal.region].name)
     }
@@ -191,10 +197,11 @@ function move(g, input) {
     h.buffer = 0
   }
   const route = paths.get(g.trail)
-  const x = clamp(h.x + h.vx * step, route[0].x, route.at(-1).x)
+  const deck = g.room?.floor
+  const x = clamp(h.x + h.vx * step, deck?.left ?? route[0].x, deck?.right ?? route.at(-1).x)
   if (h.x === x) h.vx = 0
   h.x = x
-  const floor = floorAt(h.x, g.trail)
+  const floor = deck?.y ?? floorAt(h.x, g.trail)
   if (!h.ground) {
     h.vy = Math.min(540, h.vy + (h.vy < 0 && !input.held ? 2100 : 960) * step)
     h.y += h.vy * step
@@ -203,19 +210,15 @@ function move(g, input) {
   }
   h.y = h.lastFloor = floor
   h.vy = 0
-  h.ground = nearest(h.x, g.trail)
+  h.ground = deck ?? nearest(h.x, g.trail)
 }
 export function visibleCoin(g, item) {
   return (
-    item.coin &&
-    !g.coins.has(item.id) &&
-    (item !== cabinCoin || g.cabin) &&
-    (item !== poolCoin || g.quiet >= 1.25)
+    item.coin && !g.coins.has(item.id) && item !== cabinCoin && (item !== poolCoin || g.quiet >= 1.25)
   )
 }
 function discover(g) {
   const h = g.hero
-  if (!atCabin(g)) g.cabin = false
   const still = h.ground && !g.trail && Math.abs(h.x - poolX) < 100 && !h.vx
   g.quiet = clamp(g.quiet + (still ? step : -step * 4), 0, 5)
   g.region = regionAt(h.x)
@@ -267,6 +270,15 @@ export function advance(g, input) {
   }
   g.duration = Math.max(0, g.duration - step)
   g.saveAge += step
+  if (g.room) {
+    if (g.room.scope !== null) return panScope(g, input, step)
+    if (input.use || input.upTap || input.drop) {
+      const event = useFixture(g, input)
+      if (event) return event
+    }
+    move(g, input)
+    return
+  }
   const shaft = nearbyLadder(g.hero)
   if (
     shaft &&

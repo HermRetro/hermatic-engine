@@ -1,3 +1,4 @@
+import { paintInterior, trailDoors } from './interiors/render.js'
 import { $, motion } from '../shared.js'
 import { currentFrame, idleUpdate } from '../character/girl.js'
 import { sunset, shiftSky } from '../scene/sunset.js'
@@ -45,9 +46,18 @@ export function paint(g, dt, event) {
     reduced = motion.matches
   time += dt
   const t = reduced ? 0 : time
-  follow(view, g, dt, W, reduced)
   const moving = Math.abs(h.vx) > 1 || !h.ground
   still = moving ? 0 : still + dt
+  avatar.hidden = !!g.room && g.room.scope !== null
+  if (g.room) {
+    scene.classList.remove('at-bridge')
+    ctx.clearRect(0, 0, W, H)
+    shiftSky(0, t, g.room.outside - opening(W))
+    const pos = paintInterior(ctx, view, g, layout, t, dt, reduced)
+    if (pos) drawHero(h, pos.x, pos.y, dt, moving, event)
+    return
+  }
+  follow(view, g, dt, W, reduced)
   const ox = Math.round(view.x),
     oy = Math.round(view.y - (phone ? 248 : 239))
   const X = (x) => Math.round(x) - ox,
@@ -62,6 +72,7 @@ export function paint(g, dt, event) {
   if (atBridge) ctx.drawImage(title, offset, 0)
   $('#message').style.left = 50 + (offset * 100) / W + '%'
   background(ctx, g, t, ox, oy, W, H)
+  trailDoors(ctx, g, t, ox, oy, W)
   const platforms = []
   for (const s of sceneryLocations(ox - 114, ox + W + 114)) {
     if (visibleCoin(g, s)) {
@@ -84,6 +95,10 @@ export function paint(g, dt, event) {
   const burst = spark ? { x: X(spark.x), y: Y(spark.y) } : null
   effects(ctx, layout, platforms, t, burst, spark ? time - spark.at : 0, g.phase === 'won', { x, y })
   air(ctx, layout, t, { x, y }, regions[g.region].terrain === 'forest', reduced, still)
+  drawHero(h, x, y, dt, moving, event)
+}
+function drawHero(h, x, y, dt, moving, event) {
+  const { W, H } = layout
   const walk = moving || event === 'win' ? 1 : 0
   idleUpdate(dt, walk, event === 'win', time, false)
   const image = currentFrame({ jump: !h.ground && !h.climbing, dy: h.vy }, walk, h.landing, time)

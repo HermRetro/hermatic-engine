@@ -27,7 +27,7 @@ test('The entire world and both ends of every side trail are connected on foot',
   walk(cabinX)
   assert.equal(action(g), 'Enter')
   assert.equal(advance(g, { use: true }), 'cabin')
-  advance(g, {})
+  assert.equal(advance(g, { use: true }), 'leave')
   walk(mainTrail[0].x)
   for (const p of mainTrail) {
     walk(p.x)
