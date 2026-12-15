@@ -275,8 +275,7 @@ svg {
   -webkit-tap-highlight-color: transparent;
 }
 #message,
-#time,
-#record {
+#time {
   text-transform: uppercase;
 }
 #time {
@@ -416,13 +415,8 @@ svg {
   background: #080f28;
 }
 #stats,
-#choices,
-#record {
+#choices {
   font: 600 min(2.7cqh, 3.6cqw)/1.55 system-ui;
-}
-#record {
-  color: var(--amber);
-  font-size: min(2.4cqh, 3.4cqw);
 }
 #choices {
   display: flex;
@@ -462,8 +456,7 @@ svg {
     height: 30cqh;
   }
   #stats,
-  #choices,
-  #record {
+  #choices {
     font-size: 3.4cqh;
   }
 }

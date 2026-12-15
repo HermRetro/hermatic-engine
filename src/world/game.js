@@ -21,8 +21,6 @@ import {
 } from './atlas.js'
 
 export const step = 1 / 120
-export const saveKey = 'hermretro.world404.explore.v1'
-const bestKey = saveKey + '.best'
 export const complete = (g) => g.coins.size === totalCoins && g.carts.size === cartridges.length
 export function percent(g) {
   const total = totalCoins + cartridges.length + camps.length + 1
@@ -61,79 +59,16 @@ export function newGame() {
     phase: 'playing',
     started: false,
     elapsed: 0,
-    clock: 0,
     delay: 0,
     notice: '',
     duration: 0,
     bells: 0,
     restored: false,
     secret: false,
-    best: 0,
     region: start.region,
     trail: '',
-    revision: 0,
     warp: 0,
   }
-}
-
-export function save(g, storage) {
-  try {
-    storage ??= window.localStorage
-    storage.setItem(
-      saveKey,
-      JSON.stringify({
-        coins: [...g.coins],
-        carts: [...g.carts],
-        fires: [...g.fires],
-        seen: [...g.seen],
-        checkpoint: g.checkpoint.id,
-        elapsed: g.elapsed,
-        bells: g.bells,
-        restored: g.restored,
-        secret: g.secret,
-      }),
-    )
-    if (g.best) storage.setItem(bestKey, String(g.best))
-  } catch {
-    /* Storage can be disabled. */
-  }
-}
-export function restore(storage) {
-  const g = newGame()
-  try {
-    storage ??= window.localStorage
-    const best = Number(storage.getItem(bestKey))
-    if (Number.isFinite(best) && best > 0) g.best = best
-    const data = JSON.parse(storage.getItem(saveKey))
-    if (!data || !ledges[data.checkpoint]?.camp || !Number.isFinite(data.elapsed) || data.elapsed < 0)
-      return g
-    const ids = (list, valid) => new Set(list.filter((i) => Number.isInteger(i) && valid(i)))
-    const coins = ids(data.coins, (i) => ledges[i]?.coin)
-    const carts = ids(data.carts, (i) => !!cartridges[i])
-    const fires = ids(data.fires, (i) => ledges[i]?.camp)
-    const seen = ids(data.seen, (i) => !!ledges[i])
-    const checkpoint = ledges[data.checkpoint]
-    fires.add(start.id)
-    fires.add(checkpoint.id)
-    const restored = !!data.restored && carts.size >= 3
-    Object.assign(g, {
-      coins,
-      carts,
-      fires,
-      seen,
-      checkpoint,
-      hero: spawn(checkpoint),
-      region: checkpoint.region,
-      elapsed: data.elapsed,
-      bells: data.bells & 3,
-      restored,
-      secret: restored && !!data.secret,
-      started: data.elapsed > 0,
-    })
-  } catch {
-    /* Ignore corrupt or inaccessible saves. */
-  }
-  return g
 }
 
 function announce(g, label) {
@@ -200,19 +135,16 @@ function interact(g) {
     return 'locked'
   }
   if (p.id === summit.id && g.carts.size >= 3) {
-    if (!g.restored) g.best = Math.min(g.best || Infinity, g.elapsed)
     g.restored = true
     g.secret = complete(g) && g.fires.size === camps.length
     g.phase = 'won'
     g.hero.vx = g.hero.landing = 0
     g.hero.dir = -1
-    g.revision++
     return 'win'
   }
   if (p.bell) {
     g.bells |= p.bell
     announce(g, g.bells === 3 ? 'Bell Tower unlocked' : 'Bells 1/2')
-    g.revision++
     return 'bell'
   }
   if (p.door !== null) {
@@ -355,17 +287,13 @@ function discover(g) {
   if (p?.camp && Math.abs(p.x - h.x) < 35 && g.checkpoint !== p) {
     g.checkpoint = p
     g.fires.add(p.id)
-    g.revision++
     announce(g, 'Checkpoint')
   }
   let event
   for (const item of ledges) {
     const dx = Math.abs(h.x - item.x),
       dy = Math.abs(h.y - item.y)
-    if (dx < 125 && dy < 130 && !g.seen.has(item.id)) {
-      g.seen.add(item.id)
-      g.revision++
-    }
+    if (dx < 125 && dy < 130) g.seen.add(item.id)
     if (visibleCoin(g, item)) {
       const inReach =
         item === poolCoin
@@ -373,7 +301,6 @@ function discover(g) {
           : Math.abs(h.x - coinX(item)) < 21 && Math.abs(h.y - coinY(item) + 15) < 43
       if (inReach) {
         g.coins.add(item.id)
-        g.revision++
         event = 'coin'
       }
     }
@@ -385,7 +312,6 @@ function discover(g) {
       (item.cart !== 2 || g.bells === 3)
     ) {
       g.carts.add(item.cart)
-      g.revision++
       announce(g, cartridges[item.cart][0] + ' · ' + g.carts.size + '/5')
       event = 'cart'
     }
@@ -398,7 +324,6 @@ export function advance(g, input) {
   if (manual) cancelTravel(g)
   if (!g.started && !manual && !g.tour && g.target === null && !input.up) return
   g.started = true
-  g.clock += step
   if (!g.restored) g.elapsed += step
   g.duration = Math.max(0, g.duration - step)
   guide(g)

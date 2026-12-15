@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { newGame, advance, restore, save, respawn, percent, walkTo, explore } from '../src/world/game.js'
-import { ledges, shafts, mainTrail, camps, summit } from '../src/world/atlas.js'
+import { newGame, advance, respawn, percent, walkTo, explore } from '../src/world/game.js'
+import { ledges, shafts, mainTrail, camps, start, summit } from '../src/world/atlas.js'
 
 test('The entire world and both ends of every side trail are connected on foot', () => {
   const g = newGame()
@@ -84,7 +84,7 @@ test('Both sides of each waterfall passage round trip and retain the active camp
   assert.equal(g.hero.ground.id, g.checkpoint.id)
 })
 
-test('Restoration accepts three cartridges, and a new visit resumes at the lit camp', () => {
+test('Restoring the Observatory takes three cartridges and checkpoints last one visit', () => {
   const g = newGame()
   const camp = camps.at(-1)
   Object.assign(g.hero, { ground: camp, x: camp.x, y: camp.y })
@@ -96,13 +96,18 @@ test('Restoration accepts three cartridges, and a new visit resumes at the lit c
   g.carts = new Set([0, 1, 3])
   advance(g, { use: true })
   assert.ok(g.restored && !g.secret)
-  const data = new Map()
-  const storage = { getItem: (key) => data.get(key), setItem: (key, value) => data.set(key, value) }
-  save(g, storage)
-  const next = restore(storage)
-  assert.equal(next.hero.ground.id, camp.id)
-  assert.equal(next.best, g.best)
-  assert.deepEqual(next.carts, g.carts)
-  assert.equal(next.phase, 'playing')
-  assert.equal(restore({ getItem: () => '{' }).started, false)
+  respawn(g)
+  assert.equal(g.hero.ground, camp)
+  assert.equal(g.carts.size, 3)
+  assert.ok(g.restored)
+
+  const next = newGame()
+  assert.equal(next.hero.ground, start)
+  assert.equal(next.checkpoint, start)
+  assert.deepEqual(next.fires, new Set([start.id]))
+  assert.ok(!next.seen.has(camp.id))
+  assert.equal(next.carts.size, 0)
+  assert.equal(next.elapsed, 0)
+  assert.equal(next.restored, false)
+  assert.equal(next.started, false)
 })

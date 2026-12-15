@@ -1,5 +1,5 @@
 import { $, all, motion } from '../shared.js'
-import { newGame, advance, action, respawn, restore, save, step, nearbyLadder, explore } from './game.js'
+import { newGame, advance, action, respawn, step, nearbyLadder, explore } from './game.js'
 import { regions, totalCoins } from './atlas.js'
 import { controls } from './controls.js'
 import { paint, resize, tap } from './render.js'
@@ -9,19 +9,14 @@ const scene = $('#scene'),
   dialog = $('#journal'),
   timer = $('#time')
 const input = controls(reset, pause, map)
-let game = restore(),
+let game = newGame(),
   theme = null,
   previous,
   accumulator = 0,
-  panel = '',
-  lastSave = 0
+  panel = ''
 function format(t) {
   const digits = (n) => String(Math.floor(n)).padStart(2, '0')
   return digits(t / 60) + ':' + digits(t % 60) + '.' + (Math.floor(t * 10) % 10)
-}
-function persist() {
-  save(game)
-  lastSave = game.clock
 }
 function show(mode) {
   panel = mode
@@ -40,13 +35,11 @@ function show(mode) {
         ? 'World map'
         : 'Paused'
   $('#chart').hidden = won || confirm
-  $('#record').textContent = game.best ? 'Best ' + format(game.best) : ''
   $('#resume').textContent = confirm ? 'Cancel' : 'Continue'
   $('#again').textContent = confirm ? 'Reset' : 'New game'
   chart(game)
   if (!dialog.open) dialog.showModal()
   $('#resume').focus({ preventScroll: true })
-  persist()
   update()
 }
 function close() {
@@ -112,7 +105,6 @@ function loop(ms) {
   previous = ms
   if (!document.hidden && (!panel || panel === 'won')) {
     let event
-    const rev = game.revision
     accumulator += dt
     while (accumulator + 1e-9 >= step) {
       const command = input.read()
@@ -123,7 +115,6 @@ function loop(ms) {
       event = advance(game, command) ?? event
       accumulator -= step
     }
-    if (game.revision !== rev || (game.started && game.clock - lastSave >= 5)) persist()
     if (!motion.matches || game.started || event) paint(game, dt, event)
     if (event === 'win') show('won')
     update()
@@ -136,7 +127,10 @@ function leave() {
   previous = undefined
 }
 window.addEventListener('blur', leave)
-window.addEventListener('pagehide', persist)
+// History navigation can restore the entire running page from the back/forward cache.
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) restart()
+})
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) leave()
 })
@@ -165,17 +159,14 @@ dialog.oncancel = (e) => {
   close()
 }
 $('#again').onclick = () => {
-  if (panel !== 'confirm') {
-    show('confirm')
-    return
-  }
-  const best = game.best
+  if (panel === 'confirm') restart()
+  else show('confirm')
+}
+function restart() {
   game = newGame()
-  game.best = best
   theme = null
   accumulator = 0
   close()
-  persist()
   refresh(true)
 }
 for (const button of all('#hud button')) button.onpointerdown = (e) => e.preventDefault()
