@@ -46,9 +46,9 @@ async function save(request, file) {
   let bytes = 0
   for await (const chunk of request) {
     bytes += chunk.length
-    if (bytes > limit * 2 + 128) throw Error('Map too large')
-    chunks.push(chunk)
+    if (bytes <= limit * 2 + 128) chunks.push(chunk)
   }
+  if (bytes > limit * 2 + 128) throw Error('Map too large')
   const { doc, previous } = JSON.parse(Buffer.concat(chunks).toString())
   checkFile(file)
   writeMap(file, doc, previous, compileWorld, limit)

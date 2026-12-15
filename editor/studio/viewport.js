@@ -8,7 +8,7 @@ import { find } from './ui.js'
 const hour = () => find('hour').valueAsNumber
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n))
 
-export function viewport(select, change) {
+export function viewport(select, change, commitField) {
   const canvas = find('view')
   let renderer
   const ctx = canvas.getContext('2d')
@@ -103,7 +103,7 @@ export function viewport(select, change) {
   }
 
   canvas.onpointerdown = (event) => {
-    if (!event.isPrimary || event.button !== 0) return
+    if (!event.isPrimary || event.button !== 0 || !commitField()) return
     canvas.setPointerCapture(event.pointerId)
     const scale = canvas.width / canvas.clientWidth
     const cursor = cursorAt(event)

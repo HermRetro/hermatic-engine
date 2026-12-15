@@ -63,6 +63,11 @@ test('Independent stdio and HTTP sessions create, edit, play, restore and export
   assert.ok(schema.properties.name.pattern)
   const created = await run(agent, 'project_create', ref)
   assert.equal(created.world.id, 'bay')
+  const large = structuredClone(created.world)
+  large.entities[0].data = { text: '' }
+  const base = Buffer.byteLength(JSON.stringify(large))
+  large.entities[0].data.text = 'a'.repeat(4 * 1024 * 1024 - base)
+  assert.equal((await run(remote, 'world_validate', { ...ref, world: large })).valid, true)
   assert.equal(
     (await call(agent, 'game_playtest', { ...ref, steps: [{ walk: 'key', wait: 10 }] })).isError,
     true,

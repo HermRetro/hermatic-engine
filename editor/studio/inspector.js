@@ -95,6 +95,13 @@ export function inspect(world, selection, change, run) {
   const row = (doc) => (table === 'world' ? doc : doc[table].find((item) => item.id === id))
   const current = row(world)
   const focused = document.activeElement.dataset.field
+  const activeButton =
+    container.contains(document.activeElement) && document.activeElement.matches('button')
+      ? document.activeElement.textContent
+      : null
+  const pointIndex = container.querySelector('[aria-label="Point"]')?.selectedIndex
+  const same = container.dataset.selection === JSON.stringify(selection)
+  container.dataset.selection = JSON.stringify(selection)
   container.replaceChildren(element('h3', names[table]))
   function field(
     label,
@@ -141,16 +148,19 @@ export function inspect(world, selection, change, run) {
         resetError()
         node.blur()
       }
-      if (event.key === 'Tab' && key === 'id') {
-        // Changing the ID replaces the form during blur. Preserve the user's
-        // tab destination even when the browser hasn't focused it yet.
-        const next = node.value !== previous && !event.shiftKey
-        if (next) {
-          event.preventDefault()
-          node.blur()
-          const fields = container.querySelectorAll('[data-field]')
-          ;(node.isConnected ? node : fields[1])?.focus()
-        }
+      if (event.key === 'Tab' && ['id', 'points'].includes(key) && node.value !== previous) {
+        const order =
+          'button:enabled,input:enabled,select:enabled,textarea:enabled,summary,[tabindex="0"]'
+        const controls = () =>
+          [...document.querySelectorAll(order)].filter((el) => el.getClientRects().length)
+        const before = controls()
+        const offset = event.shiftKey ? -1 : 1
+        event.preventDefault()
+        node.blur()
+        const after = controls()
+        const at = after.indexOf(container.querySelector('[data-field="' + key + '"]'))
+        const destination = after[at + offset] ?? before[before.indexOf(node) + offset]
+        ;(node.hasAttribute('aria-invalid') ? node : destination)?.focus()
       }
     }
     node.onchange = () => {
@@ -225,7 +235,12 @@ export function inspect(world, selection, change, run) {
     field('Region', 'region', { options: world.regions.map((r) => r.id) })
     field('Style', 'style', { options: ['ground', 'deck', 'stone'] })
     field('Points [x, y]', 'points', { lines: 12 })
-    pointTools(container, current, (edit) => change((doc) => edit(row(doc).points)))
+    pointTools(
+      container,
+      current,
+      (edit) => change((doc) => edit(row(doc).points)),
+      same ? pointIndex : 0,
+    )
   } else if (table === 'regions') {
     field('Name', 'name')
     field('Kind', 'kind', { options: ['outdoor', 'interior'] })
@@ -238,6 +253,14 @@ export function inspect(world, selection, change, run) {
     field('Two-way', 'bidirectional', { type: 'checkbox' })
   }
   function restoreFocus() {
+    if (activeButton) {
+      const target = [...container.querySelectorAll('button:enabled')].find(
+        (button) => button.textContent === activeButton,
+      )
+      ;(target ?? container.querySelector('[aria-label="Point"],[data-field="id"]'))?.focus({
+        preventScroll: true,
+      })
+    }
     if (focused)
       container.querySelector('[data-field="' + focused + '"]')?.focus({ preventScroll: true })
   }
@@ -253,7 +276,7 @@ export function inspect(world, selection, change, run) {
 }
 
 // Offer touch and keyboard users the same point edits as the canvas.
-function pointTools(container, { points }, edit) {
+function pointTools(container, { points }, edit, index = 0) {
   const choice = element('select')
   const label = element('label', 'Point')
   choice.setAttribute('aria-label', 'Point')
@@ -276,6 +299,7 @@ function pointTools(container, { points }, edit) {
     insert.disabled = index === points.length - 1
     remove.disabled = index === 0 || index === points.length - 1
   }
+  choice.selectedIndex = Math.min(index, points.length - 1)
   choice.onchange()
   label.append(choice)
   container.append(label, insert, remove)

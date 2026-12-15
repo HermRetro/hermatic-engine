@@ -82,6 +82,9 @@ async function start() {
       if (raw) {
         const dialog = find('recovery')
         dialog.oncancel = (event) => event.preventDefault()
+        dialog.onclose = () => {
+          if (localStorage.getItem(key) === raw) dialog.showModal()
+        }
         find('recover').onclick = () => session.export(raw)
         find('discard').onclick = () => {
           localStorage.removeItem(key)
@@ -96,7 +99,7 @@ async function start() {
   let selected = { table: 'entities', id: session.doc.spawn }
   let region = session.map.entities.get(selected.id).region
   let saving = false
-  const view = viewport(select, change)
+  const view = viewport(select, change, commitField)
 
   function documentState() {
     find('undo').disabled = !session.previous.length
@@ -154,9 +157,44 @@ async function start() {
     const fields = find('fields')
     if (fields.contains(document.activeElement)) document.activeElement.blur()
     const invalid = invalidField()
-    invalid?.focus()
+    if (invalid) {
+      const section = invalid.closest('details')
+      if (section) section.open = true
+      invalid.focus()
+      status('Correct the highlighted field first. Press Escape to revert the field.', true)
+    }
     return !invalid
   }
+
+  // A pending rename can replace the button between mousedown and click.
+  // Keep focus until click, then dispatch to the control in the rebuilt form.
+  const form = find('fields')
+  document.addEventListener('mousedown', (event) => {
+    if (
+      form.contains(document.activeElement) &&
+      event.target.closest('#fields button, #explorer button')
+    )
+      event.preventDefault()
+  })
+  document.addEventListener(
+    'click',
+    (event) => {
+      const target = event.target.closest('#fields button, #explorer button')
+      if (!target || !form.contains(document.activeElement)) return
+      if (!commitField()) return event.stopImmediatePropagation()
+      if (target.isConnected) return
+      event.stopImmediatePropagation()
+      const next = target.dataset.item
+        ? [...find('explorer').querySelectorAll('button')].find(
+            (button) => button.dataset.item === target.dataset.item,
+          )
+        : [...form.querySelectorAll('button')].find(
+            (button) => button.textContent === target.textContent,
+          )
+      next?.click()
+    },
+    true,
+  )
 
   function select(next, center = true) {
     if (!commitField()) {
@@ -179,6 +217,7 @@ async function start() {
     try {
       session.persist()
     } catch {
+      storageAvailable = false
       status('Local draft storage unavailable. Save or download before closing.', true)
     }
   }
@@ -205,6 +244,7 @@ async function start() {
   }
 
   function history(undo) {
+    if (!commitField()) return
     session.history(undo)
     refresh()
   }

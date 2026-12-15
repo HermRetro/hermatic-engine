@@ -82,8 +82,14 @@ export function createSession(saved, compile, key, { historyCharacters = Infinit
       this.map = compile(this.doc)
     }
     persist() {
-      if (this.dirty) localStorage.setItem(key, JSON.stringify({ doc: this.doc, source: this.source }))
-      else localStorage.removeItem(key)
+      if (!this.dirty) return localStorage.removeItem(key)
+      try {
+        localStorage.setItem(key, JSON.stringify({ doc: this.doc, source: this.source }))
+      } catch (error) {
+        // Never restore an older draft as though it were the latest edit.
+        localStorage.removeItem(key)
+        throw error
+      }
     }
     async save() {
       if (this.stale)
