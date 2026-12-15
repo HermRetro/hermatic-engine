@@ -1,8 +1,11 @@
+import { emit } from '../lighting/lights.js'
+import { warm, cool as cyan } from '../lighting/batch.js'
 import { ink, plum, violet, rose, red, peach, cream } from '../brush.js'
 
 const S = Math.sin,
   C = Math.cos
-export function glow({ disk }, x, y, radius, cool = false) {
+export function glow({ ctx, disk }, x, y, radius, cool = false) {
+  emit(ctx, x, y, radius * 1.7, cool ? cyan : warm, 0.86)
   for (const size of [1, 0.76, 0.48, 0.28]) {
     disk(cool ? '#62faff13' : '#ffac4814', x, y, radius * size)
   }

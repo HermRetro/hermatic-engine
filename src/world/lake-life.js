@@ -1,3 +1,5 @@
+import { emit } from './lighting/lights.js'
+import { cool } from './lighting/batch.js'
 import { clamp } from '../math.js'
 import { ramp, lakeFloor as ground, lakeOrigin, cabinCoin, poolCoin, bridgeCoin } from './atlas.js'
 import { brush, ink, plum, violet, rose, red, peach, cream } from './brush.js'
@@ -102,6 +104,7 @@ export function lakeLife(lanterns, grass, flowers) {
       disk('#ffc36326', x, y, n * 0.34 * k)
     }
     function lantern(x, y, t) {
+      emit(ctx, x, y, 51)
       light(x, y, 15, t)
       d(ink, x - 4, y - 5, 9, 12)
       d('#fc9652', x - 3, y - 3, 7, 8)
@@ -148,6 +151,7 @@ export function lakeLife(lanterns, grass, flowers) {
         d('#587797', x, y - 5 - h * 6, 1, 8 + 6 * h)
         disk(h > 0.5 ? '#7af0d2' : '#83afbe', x, y - 6 - h * 6, 2 + 2 * h, 1 + h)
         d('#fffdd8', x - 1, y - 7 - 7 * h, 3)
+        if (j % 4 === 1 && h > 0.1) emit(ctx, x, y - 8, 44, cool, h)
         if (h > 0.9) {
           let a = (t * 0.43 + j * 0.68) % 1
           d('#a9f8db', x + 4 * S(t + j), y - 14 - a * 35, 2, 2)
@@ -158,6 +162,7 @@ export function lakeLife(lanterns, grass, flowers) {
       return ramp(rest, 0.15 + j * 0.055, 1.1 + j * 0.055)
     }
     if (x < 220 && x + W > 50) {
+      for (const u of [87, 157]) emit(ctx, u, 210, 50, undefined, 0.72)
       for (let i = 0; i < 15; i++) {
         let a = (t * 0.19 + i * 0.06667) % 1
         disk(

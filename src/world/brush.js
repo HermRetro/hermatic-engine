@@ -73,5 +73,5 @@ export function brush(ctx, seed = 12354) {
     d('#251d35', x - 2, y - n + 3, 6, 2)
     d('#ee9b68', x - 2, y - n + 5, 6)
   }
-  return { d, rnd, between, line, disk, pine, rock, tuft, hanging, post }
+  return { ctx, d, rnd, between, line, disk, pine, rock, tuft, hanging, post }
 }

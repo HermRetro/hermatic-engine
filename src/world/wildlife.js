@@ -1,3 +1,5 @@
+import { emit } from './lighting/lights.js'
+import { cool } from './lighting/batch.js'
 import { brush, ink, cream, peach } from './brush.js'
 import { floorAt, regions, nearbyBranches, nearbyShafts, lakeStart, lakeEnd } from './atlas.js'
 import { clamp } from '../math.js'
@@ -94,6 +96,7 @@ export function wildlife(ctx, g, t, x, y, W, H) {
         d('#6179a2', a + 3 * phase, b + 22 + S(a) * 6, 6 + 3 * phase)
         if (a % 3 === 0) {
           line(ink, a, b - 132, a, b - 88)
+          emit(ctx, a, b - 85, 53)
           disk('#ffb35621', a, b - 85, 12)
           d('#f19257', a - 3, b - 89, 7, 8)
           d(cream, a - 2, b - 88, 5, 5)
@@ -133,6 +136,7 @@ export function wildlife(ctx, g, t, x, y, W, H) {
       reach = clamp(1 - abs(hero.x - a) / 35, 0, 1)
     if (a > 3920 && a < 6150) {
       const k = 1 + S(t * 2.1 + a)
+      if (a % 60 === 0) emit(ctx, a, b - 8, 48, cool, 0.38 + k * 0.21)
       disk('rgba(77,209,222,' + 0.07 * k + ')', a, b - 9, 9)
       d('#86d4dc', a, b - 8, 2, 8)
       d('#a7fff4', a - 2, b - 10, 6, 3)

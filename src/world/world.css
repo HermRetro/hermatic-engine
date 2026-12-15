@@ -439,3 +439,10 @@ svg {
     transform: translateX(-50%);
   }
 }
+#scene > .optics,
+#scene > .foreground {
+  pointer-events: none;
+}
+#scene > .foreground {
+  z-index: 1;
+}

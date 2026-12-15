@@ -212,7 +212,8 @@ export function underLake() {
       const p = mechanism(g)
       if (p) marker(b, g.hero.x, g.hero.y - 60, t, true)
       if (!g.discoveries.has(beacon.id) && p?.id !== beacon.id) marker(b, -627, 387, t, false)
-      if (!g.discoveries.has(boards.id) && p?.id !== boards.id) marker(b, 713, 378, t, false)
+      if (!g.discoveries.has(boards.id) && p?.id !== boards.id)
+        marker(b, (boards.left + boards.right) / 2, 378, t, false)
     }
     ctx.restore()
   }

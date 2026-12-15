@@ -194,6 +194,9 @@ async function open(t) {
 test('Draft authoring, isolated playtest and phone layout use the real game', async (t) => {
   const page = await open(t)
   const click = (name) => page.getByRole('button', { name, exact: true }).first().click()
+  const mapFrame = page.frameLocator('#art iframe:visible').first()
+  await mapFrame.locator('.optics:visible').waitFor()
+  assert.equal(await mapFrame.locator('#game').getAttribute('data-renderer'), 'canvas')
   const stage = page.locator('#surface')
   const draft = () => page.evaluate(() => JSON.parse(localStorage.getItem('hermretro.editor.v1'))?.doc)
   await page.evaluate(() => localStorage.setItem('hermretro.world404.camp.v2', 'untouched'))
@@ -207,6 +210,7 @@ test('Draft authoring, isolated playtest and phone layout use the real game', as
   await click('Play from here')
   const game = page.frameLocator('#test iframe')
   await game.locator('#avatar').waitFor({ state: 'visible' })
+  assert.equal(await game.locator('.optics:visible').count(), 1)
   assert.equal(await game.locator('#area').textContent(), 'New Canopy')
   assert.match(await game.locator('#counter').textContent(), /\/102$/)
   await game.locator('#pause').click()

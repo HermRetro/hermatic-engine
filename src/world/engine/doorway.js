@@ -49,4 +49,5 @@ export function cutaway(ctx, layout, edge, local) {
   ctx.rect(x - half, y - up, half * 2, up + down)
   ctx.clip()
   ctx.clearRect(0, 0, layout.W, layout.H)
+  return { x: x - half, y: y - up, w: half * 2, h: up + down }
 }

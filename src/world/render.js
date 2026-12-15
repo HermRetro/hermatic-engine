@@ -1,3 +1,5 @@
+import { lighting } from './lighting/index.js'
+import { pool } from './regions/lantern-hollow.js'
 import { decorations } from './scenery.js'
 import { underLake } from './hollow/life.js'
 import { doorway, cutaway } from './engine/doorway.js'
@@ -5,7 +7,7 @@ import { followRoom, paintInterior, trailDoors } from './interiors/render.js'
 import { $, motion } from '../shared.js'
 import { currentFrame, idleUpdate } from '../character/girl.js'
 import { sunset, shiftSky } from '../scene/sunset.js'
-import { sceneryLocations, coinX, coinY, spawnX, regions } from './atlas.js'
+import { sceneryLocations, coinX, coinY, spawnX } from './atlas.js'
 import { visibleCoin } from './game.js'
 import { terrain } from './terrain.js'
 import { effects } from './effects.js'
@@ -22,6 +24,11 @@ const lakeDepths = underLake()
 const crossDoor = doorway()
 const view = { x: 0, y: 239, warp: -1 }
 let layout, title, background, frame, spark
+let activeGame,
+  submerged = false
+const optics = lighting(ctx, avatar, () => {
+  if (activeGame) paint(activeGame, 0, null)
+})
 let time = 0,
   still = 0
 export function resize(game, variant, reset = false) {
@@ -46,6 +53,7 @@ export function resize(game, variant, reset = false) {
   view.warp = -1
 }
 export function paint(g, dt, event) {
+  activeGame = g
   const { W, H, phone } = layout
   const h = g.hero,
     reduced = motion.matches
@@ -57,29 +65,54 @@ export function paint(g, dt, event) {
   const baseline = phone ? 248 : 239
   const edge = crossDoor(g, view, baseline, dt, reduced, event)
   ctx.clearRect(0, 0, W, H)
-  let pos
+  prepareHero(h, dt, moving, event, t)
+  let pos,
+    clip = null
   if (g.room) {
     scene.classList.remove('at-bridge')
     followRoom(view, g, dt, layout, reduced)
     if (edge) {
       const outside = { ...g, room: null, hero: { ...h, x: h.x + edge.dx, y: h.y + edge.dy } }
-      paintOutside(outside, { x: view.x + edge.dx, y: view.y + edge.dy + baseline }, t, null, reduced)
+      paintOutside(
+        outside,
+        { x: view.x + edge.dx, y: view.y + edge.dy + baseline },
+        t,
+        null,
+        reduced,
+        false,
+      )
       scene.classList.remove('at-bridge')
-      cutaway(ctx, layout, edge, view)
+      clip = cutaway(ctx, layout, edge, view)
     } else shiftSky(0, t, g.room.outside - opening(W))
-    pos = paintInterior(ctx, view, g, layout, t)
+    pos = paintInside(view, g, t, reduced, true, clip)
   } else {
     follow(view, g, dt, W, reduced)
     pos = paintOutside(g, view, t, event, reduced)
     if (edge) {
       const local = { x: view.x - edge.dx, y: view.y - baseline - edge.dy }
       const inside = { ...g, room: edge.room, hero: { ...h, x: h.x - edge.dx, y: h.y - edge.dy } }
-      cutaway(ctx, layout, edge, local)
-      paintInterior(ctx, local, inside, layout, t)
+      clip = cutaway(ctx, layout, edge, local)
+      paintInside(local, inside, t, reduced, false, clip)
     }
   }
   if (edge) ctx.restore()
-  if (pos) drawHero(h, pos.x, pos.y, dt, moving, event)
+  if (pos) positionHero(h, pos.x, pos.y)
+}
+function paintInside(view, g, t, reduced, visible, clip) {
+  optics.begin()
+  const pos = paintInterior(ctx, view, g, layout, t)
+  optics.finish(
+    g,
+    layout,
+    Math.round(view.x),
+    Math.round(view.y),
+    t,
+    reduced,
+    visible ? pos : null,
+    frame,
+    clip,
+  )
+  return pos
 }
 // The development map frame shares the outdoor painter, with a free camera.
 export function paintMap(g, ox, oy, W, H, night) {
@@ -91,10 +124,11 @@ export function paintMap(g, ox, oy, W, H, night) {
     background = landscape()
   }
   ctx.clearRect(0, 0, W, H)
-  paintOutside(g, { x: ox, y: oy + 239 }, 1.2, null, true)
+  paintOutside(g, { x: ox, y: oy + 239 }, 1.2, null, true, false)
 }
 
-function paintOutside(g, view, t, event, reduced) {
+function paintOutside(g, view, t, event, reduced, visible = true) {
+  optics.begin()
   const { W, H, phone } = layout
   const h = g.hero
   const ox = Math.round(view.x),
@@ -147,19 +181,34 @@ function paintOutside(g, view, t, event, reduced) {
     spark = { x: h.x, y: h.y - 25, at: time }
   const burst = spark ? { x: X(spark.x), y: Y(spark.y) } : null
   effects(ctx, layout, platforms, t, burst, spark ? time - spark.at : 0, g.phase === 'won', { x, y })
-  air(ctx, layout, t, { x, y }, regions[g.region].terrain === 'forest', reduced, still)
+  if (visible) air(ctx, t, { x, y }, reduced, still)
+  optics.finish(g, layout, ox, oy, t, reduced, visible ? { x, y } : null, frame)
   return { x, y }
 }
-function drawHero(h, x, y, dt, moving, event) {
-  const { W, H } = layout
+function prepareHero(h, dt, moving, event, t) {
   const walk = moving || event === 'win' ? 1 : 0
   idleUpdate(dt, walk, event === 'win', time, false)
   const image = currentFrame({ jump: !h.ground && !h.climbing, dy: h.vy }, walk, h.landing, time)
-  if (frame !== image) {
+  if (frame !== image || submerged || h.swimming) {
     ink.clearRect(0, 0, 104, 104)
     ink.drawImage(image, 0, 0)
     frame = image
+    submerged = !!h.swimming
+    if (submerged) {
+      const top = Math.max(0, Math.round(94 + (pool.top - h.y) / (layout.phone ? 0.42 : 0.5)))
+      ink.save()
+      ink.globalCompositeOperation = 'source-atop'
+      ink.fillStyle = '#218db547'
+      ink.fillRect(0, top, 104, 104 - top)
+      ink.fillStyle = '#94ffe745'
+      for (let y = top; y < 104; y += 14)
+        ink.fillRect(42 + Math.round(20 * Math.sin(t * 2 + y)), y, 22, 2)
+      ink.restore()
+    }
   }
+}
+function positionHero(h, x, y) {
+  const { W, H } = layout
   avatar.style.left = (x / W) * 100 + '%'
   avatar.style.top = (y / H) * 100 + '%'
   avatar.style.transform = 'translate(-50%,-90.385%) scaleX(' + -h.dir + ')'

@@ -1,3 +1,5 @@
+import { emit } from './lighting/lights.js'
+import { cool, gold } from './lighting/batch.js'
 import { pixels } from '../pixels.js'
 import { campfire } from './campfire.js'
 import { cartridges, regions, summit } from './atlas.js'
@@ -49,10 +51,15 @@ function observatory(dot, x, y, on) {
 export function objects(ctx, p, g, t, animate) {
   const dot = pixels(ctx)
   const { source: s, x, y } = p
-  if (s.id === summit.id) observatory(dot, x, y, g.restored)
+  if (s.id === summit.id) {
+    observatory(dot, x, y, g.restored)
+    for (const side of [-1, 1]) emit(ctx, x + side * 29, y - 30, 46, gold, g.restored ? 1 : 0.45)
+    if (g.restored) emit(ctx, x, y - 118, 87, gold, 1.25)
+  }
   if (s.style === 'star-rail') {
     // A suspended rail with a bright, moving trolley under each carriage.
     const anchor = x - (((s.x % 110) - 55) * p.w) / (s.right - s.left)
+    emit(ctx, x, y - 71, 41, gold, 0.75)
     dot('#8c78a9', anchor - p.w * 0.83, y - 71, p.w * 1.66, 2)
     dot('#ffe4af', x - 4, y - 74, 9, 6)
     for (const side of [-1, 1]) {
@@ -82,7 +89,9 @@ export function objects(ctx, p, g, t, animate) {
     for (let i = -1; i <= 1; i += 2) {
       dot('#423359', x + i * 23 - 4, y - 73, 9, 73)
       dot('#f3a76c', x + i * 23 - 4, y - 73, 2, 73)
-      dot(g.bells & (i === -1 ? 1 : 2) ? '#9bffda' : '#493449', x + i * 23 - 3, y - 82, 7, 9)
+      const lit = g.bells & (i === -1 ? 1 : 2)
+      dot(lit ? '#9bffda' : '#493449', x + i * 23 - 3, y - 82, 7, 9)
+      if (lit) emit(ctx, x + i * 23, y - 78, 35, cool)
     }
     dot('#603554', x - 28, y - 73, 57, 5)
     dot('#ffbc79', x - 28, y - 73, 57, 1)
@@ -136,6 +145,7 @@ export function objects(ctx, p, g, t, animate) {
     dot(ink, x - 8, y - 42, 17, 3)
     dot(ink, x - 1, y - 38, 3, 3)
     if (g.bells & s.bell) {
+      emit(ctx, x, y - 46, 47, cool)
       for (const side of [-1, 1]) {
         const wave = 10 + Math.round((t * 16) % 12)
         dot('#a3ffe5', x + wave * side, y - 51, 1, 8)
@@ -146,6 +156,7 @@ export function objects(ctx, p, g, t, animate) {
   }
   if ((s.cart >= 0 && !g.carts.has(s.cart)) || (s.id === summit.id && !g.restored)) {
     const a = y - 38 + S(t * 3) * 2
+    emit(ctx, x, a + 10, 43, s.cart >= 0 ? cool : gold, 0.76)
     const color = cartridges[s.cart]?.color ?? '#ffcb79'
     dot('#241c37', x - 10, a, 21, 23)
     dot(color, x - 9, a + 1, 19, 20)
@@ -187,16 +198,9 @@ export function objects(ctx, p, g, t, animate) {
   }
 }
 
-export function air(ctx, layout, t, h, forest, reduced, still) {
+export function air(ctx, t, h, reduced, still) {
   if (reduced) return
   const dot = pixels(ctx)
-  const { W, H } = layout
-  for (let i = 0; i < 32; i++) {
-    const x = (i * 157 + 8 * S(i + t) + 10 + t * 4) % W
-    const y = (i * 61 + t * (forest ? 15 : 4)) % H
-    dot(forest ? '#e2a96c' : '#ffe9b0', x, y, forest ? 3 : 1)
-    if (forest) dot('#955664', x + S(i + t * 2), y + 1, 2)
-  }
   if (still < 1) return
   for (let i = 0; i < 9; i++) {
     const a = t * (0.43 + i * 0.025) + i * 17

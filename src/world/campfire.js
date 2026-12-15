@@ -1,3 +1,4 @@
+import { emit } from './lighting/lights.js'
 import { outlined, pixels, sprite } from '../pixels.js'
 import { start } from './atlas.js'
 import { clamp, ease } from '../math.js'
@@ -61,6 +62,7 @@ export function campfire(ctx, p, g, t, animate) {
     if (flare) dot('#fff8bc', x + j, y - 4 - core * flare * 0.64, 1, core * flare * 0.64)
   }
   if (!lit) return
+  emit(ctx, x, y - 11, 70 + flare * 27, undefined, 1.26 + flare * 0.45)
   for (let j = 0; j < 5; j++) dot('#ffdd87', x + Math.sin(t + j) * 6, y - 6 - ((t * 15 + j * 5) % 26))
   if (age < 1.2) confirmation(ctx, dot, x, y, age, animate)
 }
