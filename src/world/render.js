@@ -1,7 +1,7 @@
 import { $, motion } from '../shared.js'
 import { currentFrame, idleUpdate } from '../character/girl.js'
 import { sunset, shiftSky } from '../scene/sunset.js'
-import { ledges, coinX, coinY } from './atlas.js'
+import { sceneryLocations, coinX, coinY, spawnX, regions } from './atlas.js'
 import { visibleCoin } from './game.js'
 import { terrain } from './terrain.js'
 import { effects } from './effects.js'
@@ -56,14 +56,14 @@ export function paint(g, dt, event) {
     y = Y(h.y)
   shiftSky(0, t, ox - opening(W))
   ctx.clearRect(0, 0, W, H)
-  const offset = Math.round((opening(W) - view.x) * 1.55 + (78 - h.x) * 1.44)
+  const offset = Math.round((opening(W) - view.x) * 1.55 + (spawnX - h.x) * 1.44)
   const atBridge = !g.trail && !h.climbing && Math.abs(offset) < W
   scene.classList.toggle('at-bridge', atBridge && Math.abs(offset) < W * 0.52)
   if (atBridge) ctx.drawImage(title, offset, 0)
   $('#message').style.left = 50 + (offset * 100) / W + '%'
   background(ctx, g, t, ox, oy, W, H)
   const platforms = []
-  for (const s of ledges) {
+  for (const s of sceneryLocations(ox - 114, ox + W + 114)) {
     if (visibleCoin(g, s)) {
       const cx = X(coinX(s))
       if (cx > -14 && cx < W + 14) platforms.push({ coin: cx, y: Y(coinY(s)), flag: null })
@@ -83,7 +83,7 @@ export function paint(g, dt, event) {
   if ((event === 'coin' || event === 'cart') && !reduced) spark = { x: h.x, y: h.y - 25, at: time }
   const burst = spark ? { x: X(spark.x), y: Y(spark.y) } : null
   effects(ctx, layout, platforms, t, burst, spark ? time - spark.at : 0, g.phase === 'won', { x, y })
-  air(ctx, layout, t, { x, y }, g.region === 0, reduced, still)
+  air(ctx, layout, t, { x, y }, regions[g.region].terrain === 'forest', reduced, still)
   const walk = moving || event === 'win' ? 1 : 0
   idleUpdate(dt, walk, event === 'win', time, false)
   const image = currentFrame({ jump: !h.ground && !h.climbing, dy: h.vy }, walk, h.landing, time)

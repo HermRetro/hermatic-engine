@@ -1,11 +1,21 @@
 import { canvas } from '../pixels.js'
-import { floorAt, lakeOrigin, regionAt, paths, ramp } from './atlas.js'
+import {
+  branches,
+  floorAt,
+  lakeOrigin,
+  lakeStart,
+  lakeEnd,
+  regionAt,
+  regions,
+  ramp,
+  span,
+} from './atlas.js'
 import { brush, ink, plum, violet, peach, rose } from './brush.js'
 import { lake } from './lake.js'
 import { wildlife } from './wildlife.js'
+import { sceneryWindow } from './stream.js'
 const S = Math.sin,
   R = Math.round
-const span = 440
 // Paint in world space. Adjacent chunks draw the same overhanging silhouettes.
 function hillside(a) {
   const top = Math.min(...[0, 110, 220, 330, 440].map((i) => floorAt(a + i))) - 398
@@ -15,7 +25,7 @@ function hillside(a) {
   const { d, pine, rock, rnd, tuft, hanging } = brush(ctx, 9000 + a)
   for (let x = a; x < a + span; x++) {
     const y = floorAt(x),
-      region = regionAt(x)
+      terrain = regions[regionAt(x)].terrain
     // The roof rises out of the ravine and joins the next bank without a scene transition.
     if (x >= 3790 && x < 6200) {
       const depth = ramp(x, 3790, 4380) * (1 - ramp(x, 5680, 6200))
@@ -39,12 +49,12 @@ function hillside(a) {
       }
       if (x % 35 === 0) pine(x, crest + 5, 120 + rnd() * 84, ink)
     }
-    if (x >= -165 && x < 2255) {
+    if (x >= lakeStart && x < lakeEnd) {
       d(ink, x, 508, 1, 470)
       continue
     }
-    const snow = region > 3,
-      cave = region === 3
+    const snow = terrain === 'snow',
+      cave = terrain === 'cave'
     const color = snow ? '#d8ebf0' : cave ? '#93e3dc' : peach
     d(ink, x, y, 1, 604)
     d(plum, x, y, 1, 13 + S(x * 0.026) * 4)
@@ -111,9 +121,8 @@ function hillside(a) {
   }
   return { layer, top }
 }
-function branch(name, route) {
-  const start = route[0].x - 38,
-    end = route.at(-1).x + 38
+function branch({ name, route, left: start, right: end }) {
+  const style = route[0].style
   const low = Math.max(...route.map((p) => p.y))
   const top = Math.min(...route.map((p) => p.y)) - 235
   const below = route[0].y > floorAt(route[0].x)
@@ -122,17 +131,17 @@ function branch(name, route) {
   const ctx = image.getContext('2d')
   ctx.translate(-start, -top)
   const { d, disk, pine, rock, hanging, tuft, post } = brush(ctx, 10670 + start)
-  const wood = ['Sunken Wharf', 'Pine Crown', 'Star Rail'].includes(name)
+  const wood = ['sunken-wharf', 'pine-crown', 'star-rail'].includes(style)
   // Tall supports are painted behind the deck. Their bases follow the slope underneath.
   if (!below)
     for (let x = start + 40; x < end; x += 113) {
       const y = floorAt(x, name),
         base = floorAt(x)
-      if (name === 'Pine Crown') {
+      if (style === 'pine-crown') {
         pine(x, base, base - y + 65, ink, '#434258')
         pine(x + 15, y + 6, 100 + R(30 * S(x)), '#191f3d', '#595379')
       }
-      const tower = name === 'Bell Tower'
+      const tower = style === 'bell-tower'
       for (let j = -10; j <= 10; j++) {
         const shade = tower ? (j < -6 ? '#9e6264' : j < -1 ? '#53364a' : '#2e233b') : j < -7 ? plum : ink
         d(shade, x + j, y, 1, floorAt(x + j) - y)
@@ -141,7 +150,7 @@ function branch(name, route) {
         d(ink, x - 11, b, 23, 3)
         d(tower ? '#9d5761' : violet, x - 11, b, 17)
       }
-      if (name === 'Sky Garden') {
+      if (style === 'sky-garden') {
         for (let j = -40; j <= 40; j++) {
           const height = R(Math.sqrt(1600 - j * j) * 0.63)
           d('#292640', x + j, y - 21 - height, 1, height + 19)
@@ -160,16 +169,16 @@ function branch(name, route) {
       )
       d('#19203e', x, roof, 1, y - roof + 55)
       d('#343456', x, roof, 1, 6 + 5 * S(x * 0.12))
-      d(name === 'Root Hollow' ? '#38283e' : '#243353', x, y - 84 + S(x * 0.04) * 13, 1, 110)
+      d(style === 'root-hollow' ? '#38283e' : '#243353', x, y - 84 + S(x * 0.04) * 13, 1, 110)
       d('#263955', x, y - 23, 1, 60)
       const ridge = R(31 + 22 * S(x * 0.031) + 6 * S(x * 0.113))
       d('#1c2545', x, y - ridge, 1, ridge - 16)
-      if (name === 'Root Hollow') {
+      if (style === 'root-hollow') {
         const curl = S(x * 0.04) * 12
         d('#663d4f', x, roof + curl, 1, 8)
         d('#bc7061', x, roof + curl + 6)
       }
-      if (name === 'Sunken Wharf') {
+      if (style === 'sunken-wharf') {
         d('#172039', x, y + 14, 1, 90)
         const q = v % 138
         if (q < 8) {
@@ -190,15 +199,15 @@ function branch(name, route) {
     d(ink, x, y, 1, below && !wood ? 256 : 14)
     d(wood ? '#804653' : plum, x, y + 2, 1, 8)
     if (x % 9 !== 0) d(wood ? '#bb7262' : violet, x, y + 1, 1, 5)
-    d(name === 'Crystal Deep' ? '#83ece8' : peach, x, y, 1, 2)
-    if (name === 'Sky Garden' && v % 5 === 0) {
+    d(style === 'crystal-deep' ? '#83ece8' : peach, x, y, 1, 2)
+    if (style === 'sky-garden' && v % 5 === 0) {
       tuft(x, y)
       if (v % 25 === 0) hanging(x, y + 10, 25 + R(15 * S(x)))
     }
     if (wood && v % 55 === 0) post(x, y, 21)
     if (wood && v % 55 !== 0) d(rose, x, y - 17 + S((v * Math.PI) / 55) ** 2 * 5, 1, 2)
   }
-  if (name === 'Mirror Grotto' || name === 'Crystal Deep') {
+  if (style === 'mirror-grotto' || style === 'crystal-deep') {
     for (let j = 0; j < 22; j++) {
       const x = start + 19 + j * 40,
         y = floorAt(x, name)
@@ -206,7 +215,7 @@ function branch(name, route) {
       disk('#9aeade', x, y - 106, 1)
     }
   }
-  return { image, start, top }
+  return (ctx, g, t, x, y) => ctx.drawImage(image, start - x, top - y)
 }
 // Keep only the strips visible through this camera, including the wind margin.
 function forest(rate, far) {
@@ -252,12 +261,13 @@ function forest(rate, far) {
   }
 }
 export function landscape() {
-  const lakeTrail = lake(),
-    cached = new Map(),
-    branches = []
+  const cached = new Map()
+  const scenery = sceneryWindow([
+    { left: lakeOrigin, right: lakeEnd, build: lake },
+    ...branches.map((b) => ({ left: b.left, right: b.right, build: () => branch(b) })),
+  ])
   const far = forest(0.57, true),
     near = forest(0.79, false)
-  for (const [name, route] of paths) if (name) branches.push(branch(name, route))
   return (ctx, g, t, x, y, W, H) => {
     const drift = R(52 * Math.tanh((y - 8) / 150))
     far(ctx, x, drift, t)
@@ -268,9 +278,7 @@ export function landscape() {
       const { layer, top } = cached.get(a)
       ctx.drawImage(layer, a - x, top - y)
     }
-    lakeTrail(ctx, g, t, x, y, W)
-    for (const b of branches)
-      if (b.start < x + W && b.start + b.image.width > x) ctx.drawImage(b.image, b.start - x, b.top - y)
+    for (const draw of scenery(x, x + W)) draw(ctx, g, t, x, y, W)
     ctx.save()
     ctx.translate(-x, -y)
     wildlife(ctx, g, t, x, y, W, H)

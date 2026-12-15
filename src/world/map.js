@@ -1,4 +1,15 @@
-import { ledges, regions, left, right, camps, cartridges, totalCoins, coinX, coinY } from './atlas.js'
+import {
+  ledges,
+  regions,
+  span,
+  left,
+  right,
+  camps,
+  cartridges,
+  totalCoins,
+  coinX,
+  coinY,
+} from './atlas.js'
 import { percent, visibleCoin } from './game.js'
 import { $ } from '../shared.js'
 import { pixels } from '../pixels.js'
@@ -13,8 +24,8 @@ export function chart(g) {
   for (let i = 0; i < 110; i++) dot('#333a61', (i * 71) % 720, (i * 47) % 192, 2, 1)
   for (let i = 0; i < regions.length; i++) {
     const region = regions[i]
-    const begin = X(region.start * 440)
-    const end = X(i === regions.length - 1 ? right : regions[i + 1].start * 440)
+    const begin = X(region.start * span)
+    const end = X(i === regions.length - 1 ? right : regions[i + 1].start * span)
     const known = g.region === i || ledges.some((p) => p.region === i && g.seen.has(p.id))
     const tone = known ? region.accent : '#343e61'
     ctx.globalAlpha = known ? 0.11 : 0.06
@@ -46,7 +57,7 @@ export function chart(g) {
     if (p.ladder) dot('#837492', x, Y(p.y - p.ladder), 2, p.ladder * 0.102)
     dot(regions[p.region].accent, X(p.left), y, X(p.right) - X(p.left) + 1, 3)
     if (visibleCoin(g, p)) dot('#ffcf57', X(coinX(p)), Y(coinY(p)) - 4, 3, 3)
-    if (p.cart >= 0 && !g.carts.has(p.cart)) dot(cartridges[p.cart][1], x - 2, y - 8, 6, 6)
+    if (p.cart >= 0 && !g.carts.has(p.cart)) dot(cartridges[p.cart].color, x - 2, y - 8, 6, 6)
     if (p.door != null) dot('#3de0ed', x - 2, y - 7, 5, 6)
     if (p.camp) {
       dot(g.fires.has(p.id) ? '#fa9964' : '#5c6382', x - 2, y - 6, 5, 6)

@@ -1,8 +1,12 @@
-import { cartridges, ledges } from './atlas.js'
+import { byKey, cartridges, ledges } from './atlas.js'
+import { upgradeCamp } from './legacy.js'
 import { newGame } from './game.js'
 
 // Only campfire discoveries belong here. Every visit starts on the shore.
-const key = 'hermretro.world404.camp.v1'
+const key = 'hermretro.world404.camp.v2'
+const previousKey = 'hermretro.world404.camp.v1'
+const cartIds = new Map(cartridges.map((cart, index) => [cart.id, index]))
+const locationKeys = (ids) => Array.from(ids, (id) => ledges[id].key)
 
 export function saveProgress(g, storage) {
   try {
@@ -10,10 +14,10 @@ export function saveProgress(g, storage) {
     storage.setItem(
       key,
       JSON.stringify({
-        coins: [...g.coins],
-        carts: [...g.carts],
-        fires: [...g.fires],
-        seen: [...g.seen],
+        coins: locationKeys(g.coins),
+        carts: Array.from(g.carts, (id) => cartridges[id].id),
+        fires: locationKeys(g.fires),
+        seen: locationKeys(g.seen),
         bells: g.bells,
         restored: g.restored,
         secret: g.secret,
@@ -30,13 +34,23 @@ export function loadProgress(storage) {
   const g = newGame()
   try {
     storage ??= window.localStorage
-    const data = JSON.parse(storage.getItem(key))
-    if (!data) return g
-    const ids = (list, valid) => list.filter((id) => Number.isInteger(id) && valid(id))
-    const coins = ids(data.coins, (id) => ledges[id]?.coin)
-    const carts = ids(data.carts, (id) => cartridges[id])
-    const fires = ids(data.fires, (id) => ledges[id]?.camp)
-    const seen = ids(data.seen, (id) => ledges[id])
+    // Reading old saves never writes to storage. The next campfire upgrades the format.
+    const current = storage.getItem(key)
+    let data
+    if (current == null) {
+      const old = storage.getItem(previousKey)
+      if (old == null) return g
+      data = upgradeCamp(JSON.parse(old))
+    } else data = JSON.parse(current)
+    const locations = (keys) => keys.map((id) => byKey.get(id)).filter(Boolean)
+    const coins = locations(data.coins)
+      .filter((p) => p.coin)
+      .map((p) => p.id)
+    const carts = data.carts.map((id) => cartIds.get(id)).filter(Number.isInteger)
+    const fires = locations(data.fires)
+      .filter((p) => p.camp)
+      .map((p) => p.id)
+    const seen = locations(data.seen).map((p) => p.id)
     g.coins = new Set(coins)
     g.carts = new Set(carts)
     g.fires = new Set([...g.fires, ...fires])
@@ -53,6 +67,7 @@ export function loadProgress(storage) {
 export function clearProgress(storage) {
   try {
     storage ??= window.localStorage
+    storage.removeItem(previousKey)
     storage.removeItem(key)
   } catch {
     // New game also works in memory when storage is unavailable.

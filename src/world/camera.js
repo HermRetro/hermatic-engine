@@ -1,12 +1,12 @@
 import { clamp, lerp } from '../math.js'
-import { left, right } from './atlas.js'
+import { left, right, spawnX } from './atlas.js'
 export function opening(width) {
-  return 78 - Math.round(Math.min(460, width) * 0.183) - Math.max(0, (width - 460) / 2)
+  return spawnX - Math.round(Math.min(460, width) * 0.183) - Math.max(0, (width - 460) / 2)
 }
 export function follow(view, g, dt, width, reduce) {
   const h = g.hero
   const lead = reduce ? 0 : h.vx * 0.15
-  const leftView = opening(width) + Math.min(0, h.x - 78) * 1.45
+  const leftView = opening(width) + Math.min(0, h.x - spawnX) * 1.45
   const target = clamp(Math.max(leftView, h.x - width / 2 + lead), left, right - width)
   const snap = view.warp !== g.warp || reduce
   const blend = (rate) => (snap ? 1 : 1 - Math.exp(-dt * rate))

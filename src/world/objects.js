@@ -1,6 +1,6 @@
 import { pixels } from '../pixels.js'
 import { campfire } from './campfire.js'
-import { cartridges, summit } from './atlas.js'
+import { cartridges, regions, summit } from './atlas.js'
 import { clamp } from '../math.js'
 const S = Math.sin
 function crystal(dot, x, y, n) {
@@ -50,7 +50,7 @@ export function objects(ctx, p, g, t, animate) {
   const dot = pixels(ctx)
   const { source: s, x, y } = p
   if (s.id === summit.id) observatory(dot, x, y, g.restored)
-  if (s.trail === 'Star Rail') {
+  if (s.style === 'star-rail') {
     // A suspended rail with a bright, moving trolley under each carriage.
     const anchor = x - (((s.x % 110) - 55) * p.w) / (s.right - s.left)
     dot('#8c78a9', anchor - p.w * 0.83, y - 71, p.w * 1.66, 2)
@@ -59,26 +59,26 @@ export function objects(ctx, p, g, t, animate) {
       for (let j = 0; j < 69; j++) dot('#655b85', x + side * j * p.w * 0.005, y - 69 + j, 1)
     }
   }
-  if (s.trail === 'Sky Garden' || s.trail === 'Pine Crown') {
+  if (s.style === 'sky-garden' || s.style === 'pine-crown') {
     for (let j = 0; j < 4; j++) {
       const stem = p.left + 4 + j * 4
       const height = 11 + 6 * S(s.id + j)
       dot('#3c816b', stem, y - height, 2, height)
       dot('#7dcf87', stem - 3, y - height + 4, 4, 2)
-      const petal = s.trail === 'Sky Garden' ? '#ffadd7' : '#b4f493'
+      const petal = s.style === 'sky-garden' ? '#ffadd7' : '#b4f493'
       dot(petal, stem - 2, y - height, 6, 3)
       dot(petal, stem, y - height - 2, 2, 7)
       dot('#ffeb86', stem, y - height + 1, 2)
     }
   }
-  if (s.trail === 'Sunken Wharf') {
+  if (s.style === 'sunken-wharf') {
     for (const j of [p.left + 3, p.left + p.w - 7]) {
       dot('#432e43', j, y - 14, 6, 15)
       dot('#b57250', j + 1, y - 14, 3, 14)
       for (let k = 0; k < 3; k++) dot('#ffc277', j - 1, y - 12 + k * 2, 8)
     }
   }
-  if (s.trail === 'Bell Tower' && s.cart === 2) {
+  if (s.style === 'bell-tower' && s.requiresBells) {
     for (let i = -1; i <= 1; i += 2) {
       dot('#423359', x + i * 23 - 4, y - 73, 9, 73)
       dot('#f3a76c', x + i * 23 - 4, y - 73, 2, 73)
@@ -97,7 +97,7 @@ export function objects(ctx, p, g, t, animate) {
       dot('#ffd599', x - 6, y - j, 13)
     }
   }
-  if ((!s.trail && s.region === 3) || s.trail === 'Crystal Deep') {
+  if ((!s.trail && regions[s.region].terrain === 'cave') || s.style === 'crystal-deep') {
     for (let j = 0; j < 3; j++) crystal(dot, p.left + 5 + j * 4, y, 12 + 12 * Math.abs(S(s.id + j)))
   }
   if (s.door !== null) {
@@ -146,14 +146,14 @@ export function objects(ctx, p, g, t, animate) {
   }
   if ((s.cart >= 0 && !g.carts.has(s.cart)) || (s.id === summit.id && !g.restored)) {
     const a = y - 38 + S(t * 3) * 2
-    const color = cartridges[s.cart]?.[1] ?? '#ffcb79'
+    const color = cartridges[s.cart]?.color ?? '#ffcb79'
     dot('#241c37', x - 10, a, 21, 23)
     dot(color, x - 9, a + 1, 19, 20)
     dot('#563f62', x - 7, a + 3, 15, 3)
     dot('#151c34', x - 6, a + 8, 13, 9)
     for (let j = 0; j < 5; j++) dot('#ffe4a8', x - 6 + j * 3, a + 19, 2, 3)
     for (let j = 0; j < 7; j++) dot(color, x - 3 + j, a + 10 + ((j * (s.cart + 3)) % 5), 1, 2)
-    if (s.cart === 2 && g.bells !== 3) dot('#82425b', x - 12, a + 11, 25, 3)
+    if (s.requiresBells && g.bells !== 3) dot('#82425b', x - 12, a + 11, 25, 3)
     if (s.id === summit.id) for (let j = 0; j < 16; j++) dot('#332039', x + S(j * 0.6) * 2, a + j, 2)
   }
   if (!animate || s.door !== null || s.camp || s.ladder || s.cart >= 0 || !s.trail) return

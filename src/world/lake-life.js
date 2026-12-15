@@ -1,5 +1,5 @@
 import { clamp } from '../math.js'
-import { ramp, lakeFloor as ground, lakeOrigin, cabinCoin, poolCoin, mainTrail } from './atlas.js'
+import { ramp, lakeFloor as ground, lakeOrigin, cabinCoin, poolCoin, bridgeCoin } from './atlas.js'
 import { brush, ink, plum, violet, rose, red, peach, cream } from './brush.js'
 const R = Math.round,
   S = Math.sin,
@@ -67,7 +67,7 @@ export function lakeLife(lanterns, grass, flowers) {
       }
     }
     function flag(t) {
-      const c = [cabinCoin, poolCoin, mainTrail[25]].every((p) => g.coins.has(p.id))
+      const c = [cabinCoin, poolCoin, bridgeCoin[25]].every((p) => g.coins.has(p.id))
         ? '#ffcd61'
         : '#d95f63'
       const a = 2440,

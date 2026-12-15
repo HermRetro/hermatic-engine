@@ -1,10 +1,12 @@
 import { brush, ink, cream, peach } from './brush.js'
-import { floorAt, paths, shafts } from './atlas.js'
+import { floorAt, regions, nearbyBranches, nearbyShafts, lakeStart, lakeEnd } from './atlas.js'
 import { clamp } from '../math.js'
 const R = Math.round,
   S = Math.sin,
   C = Math.cos,
   abs = Math.abs
+const stags = regions.flatMap((region) => region.stags)
+const kingfishers = regions.flatMap((region) => region.kingfishers)
 // World coordinates also drive the phases so revisiting a clearing never restarts it.
 function stag({ line, disk, d }, x, y, time, visitor) {
   const coat = '#c37859',
@@ -52,9 +54,8 @@ export function wildlife(ctx, g, t, x, y, W, H) {
     { d, line, disk } = art
   const visible = (a) => a > x - 65 && a < x + W + 65
   const hero = g.hero
-  for (const a of [-2298, -1340, -626, 2995, 6690])
-    if (visible(a)) stag(art, a, floorAt(a + 12), t + a, hero.x)
-  for (const a of [168, 2520, 3140]) {
+  for (const a of stags) if (visible(a)) stag(art, a, floorAt(a + 12), t + a, hero.x)
+  for (const a of kingfishers) {
     if (visible(a)) kingfisher(art, a, floorAt(a) - (a < 400 ? 44 : 0), t, hero)
   }
   if (visible(260)) {
@@ -72,7 +73,7 @@ export function wildlife(ctx, g, t, x, y, W, H) {
       d('#a48494', 247 - w * 0.64, 290 + w * 0.27, w * 1.28)
     }
   }
-  for (const s of shafts) {
+  for (const s of nearbyShafts(x - 65, x + W + 65)) {
     if (!visible(s.x)) continue
     const n = s.bottom.y - s.top.y
     d('#101630', s.x - 11, s.top.y + 1, 22, n - 2)
@@ -81,13 +82,14 @@ export function wildlife(ctx, g, t, x, y, W, H) {
       disk('#ffb55926', s.x - 14, s.top.y + j, 6)
     }
   }
-  for (const [name, route] of paths) {
-    if (!name || route[0].x > x + W || route.at(-1).x < x) continue
+  for (const { name, route } of nearbyBranches(x, x + W)) {
+    const style = route[0].style
+    if (route[0].x > x + W || route.at(-1).x < x) continue
     for (let a = route[0].x + 12; a < route.at(-1).x; a += 17) {
       if (!visible(a)) continue
       const b = floorAt(a, name)
       if (b < y - 30 || b > y + H + 160) continue
-      if (name === 'Sunken Wharf') {
+      if (style === 'sunken-wharf') {
         const phase = S(t * 0.75 + a)
         d('#6179a2', a + 3 * phase, b + 22 + S(a) * 6, 6 + 3 * phase)
         if (a % 3 === 0) {
@@ -97,17 +99,17 @@ export function wildlife(ctx, g, t, x, y, W, H) {
           d(cream, a - 2, b - 88, 5, 5)
         }
       }
-      if (name === 'Star Rail') {
+      if (style === 'star-rail') {
         const pulse = S(a * 0.027 - t * 3)
         d(pulse > 0.6 ? cream : '#a0748d', a, b + 6, 9, 2)
-      } else if (name === 'Mirror Grotto' || name === 'Sunken Wharf') {
+      } else if (style === 'mirror-grotto' || style === 'sunken-wharf') {
         d('#6db6be', a + 4 * S(t + a), b - 18 + S(a) * 4, 6 + 5 * S(t * 2 + a))
       } else {
         const u = a + S(t + a) * 6,
           v = b - 55 + 21 * S(a + t * 0.74)
         if (S(t * 2 + a) > 0.15) {
           disk('#fff59720', u, v, 3)
-          d(name === 'Crystal Deep' ? '#89fff2' : peach, u, v, 2, 2)
+          d(style === 'crystal-deep' ? '#89fff2' : peach, u, v, 2, 2)
         }
       }
     }
@@ -126,7 +128,7 @@ export function wildlife(ctx, g, t, x, y, W, H) {
         d('#a0fff52b', u, b, 1, 2)
       }
     }
-    if (a >= -165 && a < 2255) continue
+    if (a >= lakeStart && a < lakeEnd) continue
     const b = floorAt(a),
       reach = clamp(1 - abs(hero.x - a) / 35, 0, 1)
     if (a > 3920 && a < 6150) {

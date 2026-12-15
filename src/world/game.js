@@ -9,7 +9,10 @@ import {
   totalCoins,
   camps,
   paths,
-  shafts,
+  nearbyShafts,
+  nearbyLocations,
+  spawnX,
+  spawnY,
   nearest,
   floorAt,
   coinX,
@@ -28,8 +31,8 @@ export function percent(g) {
 }
 function spawn(ground) {
   return {
-    x: ground === start ? 78 : ground.x,
-    y: ground === start ? floorAt(78) : ground.y,
+    x: ground === start ? spawnX : ground.x,
+    y: ground === start ? spawnY : ground.y,
     vx: 0,
     vy: 0,
     dir: 1,
@@ -38,7 +41,7 @@ function spawn(ground) {
     buffer: 0,
     landing: 0,
     climbing: null,
-    lastFloor: ground === start ? floorAt(78) : ground.y,
+    lastFloor: ground === start ? spawnY : ground.y,
   }
 }
 export function newGame() {
@@ -48,7 +51,9 @@ export function newGame() {
     carts: new Set(),
     fires: new Set([start.id]),
     seen: new Set(
-      ledges.filter((p) => Math.abs(p.x - 78) < 125 && Math.abs(p.y - 238) < 130).map((p) => p.id),
+      ledges
+        .filter((p) => Math.abs(p.x - spawnX) < 125 && Math.abs(p.y - spawnY) < 130)
+        .map((p) => p.id),
     ),
     cabin: false,
     quiet: 0,
@@ -88,7 +93,9 @@ export function respawn(g) {
 }
 export function nearbyLadder(h) {
   if (!h.ground) return null
-  return shafts.find((s) => Math.abs(s.x - h.x) < 23 && (h.ground === s.top || h.ground === s.bottom))
+  return nearbyShafts(h.x - 23, h.x + 23).find(
+    (s) => Math.abs(s.x - h.x) < 23 && (h.ground === s.top || h.ground === s.bottom),
+  )
 }
 function atCabin(g) {
   return g.hero.ground && !g.trail && Math.abs(g.hero.x - cabinX) < 32
@@ -104,7 +111,7 @@ export function action(g) {
   if (!p) return null
   if (p === summit) return g.carts.size < 3 ? 'Check' : g.restored ? 'Finish' : 'Restore'
   if (p.bell) return g.bells & p.bell ? null : 'Ring'
-  if (p.cart === 2 && g.bells !== 3) return 'Check'
+  if (p.requiresBells && g.bells !== 3) return 'Check'
   if (p.door !== null) return 'Enter'
 
   return null
@@ -121,7 +128,7 @@ function interact(g) {
     announce(g, 'Cartridges ' + g.carts.size + '/3')
     return 'locked'
   }
-  if (p.cart === 2 && g.bells !== 3) {
+  if (p.requiresBells && g.bells !== 3) {
     announce(g, 'Bells ' + Number(!!g.bells) + '/2')
     return 'locked'
   }
@@ -213,7 +220,7 @@ function discover(g) {
   g.quiet = clamp(g.quiet + (still ? step : -step * 4), 0, 5)
   g.region = regionAt(h.x)
   let event
-  for (const item of ledges) {
+  for (const item of nearbyLocations(h.x - 125, h.x + 125)) {
     const dx = Math.abs(h.x - item.x),
       dy = Math.abs(h.y - item.y)
     if (dx < 125 && dy < 130) g.seen.add(item.id)
@@ -232,10 +239,10 @@ function discover(g) {
       dy < 36 &&
       item.cart >= 0 &&
       !g.carts.has(item.cart) &&
-      (item.cart !== 2 || g.bells === 3)
+      (!item.requiresBells || g.bells === 3)
     ) {
       g.carts.add(item.cart)
-      announce(g, cartridges[item.cart][0] + ' · ' + g.carts.size + '/5')
+      announce(g, cartridges[item.cart].name + ' · ' + g.carts.size + '/' + cartridges.length)
       event = 'cart'
     }
   }
