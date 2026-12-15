@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { bridgeCoin, cabinCoin, poolCoin, floorAt, nearest, start, summit } from '../src/world/atlas.js'
-import { action, advance, newGame, respawn } from '../src/world/game.js'
-import { lakeLife } from '../src/world/lake-life.js'
-import { entrances, places, combination } from '../src/world/interiors/places.js'
-import { sights, spacing } from '../src/world/interiors/visit.js'
-import { loadProgress, saveProgress } from '../src/world/progress.js'
+import { bridgeCoin, cabinCoin, poolCoin, floorAt, nearest, start, summit } from '../games/world-404/atlas.js'
+import { action, advance, newGame, respawn } from '../games/world-404/game.js'
+import { lakeLife } from '../games/world-404/lake-life.js'
+import { entrances, places, combination } from '../games/world-404/interiors/places.js'
+import { sights, spacing } from '../games/world-404/interiors/visit.js'
+import { loadProgress, saveProgress } from '../games/world-404/progress.js'
 
 test('the lookout flag stays red with both hidden coins and turns gold with the bridge coin', () => {
   const g = newGame()

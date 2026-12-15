@@ -1,4 +1,4 @@
-import saved from '../src/world/design.json' with { type: 'json' }
+import saved from '../games/world-404/design.json' with { type: 'json' }
 import { compile } from './model.js'
 
 const key = 'hermretro.editor.v1'

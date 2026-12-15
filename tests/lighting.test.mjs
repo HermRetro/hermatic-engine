@@ -1,11 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Batch, capacity, stride, cool, warm } from '../src/world/lighting/batch.js'
-import { beginLights, emit, illuminate } from '../src/world/lighting/lights.js'
-import { wave } from '../src/world/lighting/water.js'
-import { motes, atmosphere } from '../src/world/lighting/air.js'
-import { particles } from '../src/world/lighting/particles.js'
-import { pool, boards } from '../src/world/regions/lantern-hollow.js'
+import { Batch, capacity, stride, cool, warm } from '../engine/rendering/batch.js'
+import { beginLights, emit, illuminate } from '../games/world-404/lighting/lights.js'
+import { wave } from '../games/world-404/lighting/water.js'
+import { motes, atmosphere } from '../games/world-404/lighting/air.js'
+import { particles } from '../games/world-404/lighting/particles.js'
+import { pool, boards } from '../games/world-404/regions/lantern-hollow.js'
 
 test('One bounded lighting buffer culls offscreen work and can hold thousands of particles', () => {
   const b = new Batch(),

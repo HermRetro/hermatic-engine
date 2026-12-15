@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { floorAt, start } from '../src/world/atlas.js'
-import { advance, newGame, step } from '../src/world/game.js'
+import { floorAt, start } from '../games/world-404/atlas.js'
+import { advance, newGame, step } from '../games/world-404/game.js'
 
 function run(game, count, keys = {}) {
   const events = []

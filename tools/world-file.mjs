@@ -42,7 +42,7 @@ export function editorServer(server) {
       }
       const { doc, previous } = JSON.parse(Buffer.concat(chunks).toString())
       const { compile } = await server.ssrLoadModule('/editor/model.js')
-      writeMap(resolve(server.config.root, 'src/world/design.json'), doc, previous, compile)
+      writeMap(resolve(server.config.root, 'games/world-404/design.json'), doc, previous, compile)
       res.end('Saved')
     } catch (error) {
       res.statusCode = 400

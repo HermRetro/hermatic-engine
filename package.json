@@ -1,0 +1,27 @@
+{
+  "name": "@hermretro/hermatic-engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "apply-world": "node tools/apply-world.mjs",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "npm run build && node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.63.0",
+    "prettier": "3.10.1",
+    "typescript": "6.0.3",
+    "vite": "8.3.4"
+  },
+  "repository": "https://github.com/HermRetro/hermatic-engine.git",
+  "exports": {
+    "./core/*": "./engine/core/*.js",
+    "./physics/*": "./engine/physics/*.js",
+    "./rendering/*": "./engine/rendering/*.js",
+    "./world-404": "./games/world-404/main.js",
+    "./world-404.css": "./games/world-404/world.css"
+  }
+}

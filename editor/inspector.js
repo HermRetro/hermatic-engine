@@ -1,7 +1,7 @@
 import { animals, columnOf, lockedCoin, pathOf, removeTrail, styles, uid } from './model.js'
-import { regions } from '../src/world/regions/index.js'
-import { mechanisms } from '../src/world/regions/hollow-layout.js'
-import { span } from '../src/world/geometry.js'
+import { regions } from '../games/world-404/regions/index.js'
+import { mechanisms } from '../games/world-404/regions/hollow-layout.js'
+import { span } from '../engine/core/geometry.js'
 import { thumbnail, stamp, icon } from './icons.js'
 import { view } from './canvas.js'
 

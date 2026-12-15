@@ -1,9 +1,9 @@
 import { ghost } from './ghost.js'
 import { paintArt } from './preview.js'
-import { regions } from '../src/world/regions/index.js'
-import { span } from '../src/world/geometry.js'
+import { regions } from '../games/world-404/regions/index.js'
+import { span } from '../engine/core/geometry.js'
 import { canShape } from './model.js'
-import { mechanisms } from '../src/world/regions/hollow-layout.js'
+import { mechanisms } from '../games/world-404/regions/hollow-layout.js'
 import {
   boards,
   plate,
@@ -14,7 +14,7 @@ import {
   gate,
   rock,
   crates,
-} from '../src/world/regions/lantern-hollow.js'
+} from '../games/world-404/regions/lantern-hollow.js'
 
 const surface = document.querySelector('#surface')
 const mini = document.querySelector('#mini')

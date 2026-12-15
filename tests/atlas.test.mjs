@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { buildAtlas } from '../src/world/build-atlas.js'
+import { buildAtlas } from '../games/world-404/build-atlas.js'
 import {
   regions,
   ledges,
@@ -10,10 +10,10 @@ import {
   nearbyLocations,
   coinX,
   span,
-} from '../src/world/atlas.js'
-import { loadProgress, saveProgress, clearProgress } from '../src/world/progress.js'
-import { upgradeCamp } from '../src/world/legacy.js'
-import { sceneryWindow } from '../src/world/stream.js'
+} from '../games/world-404/atlas.js'
+import { loadProgress, saveProgress, clearProgress } from '../games/world-404/progress.js'
+import { upgradeCamp } from '../games/world-404/legacy.js'
+import { sceneryWindow } from '../engine/core/stream.js'
 
 test('A new trail can precede the current trails without moving their discoveries or passage exits', () => {
   const draft = structuredClone(regions)

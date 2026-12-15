@@ -1,10 +1,10 @@
-import { critter } from '../src/world/nature/fauna.js'
-import { habitatSizes } from '../src/world/nature/simulation.js'
-import { brush } from '../src/world/brush.js'
-import { drawProp } from '../src/world/scenery.js'
-import { stag, kingfisher } from '../src/world/wildlife.js'
-import { heightOn } from '../src/world/geometry.js'
-import { contour } from '../src/world/engine/collision.js'
+import { critter } from '../games/world-404/nature/fauna.js'
+import { habitatSizes } from '../games/world-404/nature/simulation.js'
+import { brush } from '../games/world-404/brush.js'
+import { drawProp } from '../games/world-404/scenery.js'
+import { stag, kingfisher } from '../games/world-404/wildlife.js'
+import { heightOn } from '../engine/core/geometry.js'
+import { contour } from '../engine/physics/collision.js'
 import { animals, closest, sizes } from './model.js'
 
 // Show the same curve or sprite the player will see before committing a drag.

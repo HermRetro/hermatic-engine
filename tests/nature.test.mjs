@@ -1,14 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { action, advance, newGame, respawn, step } from '../src/world/game.js'
-import { floorAt, nearest, regionAt, spawnX } from '../src/world/atlas.js'
-import { east, hollow } from '../src/world/regions/lantern-hollow.js'
-import { setTime, advanceWorld, forecastAt } from '../src/world/nature/simulation.js'
-import { dayLength, sunsetHour, climate, phenomena } from '../src/world/nature/climate.js'
-import { thresholds, revealed } from '../src/world/nature/secrets.js'
-import { loadProgress, saveProgress } from '../src/world/progress.js'
-import { weather } from '../src/world/nature/weather.js'
-import { Batch, stride } from '../src/world/lighting/batch.js'
+import { action, advance, newGame, respawn, step } from '../games/world-404/game.js'
+import { floorAt, nearest, regionAt, spawnX } from '../games/world-404/atlas.js'
+import { east, hollow } from '../games/world-404/regions/lantern-hollow.js'
+import { setTime, advanceWorld, forecastAt } from '../games/world-404/nature/simulation.js'
+import { dayLength, sunsetHour, climate, phenomena } from '../games/world-404/nature/climate.js'
+import { thresholds, revealed } from '../games/world-404/nature/secrets.js'
+import { loadProgress, saveProgress } from '../games/world-404/progress.js'
+import { weather } from '../games/world-404/nature/weather.js'
+import { Batch, stride } from '../engine/rendering/batch.js'
 
 test('The clock starts when play does, cycles in 30 minutes, and stops on victory', () => {
   const g = newGame()

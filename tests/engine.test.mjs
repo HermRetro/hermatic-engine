@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { advance, action, newGame, respawn, percent } from '../src/world/game.js'
-import { loadProgress, saveProgress } from '../src/world/progress.js'
-import { spawnX, start } from '../src/world/atlas.js'
-import { chunkWindow, spatialIndex, width, height } from '../src/world/engine/chunks.js'
-import { box, contour, sweep, heroSize } from '../src/world/engine/collision.js'
+import { advance, action, newGame, respawn, percent } from '../games/world-404/game.js'
+import { loadProgress, saveProgress } from '../games/world-404/progress.js'
+import { spawnX, start } from '../games/world-404/atlas.js'
+import { chunkWindow, spatialIndex, width, height } from '../engine/physics/chunks.js'
+import { box, contour, sweep, heroSize } from '../engine/physics/collision.js'
 import {
   hollow,
   wharf,
@@ -15,8 +15,8 @@ import {
   boards,
   lamp,
   relic,
-} from '../src/world/regions/lantern-hollow.js'
-import { sceneryWindow } from '../src/world/stream.js'
+} from '../games/world-404/regions/lantern-hollow.js'
+import { sceneryWindow } from '../engine/core/stream.js'
 
 test('Swept collisions respect both sides of thin walls, ceilings and stacked floors', () => {
   const wall = box(24, 20, 26, 95),

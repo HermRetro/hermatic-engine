@@ -16,7 +16,7 @@ import { build, createServer } from 'vite'
 import { chromium, firefox, webkit } from 'playwright-core'
 import { addLink, addTrail, base, compile, removeTrail } from '../editor/model.js'
 import { editorServer, localRequest, writeMap } from '../tools/world-file.mjs'
-import saved from '../src/world/design.json' with { type: 'json' }
+import saved from '../games/world-404/design.json' with { type: 'json' }
 
 const blank = () => ({
   version: 1,
@@ -97,14 +97,14 @@ test('Only same-origin loopback saves can replace a valid, unchanged project doc
     false,
   )
   const dir = mkdtempSync(join(tmpdir(), 'world-editor-'))
-  const folder = join(dir, 'src/world')
+  const folder = join(dir, 'games/world-404')
   mkdirSync(folder, { recursive: true })
   const file = join(folder, 'design.json')
   t.after(() => {
     assert.deepEqual(readdirSync(folder), ['design.json'])
     unlinkSync(file)
     rmdirSync(folder)
-    rmdirSync(join(dir, 'src'))
+    rmdirSync(join(dir, 'games'))
     rmdirSync(dir)
   })
   const doc = blank()
