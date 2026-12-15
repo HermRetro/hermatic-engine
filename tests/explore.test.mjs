@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { saveProgress, loadProgress, clearProgress } from '../src/world/progress.js'
 import { newGame, advance, respawn, percent, action } from '../src/world/game.js'
 import { ledges, shafts, mainTrail, camps, start, summit, cabinX, poolX } from '../src/world/atlas.js'
 
@@ -61,6 +62,29 @@ test('The entire world and both ends of every side trail are connected on foot',
   assert.equal(advance(g, { use: true }), 'win')
   assert.equal(percent(g), 100)
   assert.ok(g.secret)
+
+  // Continue after winning and walk back to the last fire with the final four coins.
+  g.phase = 'playing'
+  walk(camps.at(-1).x)
+  assert.equal(g.atCamp, camps.at(-1))
+  const storage = new Map()
+  const local = {
+    setItem: (key, value) => storage.set(key, value),
+    getItem: (key) => storage.get(key),
+    removeItem: (key) => storage.delete(key),
+  }
+  saveProgress(g, local)
+  const next = loadProgress(local)
+  assert.equal(next.hero.ground, start)
+  assert.equal(next.checkpoint, start)
+  assert.equal(next.started, false)
+  assert.equal(next.phase, 'playing')
+  assert.equal(next.bells, 3)
+  assert.ok(next.secret && next.restored)
+  assert.equal(percent(next), 100)
+  for (const field of ['fires', 'seen', 'coins', 'carts']) assert.deepEqual(next[field], g[field])
+  clearProgress(local)
+  assert.deepEqual(loadProgress(local), newGame())
 })
 test('Using an empty stretch of trail never starts a walk', () => {
   const g = newGame()
@@ -117,7 +141,47 @@ test('Restoring the Observatory takes three cartridges and checkpoints last one 
   assert.deepEqual(next.fires, new Set([start.id]))
   assert.ok(!next.seen.has(camp.id))
   assert.equal(next.carts.size, 0)
-  assert.equal(next.elapsed, 0)
   assert.equal(next.restored, false)
   assert.equal(next.started, false)
+})
+
+test('Only reaching a fire on foot, including the same fire again, triggers a save', () => {
+  const g = newGame()
+  let arrivals = 0
+  function run(input, frames) {
+    for (let i = 0; i < frames; i++) if (advance(g, input) === 'camp') arrivals++
+  }
+  run({ right: true }, 110)
+  assert.equal(arrivals, 0)
+  respawn(g)
+  run({}, 120)
+  assert.equal(arrivals, 0)
+  run({ right: true }, 535)
+  assert.equal(arrivals, 1)
+  const camp = g.checkpoint
+  assert.notEqual(camp, start)
+  run({}, 120)
+  run({ jump: true }, 1)
+  run({}, 120)
+  assert.equal(arrivals, 1)
+  run({ right: true }, 120)
+  run({ left: true }, 120)
+  assert.equal(g.checkpoint, camp)
+  assert.equal(arrivals, 2)
+})
+
+test('Missing, damaged or blocked campfire storage leaves a playable game', () => {
+  const blocked = () => {
+    throw new Error('Storage unavailable')
+  }
+  const storage = { getItem: blocked, setItem: blocked, removeItem: blocked }
+  for (const value of [null, '{', '{"coins":[]}', 'false']) {
+    assert.deepEqual(loadProgress({ getItem: () => value }), newGame())
+  }
+  const g = loadProgress(storage)
+  assert.deepEqual(g, newGame())
+  saveProgress(g, storage)
+  clearProgress(storage)
+  advance(g, { right: true })
+  assert.ok(g.hero.vx > 0)
 })

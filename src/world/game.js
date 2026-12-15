@@ -53,9 +53,9 @@ export function newGame() {
     cabin: false,
     quiet: 0,
     checkpoint: start,
+    atCamp: start,
     phase: 'playing',
     started: false,
-    elapsed: 0,
     notice: '',
     duration: 0,
     bells: 0,
@@ -75,6 +75,7 @@ function arrive(g, p) {
   g.cabin = false
   g.quiet = 0
   g.hero = spawn(p)
+  g.atCamp = p.camp ? p : null
   g.warp++
   g.region = p.region
   g.trail = p.trail
@@ -209,12 +210,6 @@ function discover(g) {
   const still = h.ground && !g.trail && Math.abs(h.x - poolX) < 100 && !h.vx
   g.quiet = clamp(g.quiet + (still ? step : -step * 4), 0, 5)
   g.region = regionAt(h.x)
-  const p = h.ground
-  if (p?.camp && Math.abs(p.x - h.x) < 35 && g.checkpoint !== p) {
-    g.checkpoint = p
-    g.fires.add(p.id)
-    announce(g, 'Checkpoint')
-  }
   let event
   for (const item of ledges) {
     const dx = Math.abs(h.x - item.x),
@@ -242,6 +237,16 @@ function discover(g) {
       event = 'cart'
     }
   }
+  // Leaving the fire arms a new visit. Spawning, waiting or jumping in place doesn't save.
+  if (g.atCamp && (g.trail !== g.atCamp.trail || Math.abs(h.x - g.atCamp.x) >= 35)) g.atCamp = null
+  const p = h.ground
+  if (p?.camp && p !== g.atCamp && Math.abs(h.x - p.x) < 35) {
+    g.atCamp = p
+    g.checkpoint = p
+    g.fires.add(p.id)
+    announce(g, 'Checkpoint')
+    return 'camp'
+  }
   return event
 }
 export function advance(g, input) {
@@ -251,7 +256,6 @@ export function advance(g, input) {
     if (!moving && !(input.use && (action(g) || nearbyLadder(g.hero)))) return
     g.started = true
   }
-  if (!g.restored) g.elapsed += step
   g.duration = Math.max(0, g.duration - step)
   const shaft = nearbyLadder(g.hero)
   if (

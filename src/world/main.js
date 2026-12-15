@@ -4,20 +4,16 @@ import { regions, totalCoins } from './atlas.js'
 import { controls } from './controls.js'
 import { paint, resize } from './render.js'
 import { chart } from './map.js'
+import { clearProgress, loadProgress, saveProgress } from './progress.js'
 
 const scene = $('#scene'),
-  dialog = $('#journal'),
-  timer = $('#time')
+  dialog = $('#journal')
 const input = controls(reset, pause, map)
-let game = newGame(),
+let game = loadProgress(),
   theme = null,
   previous,
   accumulator = 0,
   panel = ''
-function format(t) {
-  const digits = (n) => String(Math.floor(n)).padStart(2, '0')
-  return digits(t / 60) + ':' + digits(t % 60) + '.' + (Math.floor(t * 10) % 10)
-}
 function show(mode) {
   panel = mode
   input.clear()
@@ -78,9 +74,6 @@ function update() {
   const text = game.duration > 0 ? game.notice : game.trail || regions[game.region].name
   const label = game.started && !panel && !atBridge ? text : ''
   if ($('#area').textContent !== label) $('#area').textContent = label
-  timer.hidden = !game.started
-  const time = format(game.elapsed)
-  if (timer.textContent !== time) timer.textContent = time
   const count = game.coins.size + '/' + totalCoins
   if ($('#counter').textContent !== count) $('#counter').textContent = count
   const use = panel ? null : action(game)
@@ -107,7 +100,9 @@ function loop(ms) {
     let event
     accumulator += dt
     while (accumulator + 1e-9 >= step) {
-      event = advance(game, input.read()) ?? event
+      const result = advance(game, input.read())
+      if (result === 'camp') saveProgress(game)
+      event = result ?? event
       accumulator -= step
     }
     if (!motion.matches || game.started || event) paint(game, dt, event)
@@ -124,7 +119,7 @@ function leave() {
 window.addEventListener('blur', leave)
 // History navigation can restore the entire running page from the back/forward cache.
 window.addEventListener('pageshow', (event) => {
-  if (event.persisted) restart()
+  if (event.persisted) restart(loadProgress())
 })
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) leave()
@@ -144,11 +139,12 @@ dialog.oncancel = (e) => {
   close()
 }
 $('#again').onclick = () => {
-  if (panel === 'confirm') restart()
-  else show('confirm')
+  if (panel !== 'confirm') return show('confirm')
+  clearProgress()
+  restart(newGame())
 }
-function restart() {
-  game = newGame()
+function restart(next) {
+  game = next
   theme = null
   accumulator = 0
   close()
