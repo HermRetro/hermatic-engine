@@ -1,3 +1,4 @@
+import { weather } from '../nature/weather.js'
 import { Batch } from './batch.js'
 import { surface } from './surface.js'
 import { beginLights, illuminate, shadows } from './lights.js'
@@ -41,6 +42,7 @@ export function lighting(ctx, avatar, redraw) {
       let source
       if (!g.room || g.room.scope === null) {
         atmosphere(batch, scene)
+        weather(batch, scene)
         source = reflect(batch, scene, ctx.canvas, avatar)
         const { key, peak } = illuminate(batch, visible, scene)
         shadow(ctx, scene, avatar, image, key, peak)

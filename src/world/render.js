@@ -1,3 +1,5 @@
+import { skyFor } from './nature/sky.js'
+import { setTime, forecastAt } from './nature/simulation.js'
 import { lighting } from './lighting/index.js'
 import { pool } from './regions/lantern-hollow.js'
 import { decorations } from './scenery.js'
@@ -7,7 +9,7 @@ import { followRoom, paintInterior, trailDoors } from './interiors/render.js'
 import { $, motion } from '../shared.js'
 import { currentFrame, idleUpdate } from '../character/girl.js'
 import { sunset, shiftSky } from '../scene/sunset.js'
-import { sceneryLocations, coinX, coinY, spawnX } from './atlas.js'
+import { sceneryLocations, coinX, coinY, spawnX, regionAt } from './atlas.js'
 import { visibleCoin } from './game.js'
 import { terrain } from './terrain.js'
 import { effects } from './effects.js'
@@ -31,19 +33,19 @@ const optics = lighting(ctx, avatar, () => {
 })
 let time = 0,
   still = 0
-export function resize(game, variant, reset = false) {
+export function resize(game, reset = false) {
   if (reset) idleUpdate(0, 1, false, time, false)
   const ratio = scene.clientWidth / scene.clientHeight
   const phone = ratio < 1,
     H = phone ? 370 : 320
   const W = Math.max(142, Math.min(1560, Math.round(H * ratio)))
-  layout = { W, H, phone, night: variant === 1 }
+  layout = { W, H, phone, night: game.world.zones[game.region].night > 0.5 }
   scene.classList.toggle('phone', phone)
   scene.classList.toggle('night', layout.night)
   layer.width = W
   layer.height = H
   ctx.imageSmoothingEnabled = false
-  sunset({ phone, pad: 0, rise: 0, stage: { width: W, height: H } }, variant ?? 0)
+  sunset({ phone, pad: 0, rise: 0, stage: { width: W, height: H } }, Number(layout.night))
   background ??= landscape()
   title = terrain(layout)
   avatar.width = avatar.height = 104
@@ -54,6 +56,8 @@ export function resize(game, variant, reset = false) {
 }
 export function paint(g, dt, event) {
   activeGame = g
+  layout.night = g.world.zones[g.region].night > 0.5
+  scene.classList.toggle('night', layout.night)
   const { W, H, phone } = layout
   const h = g.hero,
     reduced = motion.matches
@@ -83,7 +87,7 @@ export function paint(g, dt, event) {
       )
       scene.classList.remove('at-bridge')
       clip = cutaway(ctx, layout, edge, view)
-    } else shiftSky(0, t, g.room.outside - opening(W))
+    } else shiftSky(0, t, g.room.outside - opening(W), skyFor(g.world.zones[g.region], reduced))
     pos = paintInside(view, g, t, reduced, true, clip)
   } else {
     follow(view, g, dt, W, reduced)
@@ -115,7 +119,10 @@ function paintInside(view, g, t, reduced, visible, clip) {
   return pos
 }
 // The development map frame shares the outdoor painter, with a free camera.
-export function paintMap(g, ox, oy, W, H, night) {
+export function paintMap(g, ox, oy, W, H, settings) {
+  setTime(g.world, settings)
+  g.region = regionAt(ox + W / 2)
+  const night = g.world.zones[g.region].night > 0.5
   if (!layout || layout.W !== W || layout.H !== H || layout.night !== night) {
     layout = { W, H, phone: false, night, map: true }
     layer.width = W
@@ -137,7 +144,7 @@ function paintOutside(g, view, t, event, reduced, visible = true) {
     Y = (y) => Math.round(y) - oy
   const x = X(h.x),
     y = Y(h.y)
-  shiftSky(0, t, ox - opening(W))
+  shiftSky(0, t, ox - opening(W), skyFor(forecastAt(g.world, ox + W / 2), reduced && !layout.map))
   const offset = Math.round((opening(W) - view.x) * 1.55 + (spawnX - h.x) * 1.44)
   const atBridge = !g.trail && !h.climbing && Math.abs(offset) < W
   scene.classList.toggle('at-bridge', atBridge && Math.abs(offset) < W * 0.52)

@@ -272,3 +272,46 @@ test('Draft authoring, isolated playtest and phone layout use the real game', as
     assert.ok(await stage.isVisible())
   }
 })
+
+test('Regional cycles and habitat placements validate without changing old map files', () => {
+  const doc = blank()
+  doc.climate = { 'sunset-lake': { weather: 'rain', event: 'swarm' } }
+  doc.props = [{ id: 'prop-red', kind: 'fox', path: 'main', x: 200, size: 19 }]
+  assert.equal(compile(doc).totalCoins, 100)
+  assert.throws(() => compile({ ...doc, climate: { ocean: doc.climate['sunset-lake'] } }))
+  doc.climate['sunset-lake'].weather = 'invalid'
+  assert.throws(() => compile(doc), /Invalid regional cycle/)
+  delete doc.climate
+  doc.props[0].path = 'pine-crown'
+  assert.throws(() => compile(doc), /Wildlife/)
+})
+
+test('Living world previews stay temporary and habitat and zone edits reach the isolated game', async (t) => {
+  const page = await open(t)
+  await page.locator('#nature summary').click()
+  const draft = () => page.evaluate(() => JSON.parse(localStorage.getItem('hermretro.editor.v1'))?.doc)
+  await page.locator('#weather').selectOption('storm')
+  await page.locator('#event').selectOption('aurora')
+  assert.equal(await page.locator('#hour').inputValue(), '21:00')
+  assert.equal(await draft(), undefined)
+  await page.locator('#front').selectOption('fog')
+  await page.locator('#recurring').selectOption('bloom')
+  assert.deepEqual((await draft()).climate['sunset-lake'], { weather: 'fog', event: 'bloom' })
+  await page.getByRole('button', { name: 'Fox', exact: true }).click()
+  await page.locator('#surface').click({ position: { x: 320, y: 330 } })
+  assert.equal((await draft()).props[0].kind, 'fox')
+  await page.locator('#play').click()
+  const frame = page.frameLocator('#test iframe')
+  await frame.locator('#avatar').waitFor()
+  const result = await page.locator('#test iframe').evaluate((el) => {
+    const w = el.worldPreview.game.world
+    return [w.zones[1].weather, w.zones[1].event, w.animals[1].filter((a) => a.kind === 'fox').length]
+  })
+  assert.deepEqual(result, ['storm', 'aurora', 1])
+  await page.locator('#stop').click()
+  await page.locator('#natural').click()
+  assert.equal(await page.locator('#hour').inputValue(), '17:30')
+  assert.equal(await page.locator('#front').inputValue(), 'fog')
+  await page.locator('#undo').click()
+  assert.equal((await draft()).props.length, 0)
+})

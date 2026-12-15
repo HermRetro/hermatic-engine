@@ -18,7 +18,7 @@ export function doorway() {
       const gate = room.place.doors.find((p) => p.outside === outside)
       if (gate && (entering || event === 'leave')) {
         const dx = outside - gate.x,
-          dy = floorAt(outside) - gate.floor.y
+          dy = (gate.altitude ?? floorAt(outside)) - gate.floor.y
         const dir = entering ? -1 : 1
         view.x += dir * dx
         view.y += dir * (dy + baseline)

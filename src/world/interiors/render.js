@@ -1,3 +1,4 @@
+import { sanctuary, sanctuaryLife, hiddenDoors } from '../nature/sanctuary-art.js'
 import { clamp, lerp } from '../../math.js'
 import { canvas } from '../../pixels.js'
 import { brush, ink, violet, peach, cream } from '../brush.js'
@@ -12,6 +13,7 @@ import { observatory, observatoryLife, lens } from './observatory.js'
 const touch = matchMedia('(any-pointer: coarse)')
 const R = Math.round,
   S = Math.sin
+const bonus = [sanctuary, sanctuaryLife]
 const artists = {
   cabin: [buildings, buildingLife],
   mill: [buildings, buildingLife],
@@ -37,6 +39,7 @@ export function marker(b, x, y, t, active) {
 }
 
 export function trailDoors(ctx, g, t, ox, oy, W) {
+  hiddenDoors(ctx, g, t, ox, oy, W, marker)
   const nearby = entrance(g)
   for (const gate of entrances) {
     const x = gate.outside - ox
@@ -105,11 +108,12 @@ function build(place, night) {
     ctx = layer.getContext('2d')
   ctx.translate(180, 400)
   const b = brush(ctx)
-  artists[place.id][0](b, place, night)
+  const artist = place.kind ? bonus : artists[place.id]
+  artist[0](b, place, night)
   for (const gate of place.doors) {
     if (place.id !== 'pines') arch(b, gate.x, gate.floor.y, place.id !== 'cabin' && place.id !== 'mill')
   }
-  return { layer, place, night }
+  return { layer, place, night, artist }
 }
 export function followRoom(view, g, dt, layout, reduce) {
   const { W, H } = layout,
@@ -140,7 +144,7 @@ export function paintInterior(ctx, view, g, layout, t) {
     oy = R(view.y)
   if (interior?.place !== place || interior.night !== night) interior = build(place, night)
   const { d } = b
-  if (place.id === 'caverns' || place.id === 'ruins') d(ink, 0, 0, W, H)
+  if (place.kind || place.id === 'caverns' || place.id === 'ruins') d(ink, 0, 0, W, H)
   else {
     d(night ? '#10173565' : '#1711304a', 0, 0, W, H)
     for (let i = 0; i < 90; i++) {
@@ -152,7 +156,7 @@ export function paintInterior(ctx, view, g, layout, t) {
   ctx.translate(-ox, -oy)
   if (place.id !== 'caverns') d(ink, ox, 0, W, 600)
   ctx.drawImage(interior.layer, -180, -400)
-  artists[place.id][1](b, g, t)
+  interior.artist[1](b, g, t)
   for (const gate of place.doors) glow(b, gate.x, gate.floor.y - 34, 31)
   for (const link of place.links) {
     if (open(g, link)) staircase(b, link)

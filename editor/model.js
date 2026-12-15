@@ -1,3 +1,5 @@
+import { weatherTypes, phenomena } from '../src/world/nature/climate.js'
+import { habitatSizes } from '../src/world/nature/simulation.js'
 import { regions } from '../src/world/regions/index.js'
 import { buildAtlas } from '../src/world/build-atlas.js'
 import { compose } from '../src/world/design.js'
@@ -25,8 +27,9 @@ export const sizes = {
   lantern: 53,
   stag: 46,
   bird: 16,
+  ...habitatSizes,
 }
-export const animals = ['stag', 'bird']
+export const animals = ['stag', 'bird', ...Object.keys(habitatSizes)]
 export const ranges = { roots: [323, 437], falls: [1050, 1190], well: [770, 950], ivy: [222, 294] }
 export const columnOf = (p) => Math.floor(p.x / column)
 export const pathOf = (p) => p.key.split(':')[0]
@@ -49,7 +52,30 @@ function fields(o, names) {
 }
 
 export function compile(doc) {
-  fields(doc, ['version', 'points', 'trails', 'links', 'props', 'cavern', 'vines', 'machines'])
+  fields(doc, [
+    'version',
+    'points',
+    'trails',
+    'links',
+    'props',
+    'cavern',
+    'vines',
+    'machines',
+    'climate',
+  ])
+  if (doc.climate !== undefined) {
+    fields(
+      doc.climate,
+      regions.map((r) => r.id),
+    )
+    for (const zone of Object.values(doc.climate)) {
+      fields(zone, ['weather', 'event'])
+      valid(
+        ['auto', ...weatherTypes].includes(zone.weather) && ['auto', ...phenomena].includes(zone.event),
+        'Invalid regional cycle',
+      )
+    }
+  }
   valid(doc.version === 1, 'Unsupported map version')
   for (const [list, limit] of [
     [doc.trails, 32],

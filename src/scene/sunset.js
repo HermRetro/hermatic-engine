@@ -81,7 +81,7 @@ function ridgeStrip(ctx, layer, offset) {
     ctx.restore()
   }
 }
-export function shiftSky(y, tm, travel = 0) {
+export function shiftSky(y, tm, travel = 0, sky = null) {
   if (!backdrop.length || y >= horizon.H * (phone ? 2 : 2.5)) return
   const step = Math.round(y / (phone ? 2 : 2.5)),
     frame = motion.matches ? 0 : Math.floor(tm * 18)
@@ -91,32 +91,35 @@ export function shiftSky(y, tm, travel = 0) {
     dot = pixels(ctx),
     time = frame / 18
   const skyY = Math.round(step * 0.2)
-  ctx.drawImage(backdrop[0], 0, skyY)
-  for (let i = 0; i < (phone ? 12 : 31); i++) {
-    const x = pad + ((i * 139 + 41) % (phone ? 195 : 512)),
-      y = skyY + 39 + ((i * 17) % Math.round(y0 * 0.55))
-    const a = 0.48 + 0.46 * Math.sin(time * (1 + (i % 5) * 0.3) + i * 2.37)
-    ctx.globalAlpha = a
-    dot('#fff1c8', x, y)
-    if (i % 4 === 0 && a > 0.77) {
-      dot('#fff1c8', x - 1, y, 3)
-      dot('#fff1c8', x, y - 2, 1, 5)
+  if (sky) sky.paint(ctx, horizon, time)
+  else {
+    ctx.drawImage(backdrop[0], 0, skyY)
+    for (let i = 0; i < (phone ? 12 : 31); i++) {
+      const x = pad + ((i * 139 + 41) % (phone ? 195 : 512)),
+        y = skyY + 39 + ((i * 17) % Math.round(y0 * 0.55))
+      const a = 0.48 + 0.46 * Math.sin(time * (1 + (i % 5) * 0.3) + i * 2.37)
+      ctx.globalAlpha = a
+      dot('#fff1c8', x, y)
+      if (i % 4 === 0 && a > 0.77) {
+        dot('#fff1c8', x - 1, y, 3)
+        dot('#fff1c8', x, y - 2, 1, 5)
+      }
     }
+    ctx.globalAlpha = 1
+    // Slender cloud banks move independently just above the ridgeline.
+    for (let i = 0; i < Math.ceil(W / 68) + 1; i++) {
+      const x = ((i * 107 + time * (0.81 + (i % 3) * 0.53) + 23) % (W + 86)) - 69
+      const cy = skyY + y0 - 55 - ((i * 17) % 29)
+      ctx.globalAlpha = 0.34
+      dot('#925573', x, cy, 28 + (i % 4) * 6, 2)
+      dot('#925573', x + 10, cy - 2, 13 + (i % 3) * 5, 2)
+      dot('#fcaa85', x + 5, cy + 2, 27)
+      dot('#ffc58e', x + 38, cy + 2, 7)
+    }
+    ctx.globalAlpha = 1
+    meteors(ctx, time, skyY + (phone ? 34 : 28), phone ? clamp((H - 290) * 0.29, 13, 38) : 50)
+    flock(ctx, time, sy + skyY - (phone ? 10 : 14), false)
   }
-  ctx.globalAlpha = 1
-  // Slender cloud banks move independently just above the ridgeline.
-  for (let i = 0; i < Math.ceil(W / 68) + 1; i++) {
-    const x = ((i * 107 + time * (0.81 + (i % 3) * 0.53) + 23) % (W + 86)) - 69
-    const cy = skyY + y0 - 55 - ((i * 17) % 29)
-    ctx.globalAlpha = 0.34
-    dot('#925573', x, cy, 28 + (i % 4) * 6, 2)
-    dot('#925573', x + 10, cy - 2, 13 + (i % 3) * 5, 2)
-    dot('#fcaa85', x + 5, cy + 2, 27)
-    dot('#ffc58e', x + 38, cy + 2, 7)
-  }
-  ctx.globalAlpha = 1
-  meteors(ctx, time, skyY + (phone ? 34 : 28), phone ? clamp((H - 290) * 0.29, 13, 38) : 50)
-  flock(ctx, time, sy + skyY - (phone ? 10 : 14), false)
   if (horizon.openWater) {
     ridgeStrip(ctx, backdrop[1], Math.round(travel * 0.15))
     ridgeStrip(ctx, backdrop[2], Math.round(travel * 0.29))
@@ -124,8 +127,9 @@ export function shiftSky(y, tm, travel = 0) {
     ctx.drawImage(backdrop[1], 0, Math.round(step * 0.095))
     ctx.drawImage(backdrop[2], 0, Math.round(step * 0.048))
   }
-  ctx.drawImage(backdrop[3], 0, 0)
-  if (!motion.matches) {
+  ctx.drawImage(sky ? horizon.water : backdrop[3], 0, 0)
+  if (sky) sky.reflect(ctx, horizon, time)
+  else if (!motion.matches) {
     const left = Math.max(4, sx - sz - 4),
       width = Math.min(W - left - 4, sz * 2 + 8)
     for (let i = y0 + 3; i < H; i += 2) {
@@ -265,6 +269,8 @@ export function sunset(layout, variant = 0) {
       y = y0 + R() * (H - y0)
     f(j % 3 ? '#313955' : '#535173', x, y, 1 + R() * 11)
   }
+  const water = stage ? canvas(W, H) : null
+  if (water) water.getContext('2d').drawImage(cv, 0, 0)
   for (let j = 0; j < 165; j++) {
     let k = R(),
       w = 4 + R() * sz * 0.35,
@@ -294,7 +300,7 @@ export function sunset(layout, variant = 0) {
     pine(W - offset, H + 9, 27 + R() * (m ? 43 : 78) + Math.min(span - offset, 85) * 0.36, '#11172e')
   }
   saveLayer()
-  horizon = { W, H, sx, sy, sz, y0, gy, cliff, openWater: !!stage }
+  horizon = { water, W, H, sx, sy, sz, y0, gy, cliff, openWater: !!stage }
   skyFrame = -1
   return backdrop
 }

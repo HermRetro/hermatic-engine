@@ -1,3 +1,4 @@
+import { setTime } from '../src/world/nature/simulation.js'
 import html from '../404.html?raw'
 import { preview } from '../src/world/design.js'
 import { newGame } from '../src/world/game.js'
@@ -18,6 +19,7 @@ if (preview) {
       Object.assign(game.hero, { ground, x, y, lastFloor: y })
       Object.assign(game, { trail, region: regionAt(x), started: true, atCamp: null })
     }
+    setTime(game.world, preview.settings)
     preview.game = game
     const local = new Map()
     preview.storage = {
@@ -30,7 +32,6 @@ if (preview) {
       preview.stop()
     }
     await import('../src/world/main.js')
-    if (preview.night) document.querySelector('#night').click()
     preview.ready()
   } else {
     const { paintMap } = await import('../src/world/render.js')

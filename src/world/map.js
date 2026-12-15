@@ -1,3 +1,4 @@
+import { thresholds } from './nature/secrets.js'
 import { vines, floors, chamber, marks, hollow, rock } from './regions/lantern-hollow.js'
 import { roomName } from './interiors/visit.js'
 import { entrances, open } from './interiors/places.js'
@@ -94,8 +95,17 @@ export function chart(g) {
       if (area && g.discoveries.has(area.id)) dot('#83e2cb', X(u), Y(height), 2, 2)
     }
   }
+  for (const { place, outside, altitude } of thresholds) {
+    if (!g.discoveries.has(place.id)) continue
+    const u = X(outside),
+      v = Y(altitude) - 5
+    const color = g.discoveries.has(place.devices[0].unlock) ? '#fff6c1' : place.color
+    dot(color, u - 3, v, 7)
+    dot(color, u, v - 3, 1, 7)
+    dot(color, u - 1, v - 1, 3, 3)
+  }
   const x = X(g.room?.outside ?? g.hero.x),
-    y = Y(g.room ? floorAt(g.room.outside) : g.hero.y)
+    y = Y(g.room ? (g.room.place.altitude ?? floorAt(g.room.outside)) : g.hero.y)
   for (let j = 0; j < 7; j++) dot('#ffffff', x - 6 + j, y - 10 + j, 13 - 2 * j, 1)
   dot('#fff', x - 1, y, 4, 4)
   cv.setAttribute(

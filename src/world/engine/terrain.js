@@ -1,3 +1,4 @@
+import { sanctuaries } from '../nature/secrets.js'
 import { floorAt, nearest, paths } from '../atlas.js'
 import { places } from '../interiors/places.js'
 import { spatialIndex } from './chunks.js'
@@ -26,7 +27,7 @@ for (const [trail, route] of paths) {
 }
 const outdoors = spatialIndex(surfaces)
 const rooms = new Map(
-  places.map((place) => [
+  [...places, ...sanctuaries].map((place) => [
     place,
     spatialIndex(
       place.floors.map((f) => box(f.left - 16, f.y, f.right + 16, f.y + 15, { at: () => f })),

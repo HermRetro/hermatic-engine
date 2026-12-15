@@ -1,3 +1,5 @@
+import { nearbySecret } from './nature/secrets.js'
+import { worldState, advanceWorld } from './nature/simulation.js'
 import { connection, mechanism, operate, explore, createMachines } from './hollow/play.js'
 import { hollow, chamber } from './regions/lantern-hollow.js'
 import { moveOnTerrain } from './engine/terrain.js'
@@ -49,6 +51,7 @@ function spawn(ground) {
 export function newGame() {
   return {
     hero: spawn(start),
+    world: worldState(),
     coins: new Set(),
     carts: new Set(),
     fires: new Set([start.id]),
@@ -111,8 +114,8 @@ export function action(g) {
   if (g.room) return fixture(g)?.label ?? null
   const device = connection(g) ?? mechanism(g)
   if (device) return device.label
-  if (g.trail === hollow) return null
   if (entrance(g)) return 'Enter'
+  if (g.trail === hollow) return null
   const p = feature(g)
   if (!p) return null
   if (p === summit) return g.carts.size < 3 ? 'Check' : g.restored ? 'Finish' : 'Restore'
@@ -251,6 +254,7 @@ export function advance(g, input) {
     if (!moving && !(input.use && (action(g) || nearbyLadder(g.hero)))) return
     g.started = true
   }
+  advanceWorld(g)
   g.duration = Math.max(0, g.duration - step)
   g.saveAge += step
   if (g.room) {
@@ -265,6 +269,10 @@ export function advance(g, input) {
   if (input.use || input.drop || input.upTap) {
     const event = operate(g, input)
     if (event) return event
+    if (g.trail === hollow && (input.use || input.upTap)) {
+      const gate = nearbySecret(g)
+      if (gate) return enter(g, gate)
+    }
   }
   if (g.trail === hollow) {
     if (g.hero.climbing) return move(g, input)

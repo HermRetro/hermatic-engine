@@ -1,3 +1,5 @@
+import { setTime } from './nature/simulation.js'
+import { sunsetHour } from './nature/climate.js'
 import { preview } from './design.js'
 import { hollow, chamber } from './regions/lantern-hollow.js'
 import { roomName } from './interiors/visit.js'
@@ -14,7 +16,6 @@ const scene = $('#scene'),
 const input = controls(reset, pause, map)
 const storage = preview?.storage
 let game = preview?.game ?? loadProgress(storage),
-  theme = null,
   previous,
   accumulator = 0,
   panel = ''
@@ -99,7 +100,7 @@ function update() {
   }
 }
 function refresh(resetView = false) {
-  resize(game, theme, resetView)
+  resize(game, resetView)
   paint(game, 0, null)
   update()
 }
@@ -107,6 +108,7 @@ function loop(ms) {
   const dt = previous === undefined ? 0 : Math.min(0.25, (ms - previous) / 1000)
   previous = ms
   if (!document.hidden && (!panel || panel === 'won')) {
+    game.world.reduced = motion.matches
     let event
     accumulator += dt
     while (accumulator + 1e-9 >= step) {
@@ -137,7 +139,10 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('resize', () => refresh())
 motion.addEventListener('change', () => refresh())
 $('#night').onclick = () => {
-  theme = scene.classList.contains('night') ? 0 : 1
+  setTime(game.world, {
+    ...game.world.preview,
+    hour: scene.classList.contains('night') ? sunsetHour : 23.5,
+  })
   refresh()
 }
 $('#pause').onclick = pause
@@ -155,12 +160,16 @@ $('#again').onclick = () => {
 }
 function restart(next) {
   game = next
-  theme = null
   accumulator = 0
   close()
   refresh(true)
 }
-for (const button of all('#hud button')) button.onpointerdown = (e) => e.preventDefault()
+// Keep keyboard movement focused after a mouse click. Cancelling a touch
+// pointerdown suppresses the subsequent button click in mobile WebKit.
+for (const button of all('#hud button'))
+  button.onpointerdown = (e) => {
+    if (e.pointerType === 'mouse') e.preventDefault()
+  }
 scene.hidden = false
 try {
   refresh(true)

@@ -542,3 +542,29 @@ dialog::backdrop {
 .coordinates span {
   color: var(--accent);
 }
+
+#nature {
+  margin: 0 7px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+#nature summary {
+  padding: 13px 0;
+  cursor: pointer;
+  color: var(--tint);
+}
+#nature > div {
+  display: grid;
+  gap: 9px;
+  padding-bottom: 14px;
+}
+#nature h3 {
+  margin: 6px 0 0;
+}
+#nature button {
+  justify-content: center;
+  background: var(--base);
+}
+#nature input {
+  color-scheme: dark;
+}

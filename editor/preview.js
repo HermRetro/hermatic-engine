@@ -1,6 +1,6 @@
 const art = document.querySelector('#art'),
   test = document.querySelector('#test')
-let active, pending, draw, last
+let active, pending, queued, draw, last
 function frame(doc, options) {
   const node = document.createElement('iframe')
   node.worldPreview = { document: structuredClone(doc), ...options }
@@ -9,10 +9,20 @@ function frame(doc, options) {
   return node
 }
 export function refresh(doc, repaint) {
-  pending?.remove()
+  // Let the current frame finish importing its renderer before detaching it.
+  // A rapid sequence of edits needs only the most recent revision.
+  if (pending) {
+    queued = { doc, repaint }
+    return
+  }
   const node = frame(doc, {
     ready(fn) {
-      if (node !== pending) return
+      if (queued) {
+        const next = queued
+        queued = pending = null
+        node.remove()
+        return refresh(next.doc, next.repaint)
+      }
       last = null
       draw = fn
       repaint()
@@ -28,16 +38,16 @@ export function refresh(doc, repaint) {
   art.append(node)
 }
 export function paintArt(view) {
-  const args = [view.x, view.y, view.width, view.height, view.night]
+  const args = [view.x, view.y, view.width, view.height, view.settings]
   if (!draw || last?.every((n, i) => n === args[i])) return
   draw(...args)
   last = args
 }
-export function play(doc, start, night) {
+export function play(doc, start, settings) {
   if (test.open) return
   const node = frame(doc, {
     play: true,
-    night,
+    settings,
     start: start && { ...start, floor: start.path },
     stop: () => test.close(),
     ready: () => node.contentWindow.focus(),

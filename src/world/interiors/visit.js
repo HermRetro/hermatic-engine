@@ -1,3 +1,4 @@
+import { east, hollow } from '../regions/lantern-hollow.js'
 import { clamp } from '../../math.js'
 import { cabinCoin, floorAt, nearest, regionAt } from '../atlas.js'
 import { combination, fixture } from './places.js'
@@ -36,7 +37,12 @@ export function useFixture(g, input) {
   if (!input.use && !input.upTap) return
   if (p.outside !== undefined) {
     g.room = null
-    throughDoor(g, p.outside, nearest(p.outside), floorAt(p.outside))
+    throughDoor(
+      g,
+      p.outside,
+      g.trail === hollow ? east : nearest(p.outside),
+      p.altitude ?? floorAt(p.outside),
+    )
     return 'leave'
   }
   if (p.dial !== undefined) {

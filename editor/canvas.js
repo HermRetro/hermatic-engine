@@ -64,7 +64,7 @@ export function position(canvas, e) {
   const rect = canvas.getBoundingClientRect()
   return { x: e.clientX - rect.left, y: e.clientY - rect.top }
 }
-export const view = { cx: 202, cy: 211, zoom: 1.5, night: false, grid: false, lines: true }
+export const view = { cx: 202, cy: 211, zoom: 1.5, grid: false, lines: true }
 export function world(e) {
   const p = position(surface, e)
   return { x: Math.round(view.x + p.x / view.sx), y: Math.round(view.y + p.y / view.sy) }

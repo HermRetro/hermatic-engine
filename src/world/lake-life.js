@@ -10,6 +10,8 @@ const R = Math.round,
 export function lakeLife(lanterns, grass, flowers) {
   return (ctx, g, t, x, W) => {
     const { d, line, disk } = brush(ctx)
+    const c = g.world.zones[1]
+    const lit = c.hour >= 17 || c.hour < 7 || c.darkness > 0.5
     const player = g.hero.x - lakeOrigin,
       dir = g.hero.dir,
       rest = g.quiet
@@ -104,6 +106,12 @@ export function lakeLife(lanterns, grass, flowers) {
       disk('#ffc36326', x, y, n * 0.34 * k)
     }
     function lantern(x, y, t) {
+      if (!lit) {
+        d(ink, x - 4, y - 5, 9, 12)
+        d('#705569', x - 3, y - 3, 7, 8)
+        d(rose, x - 3, y - 5, 7)
+        return
+      }
       emit(ctx, x, y, 51)
       light(x, y, 15, t)
       d(ink, x - 4, y - 5, 9, 12)
@@ -146,7 +154,7 @@ export function lakeLife(lanterns, grass, flowers) {
       for (let j = 0; j < 18; j++) {
         let x = 1306 + j * 10,
           y = ground(x) - 4,
-          h = curveRest(j)
+          h = Math.max(curveRest(j), c.event === 'bloom' ? c.power : c.night * 0.46)
         disk('rgba(94,222,212,' + h * 0.18 + ')', x, y - 6, 9)
         d('#587797', x, y - 5 - h * 6, 1, 8 + 6 * h)
         disk(h > 0.5 ? '#7af0d2' : '#83afbe', x, y - 6 - h * 6, 2 + 2 * h, 1 + h)
@@ -177,12 +185,12 @@ export function lakeLife(lanterns, grass, flowers) {
     if (x + W > 2060) sails(t)
     if (x + W > 2300) flag(t)
     fox(2260, ground(2260), t)
-    butterflies(t)
+    if (c.night < 0.5 && c.rain < 0.2) butterflies(t)
     if (x < 1750 && x + W > 1100) water(t)
     for (const [a, y] of lanterns) if (a > x - 18 && a < x + W + 18) lantern(a, y, t)
     for (const [a, y, h] of grass) {
       if (a < x - 10 || a > x + W + 10) continue
-      let u = S(t * 2 + a * 0.07) * 1.5 + dir * clamp(1 - abs(a - player) / 19, 0, 1) * 4
+      let u = c.wind * 3 + S(t * 2 + a * 0.07) * 1.5 + dir * clamp(1 - abs(a - player) / 19, 0, 1) * 4
       line('#b26259', a, y, a + u, y - h)
       d(peach, a + u, y - h, 2)
     }
@@ -190,7 +198,7 @@ export function lakeLife(lanterns, grass, flowers) {
       if (a < x - 10 || a > x + W + 10) continue
       let u = 1.3 * S(t * 1.7 + a * 0.092) + S(t * 3 + a)
       line('#81566b', a, y, a + u, y - h)
-      d('#f78678', a + u - 1, y - h - 1, 3, 3)
+      d('#f78678', a + u - 1, y - h - 1, 3 - c.night * 2, 3)
       d('#ffeea5', a + u, y - h - 1)
     }
     for (let j = 0; j < 40; j++) {
@@ -204,7 +212,7 @@ export function lakeLife(lanterns, grass, flowers) {
       let a = 24 * j + 8 * S(t * 0.85 + j),
         b = ground(a) - 32 - 22 * S(j * 7 + t * 0.5) + 6 * S(t + j)
       let k = S(t * 2 + j * 4)
-      if (k < 0.05 || a < x - 5 || a > x + W + 5) continue
+      if (!lit || k < 0.05 || a < x - 5 || a > x + W + 5) continue
       d('#ffbf5933', a - 1, b - 1, 3, 3)
       d(k > 0.78 ? '#fff3a5' : '#f7af61', a, b)
     }

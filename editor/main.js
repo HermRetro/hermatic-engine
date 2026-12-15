@@ -1,3 +1,4 @@
+import { naturePanel } from './nature.js'
 import { Session, local } from './session.js'
 import { closest, addLink, addTrail, animals, lockedCoin, sizes, uid } from './model.js'
 import { buildUI, highlight, pointChange } from './inspector.js'
@@ -15,6 +16,7 @@ const state = Object.assign(new Session(), {
 })
 const paint = () => draw(state)
 const ui = buildUI(state, { tool, go, edit, select, testAt })
+const readZone = naturePanel(state, paint, edit)
 function error(message = '') {
   $('#error').hidden = !message
   $('#error').textContent = message
@@ -44,6 +46,7 @@ function sync(id = state.selected) {
     const f = state.map.surfaces.get(state.start.path)
     state.start = f ? { ...state.start, y: f.surface(state.start.x), trail: f.trail } : null
   }
+  readZone()
   ui.navigation()
   select(id)
   refresh(state.doc, paint)
@@ -93,7 +96,7 @@ function go(x, y, id) {
 function testAt(node) {
   state.start = closest(state.map, node.x, node.y)
   select(node.id)
-  play(state.doc, state.start, view.night)
+  play(state.doc, state.start, view.settings)
 }
 function zoom(value, p = null) {
   const next = Math.max(0.5, Math.min(4, value))
@@ -249,7 +252,6 @@ mini.onpointermove = (e) => {
 for (const [id, key] of [
   ['grid', 'grid'],
   ['lines', 'lines'],
-  ['night', 'night'],
 ]) {
   $('#' + id).onclick = (e) => {
     view[key] = !view[key]
@@ -269,7 +271,7 @@ $('#plus').onclick = () => zoom(view.zoom + 0.25)
 $('#scale').onclick = () => zoom(1)
 $('#undo').onclick = () => history(true)
 $('#redo').onclick = () => history(false)
-$('#play').onclick = () => play(state.doc, state.start, view.night)
+$('#play').onclick = () => play(state.doc, state.start, view.settings)
 $('#export').onclick = () => state.export()
 $('#save').onclick = async () => {
   if (!local) return state.export()

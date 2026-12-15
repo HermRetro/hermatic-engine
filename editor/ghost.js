@@ -1,3 +1,5 @@
+import { critter } from '../src/world/nature/fauna.js'
+import { habitatSizes } from '../src/world/nature/simulation.js'
 import { brush } from '../src/world/brush.js'
 import { drawProp } from '../src/world/scenery.js'
 import { stag, kingfisher } from '../src/world/wildlife.js'
@@ -42,7 +44,10 @@ export function ghost(ctx, state, view) {
       const b = brush(ctx)
       if (kind === 'stag') stag(b, p.x, p.y, 0, -20000)
       else if (kind === 'bird') kingfisher(b, p.x, p.y - (p.x < 400 ? 44 : 0), 0, { x: -20000 })
-      else drawProp(b, kind, p.x, p.y, n?.p?.size ?? sizes[kind], 0)
+      else if (Object.hasOwn(habitatSizes, kind)) {
+        ctx.translate(p.x, p.y)
+        critter(b, kind, 0)
+      } else drawProp(b, kind, p.x, p.y, n?.p?.size ?? sizes[kind], 0)
     }
   }
   ctx.restore()

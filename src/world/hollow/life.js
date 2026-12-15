@@ -102,7 +102,12 @@ function vinesAndFalls(b, g, t, left, right, top, bottom) {
       for (let j = a.y + 3; j < z.y - 6; j += 9) {
         d('#86cd9b', x - 7, j, 15, 2)
         if (j % 4 < 2) {
-          const u = x + k * 1.8 + S(t * 2 + j)
+          const tug =
+            g.hero.climbing && Math.abs(x - g.hero.x) < 10
+              ? 5 * Math.max(0, 1 - Math.abs(j - g.hero.y) / 90)
+              : 0
+          const u =
+            x + k * 1.8 + S(t * 2 + j) * (1 + tug) + S(t * 2 + j * 0.03) * g.world.zones[1].wind * 2
           disk('#316465', u, j + 1, 5, 3)
           d('#9edb92', u - 3, j - 1, 4)
         }
@@ -198,6 +203,15 @@ export function underLake() {
       if (!visible(u, v, 4, 4) || v < roof(u) + 8) continue
       b.d(S(i + t * 2) > 0.25 ? cream : '#7bc8c7', u, v, 2)
     }
+    const season = g.world.zones[1]
+    if (season.event === 'bloom')
+      for (let u = -640; u < 1200; u += 21) {
+        if (u < x - 28 || u > x + W + 28) continue
+        const v = roof(u) + 10 + S(t + u) * 3
+        b.line('#436179', u, roof(u), u, v)
+        b.disk('#88ffdc', u, v, 4, 3)
+        if (u % 2 === 0) glow(b, u, v, 18, true)
+      }
     vinesAndFalls(b, g, t, x, x + W, y, y + H)
     if (g.discoveries.has(relic.id)) {
       for (let x of [-627, -303, ...vines.map((v) => v.x)]) {

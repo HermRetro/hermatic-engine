@@ -1,23 +1,23 @@
+import { wildlifeArt } from './nature/fauna.js'
 import { emit } from './lighting/lights.js'
 import { cool } from './lighting/batch.js'
 import { brush, ink, cream, peach } from './brush.js'
-import { floorAt, regions, nearbyBranches, nearbyShafts, lakeStart, lakeEnd } from './atlas.js'
+import { floorAt, regionAt, nearbyBranches, nearbyShafts, lakeStart, lakeEnd } from './atlas.js'
 import { clamp } from '../math.js'
 const R = Math.round,
   S = Math.sin,
   C = Math.cos,
   abs = Math.abs
-const stags = regions.flatMap((region) => region.stags)
-const kingfishers = regions.flatMap((region) => region.kingfishers)
 // World coordinates also drive the phases so revisiting a clearing never restarts it.
-export function stag({ line, disk, d }, x, y, time, visitor) {
-  const coat = '#c37859',
-    shade = '#8e4d50'
+export function stag({ line, disk, d }, x, y, time, visitor, speed = 0, white = false) {
+  const coat = white ? '#e4f5f8' : '#c37859',
+    shade = white ? '#88a5c2' : '#8e4d50'
   const bend = clamp((abs(visitor - x) - 54) / 55, 0, 1) * (0.5 + 0.5 * S(time * 0.89))
   for (let j = 0; j < 4; j++) {
     const a = x + 4 + (j % 2) * 17 + Math.floor(j / 2) * 4
-    line(j < 2 ? shade : coat, a, y - 19, a + (j < 2 ? -3 : 2), y - 3, 2)
-    d(ink, a + (j < 2 ? -3 : 2), y - 1, 3)
+    const stride = S(time * 17 + j * 3) * Math.min(5, speed * 0.08)
+    line(j < 2 ? shade : coat, a, y - 19, a + (j < 2 ? -3 : 2) + stride, y - 3, 2)
+    d(ink, a + (j < 2 ? -3 : 2) + stride, y - 1, 3)
   }
   disk(shade, x + 15, y - 20, 15, 7)
   disk(coat, x + 15, y - 22, 15, 5)
@@ -37,7 +37,7 @@ export function stag({ line, disk, d }, x, y, time, visitor) {
     line('#edb282', u + side * 4, v - 9, u + side * 9, v - 12)
   }
 }
-export function kingfisher({ d }, x, y, t, h) {
+export function kingfisher({ d }, x, y, t, h, flying = false) {
   const alarm = clamp((72 - abs(h.x - x)) / 55, 0, 1)
   const wing = Math.round(S(t * 24) * 5)
   const a = x - alarm * 39,
@@ -49,17 +49,14 @@ export function kingfisher({ d }, x, y, t, h) {
   d('#ffa85b', a - 4, b - 6, 5, 5)
   d('#2d83a7', a + 1, b - 6, 6, 3)
   d('#244568', a + 5, b - 4, 5, 2)
-  if (alarm) for (let j = 0; j < 8; j++) d('#63dceb', a + j, b - 7 + (j * wing) / 6, 2, 3)
+  if (alarm || flying) for (let j = 0; j < 8; j++) d('#63dceb', a + j, b - 7 + (j * wing) / 6, 2, 3)
 }
 export function wildlife(ctx, g, t, x, y, W, H) {
   const art = brush(ctx),
     { d, line, disk } = art
   const visible = (a) => a > x - 65 && a < x + W + 65
   const hero = g.hero
-  for (const a of stags) if (visible(a)) stag(art, a, floorAt(a + 12), t + a, hero.x)
-  for (const a of kingfishers) {
-    if (visible(a)) kingfisher(art, a, floorAt(a) - (a < 400 ? 44 : 0), t, hero)
-  }
+  wildlifeArt(art, g, t, x, y, W, H, stag, kingfisher)
   if (visible(260)) {
     const u = t % 7.3
     if (u < 0.84) {
@@ -118,24 +115,21 @@ export function wildlife(ctx, g, t, x, y, W, H) {
     }
   }
   for (let a = Math.floor(x / 20) * 20; a < x + W + 15; a += 20) {
-    if (a > 7160 && a < 9400) {
-      for (let j = 0; j < 20; j++) {
-        const u = a + j,
-          light = S(u * 0.008 + t * 0.41)
-        const b = R(
-          floorAt(u) - 156 + 18 * light + 12 * S(u * 0.013 + t * 0.3) + S(u * 0.028 + t * 0.3) * 5,
-        )
-        const size = R(12 + 9 * S(u * 0.042 + t * 0.23))
-        d('#8ceade1a', u, b, 1, size)
-        d('#948df727', u, b + size, 1, 9)
-        d('#a0fff52b', u, b, 1, 2)
-      }
-    }
+    const c = g.world.zones[regionAt(a)]
     if (a >= lakeStart && a < lakeEnd) continue
+    if (c.event === 'bloom' || (a < 0 && c.darkness > 0.4 && a % 100 === 0)) {
+      const y = floorAt(a),
+        height = 6 + S(a) * 3
+      const bright = c.event === 'bloom' ? c.power : c.darkness * 0.47
+      d('#55b39b', a, y - height, 2, height)
+      disk('#5398ab', a, y - height, 5, 2)
+      disk('#98fbea', a - 1, y - height - 1, 4, 2)
+      if (a % 60 === 0) emit(ctx, a, y - height, 46, cool, bright)
+    }
     const b = floorAt(a),
       reach = clamp(1 - abs(hero.x - a) / 35, 0, 1)
     if (a > 3920 && a < 6150) {
-      const k = 1 + S(t * 2.1 + a)
+      const k = (1 + S(t * 2.1 + a)) * (c.event === 'bloom' ? 2.4 : 1)
       if (a % 60 === 0) emit(ctx, a, b - 8, 48, cool, 0.38 + k * 0.21)
       disk('rgba(77,209,222,' + 0.07 * k + ')', a, b - 9, 9)
       d('#86d4dc', a, b - 8, 2, 8)
@@ -143,10 +137,6 @@ export function wildlife(ctx, g, t, x, y, W, H) {
       const p = (((t * 0.48 + a * 0.77) % 1) + 1) % 1
       d('#84cde1', a, b - 154 + 145 * p * p, 1, 4)
     } else if (a > 6240) {
-      for (let j = 0; j < 3; j++) {
-        const p = (((a * 0.67 + t * (0.07 + j * 0.02) + j * 0.3) % 1) + 1) % 1
-        d('#d6edff', a + 7 * S(t + j + a), b - 269 + p * 263, 2, 1)
-      }
       if (g.restored && a > 8240)
         for (let j = 0; j < 4; j++) {
           const u = a + 11 * S(t + j + a),
@@ -154,14 +144,14 @@ export function wildlife(ctx, g, t, x, y, W, H) {
           d(j % 2 ? '#f7cd94' : '#a8f4e7', u, v, 2, 2)
         }
     } else {
-      const wind = S(t * 1.8 + a * 0.04) * 2 + reach * hero.dir * 4
+      const wind = S(t * 1.8 + a * 0.04) * 2 + c.wind * 3 + reach * hero.dir * 4
       for (let j = 0; j < 3; j++) {
         const v = b - 6 - 5 * S(j + a)
         line('#a36361', a + j * 3, b, a + j * 3 + wind, v)
-        d(j % 2 ? peach : '#f98c79', a + j * 3 + wind - 1, v - 1, 3, 2)
+        d(j % 2 ? peach : '#f98c79', a + j * 3 + wind - 1, v - 1, 3 - c.night * 2, 2 + c.night)
       }
-      const leaf = b - 210 + ((((t * 22 + a * 31) % 207) + 207) % 207)
-      d('#da8569', a + 9 * S(t + a), leaf, 3, 1)
+      const leaf = b - 210 + Math.min(209, (((t * 22 + a * 31) % 261) + 261) % 261)
+      d('#da8569', a + (leaf < b - 1 ? 9 * S(t + a) + c.wind * 7 : 0), leaf, 3, 1)
     }
   }
 }

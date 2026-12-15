@@ -25,6 +25,13 @@ export const labels = {
   lantern: 'Lantern',
   stag: 'Stag',
   bird: 'Kingfisher',
+  fox: 'Fox',
+  rabbit: 'Rabbit',
+  frog: 'Frog',
+  owl: 'Owl',
+  bat: 'Bat',
+  butterfly: 'Butterfly',
+  fireflies: 'Fireflies',
 }
 const el = (tag, text = '') => {
   const node = document.createElement(tag)

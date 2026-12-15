@@ -81,7 +81,7 @@ export function shadows() {
       }
       // Project the actual animation frame away from the strongest nearby
       // source. Each row is snapped independently to avoid a filtered shear.
-      const sun = night ? -0.43 : -0.64
+      const sun = scene.room ? -0.43 : g.world.zones[g.region].shadow
       const slope = key ? sun + (clamp((x - key.x) / 42, -1, 1) - sun) * Math.min(peak * 1.6, 1) : sun
       ctx.imageSmoothingEnabled = false
       ctx.globalAlpha = 0.22 + Math.min(0.2, peak * 0.22)

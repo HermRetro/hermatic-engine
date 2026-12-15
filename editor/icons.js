@@ -1,3 +1,5 @@
+import { critter } from '../src/world/nature/fauna.js'
+import { habitatSizes } from '../src/world/nature/simulation.js'
 import { brush, ink, peach, cream } from '../src/world/brush.js'
 import { drawProp } from '../src/world/scenery.js'
 import { stag, kingfisher } from '../src/world/wildlife.js'
@@ -96,6 +98,9 @@ export function stamp(kind) {
   } else if (kind === 'bird') {
     ctx.scale(2, 2)
     kingfisher(b, 14, 15, 0, { x: 200 })
+  } else if (Object.hasOwn(habitatSizes, kind)) {
+    ctx.translate(26, 25)
+    critter(b, kind, 0)
   } else
     drawProp(
       b,

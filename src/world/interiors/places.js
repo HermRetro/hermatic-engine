@@ -1,3 +1,4 @@
+import { sanctuaries, nearbySecret } from '../nature/secrets.js'
 import { cabinX, summit } from '../atlas.js'
 
 // Decks use local coordinates. Only the doors need to know where the trail is.
@@ -73,7 +74,7 @@ export const places = [
 
 export const entrances = places.flatMap((place) => place.doors.map((gate) => ({ ...gate, place })))
 export const discoveryKeys = new Set(
-  places.flatMap(({ floors, devices }) => [
+  [...places, ...sanctuaries].flatMap(({ floors, devices }) => [
     ...floors.map((f) => f.id),
     ...devices.map((d) => d.unlock).filter(Boolean),
   ]),
@@ -81,6 +82,8 @@ export const discoveryKeys = new Set(
 export const open = (g, gate) => !gate.needs || g.discoveries.has(gate.needs)
 
 export function entrance(g) {
+  const secret = nearbySecret(g)
+  if (secret) return secret
   if (g.room || g.trail || !g.hero.ground) return
   return entrances.find((gate) => Math.abs(g.hero.x - gate.outside) < 28 && open(g, gate))
 }
