@@ -19,8 +19,10 @@ export function saveProgress(g, storage) {
         secret: g.secret,
       }),
     )
+    return true
   } catch {
     // Checkpoints still work for this visit if storage is blocked or full.
+    return false
   }
 }
 

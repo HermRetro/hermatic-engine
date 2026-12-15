@@ -1,5 +1,6 @@
 import { pixels } from '../pixels.js'
-import { cartridges, summit, start } from './atlas.js'
+import { campfire } from './campfire.js'
+import { cartridges, summit } from './atlas.js'
 import { clamp } from '../math.js'
 const S = Math.sin
 function crystal(dot, x, y, n) {
@@ -122,21 +123,7 @@ export function objects(ctx, p, g, t, animate) {
     dot('#ffe4a0', x - 1, y - 22, 3, 7)
     dot('#ffe4a0', x - 3, y - 20, 7, 2)
   }
-  if (s.camp) {
-    const a = s.id === start.id ? p.left + 18 : x
-    const lit = g.fires.has(s.id)
-    for (let j = 0; j < 5; j++) {
-      dot('#2f2137', a - 10 + j * 4, y - 4, 5, 5)
-      dot('#ac6550', a - 9 + j * 4, y - 3, 4, 2)
-    }
-    for (let j = -6; j <= 6; j++) {
-      const h = (7 - Math.abs(j)) * (lit ? 2 : 0.65) + 2 * S(t * 11 + j)
-      dot(lit ? '#ff8051' : '#d0a585', a + j, y - 4 - h, 1, h)
-      if (lit) dot('#ffe78e', a + j, y - 4 - h * 0.61, 1, h * 0.61)
-    }
-    if (lit)
-      for (let j = 0; j < 5; j++) dot('#ffdd87', a + S(t + j) * 6, y - 6 - ((t * 15 + j * 5) % 26))
-  }
+  if (s.camp) campfire(ctx, p, g, t, animate)
   if (s.bell) {
     ctx.save()
     ctx.translate(s.bell === 1 ? -38 : 18, 0)

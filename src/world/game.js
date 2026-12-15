@@ -54,6 +54,7 @@ export function newGame() {
     quiet: 0,
     checkpoint: start,
     atCamp: start,
+    saveAge: Infinity,
     phase: 'playing',
     started: false,
     notice: '',
@@ -76,6 +77,7 @@ function arrive(g, p) {
   g.quiet = 0
   g.hero = spawn(p)
   g.atCamp = p.camp ? p : null
+  g.saveAge = Infinity
   g.warp++
   g.region = p.region
   g.trail = p.trail
@@ -257,6 +259,7 @@ export function advance(g, input) {
     g.started = true
   }
   g.duration = Math.max(0, g.duration - step)
+  g.saveAge += step
   const shaft = nearbyLadder(g.hero)
   if (
     shaft &&

@@ -73,7 +73,7 @@ test('The entire world and both ends of every side trail are connected on foot',
     getItem: (key) => storage.get(key),
     removeItem: (key) => storage.delete(key),
   }
-  saveProgress(g, local)
+  assert.equal(saveProgress(g, local), true)
   const next = loadProgress(local)
   assert.equal(next.hero.ground, start)
   assert.equal(next.checkpoint, start)
@@ -180,7 +180,7 @@ test('Missing, damaged or blocked campfire storage leaves a playable game', () =
   }
   const g = loadProgress(storage)
   assert.deepEqual(g, newGame())
-  saveProgress(g, storage)
+  assert.equal(saveProgress(g, storage), false)
   clearProgress(storage)
   advance(g, { right: true })
   assert.ok(g.hero.vx > 0)

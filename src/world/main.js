@@ -101,7 +101,7 @@ function loop(ms) {
     accumulator += dt
     while (accumulator + 1e-9 >= step) {
       const result = advance(game, input.read())
-      if (result === 'camp') saveProgress(game)
+      if (result === 'camp') game.saveAge = saveProgress(game) ? 0 : Infinity
       event = result ?? event
       accumulator -= step
     }
