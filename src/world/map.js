@@ -1,3 +1,4 @@
+import { vines, floors, chamber, marks, hollow, rock } from './regions/lantern-hollow.js'
 import { roomName } from './interiors/visit.js'
 import { entrances, open } from './interiors/places.js'
 import {
@@ -82,6 +83,17 @@ export function chart(g) {
     dot('#ffdc9b', x - 1, y - 11, 3)
     dot('#372946', x - 1, y - 8, 3, 5)
   }
+  for (const v of vines) {
+    if (g.discoveries.has(v.id)) dot('#77bea2', X(v.x), Y(v.top.y), 2, Y(v.bottom.y) - Y(v.top.y))
+  }
+  for (const floor of floors) {
+    if (!('surface' in floor)) continue
+    for (let u = floor.left; u <= floor.right; u += 10) {
+      const height = floor.surface(u)
+      const area = chamber({ x: u, y: height })
+      if (area && g.discoveries.has(area.id)) dot('#83e2cb', X(u), Y(height), 2, 2)
+    }
+  }
   const x = X(g.room?.outside ?? g.hero.x),
     y = Y(g.room ? floorAt(g.room.outside) : g.hero.y)
   for (let j = 0; j < 7; j++) dot('#ffffff', x - 6 + j, y - 10 + j, 13 - 2 * j, 1)
@@ -96,5 +108,12 @@ export function chart(g) {
     g.fires.size + '/' + camps.length + ' fires',
   ].join(' · ')
   $('#location').textContent =
-    (g.room ? roomName(g.room) : g.trail || regions[g.region].name) + ' · ' + percent(g) + '%'
+    (g.room
+      ? roomName(g.room)
+      : g.trail === hollow
+        ? (chamber(g.hero)?.name ?? hollow)
+        : g.trail || regions[g.region].name) +
+    ' · ' +
+    percent(g) +
+    '%'
 }

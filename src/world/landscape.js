@@ -121,12 +121,16 @@ function hillside(a) {
   }
   return { layer, top }
 }
-function branch({ name, route, left: start, right: end }) {
-  const style = route[0].style
+function branchBounds({ route }) {
   const low = Math.max(...route.map((p) => p.y))
   const top = Math.min(...route.map((p) => p.y)) - 235
   const below = route[0].y > floorAt(route[0].x)
   const bottom = below ? low + 265 : Math.max(...route.map((p) => floorAt(p.x))) + 36
+  return { top, bottom, below }
+}
+function branch({ name, route, left: start, right: end }) {
+  const style = route[0].style
+  const { top, bottom, below } = branchBounds({ route })
   const image = canvas(end - start + 1, bottom - top)
   const ctx = image.getContext('2d')
   ctx.translate(-start, -top)
@@ -263,8 +267,13 @@ function forest(rate, far) {
 export function landscape() {
   const cached = new Map()
   const scenery = sceneryWindow([
-    { left: lakeOrigin, right: lakeEnd, build: lake },
-    ...branches.map((b) => ({ left: b.left, right: b.right, build: () => branch(b) })),
+    { left: lakeOrigin, right: lakeEnd, top: 0, bottom: 510, build: lake },
+    ...branches.map((b) => ({
+      left: b.left,
+      right: b.right,
+      ...branchBounds(b),
+      build: () => branch(b),
+    })),
   ])
   const far = forest(0.57, true),
     near = forest(0.79, false)
@@ -278,7 +287,7 @@ export function landscape() {
       const { layer, top } = cached.get(a)
       ctx.drawImage(layer, a - x, top - y)
     }
-    for (const draw of scenery(x, x + W)) draw(ctx, g, t, x, y, W)
+    for (const draw of scenery(x, x + W, y, y + H)) draw(ctx, g, t, x, y, W)
     ctx.save()
     ctx.translate(-x, -y)
     wildlife(ctx, g, t, x, y, W, H)

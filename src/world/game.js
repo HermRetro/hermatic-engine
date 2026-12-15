@@ -1,3 +1,6 @@
+import { connection, mechanism, operate, explore, createMachines } from './hollow/play.js'
+import { hollow, chamber } from './regions/lantern-hollow.js'
+import { moveOnTerrain } from './engine/terrain.js'
 import { clamp } from '../math.js'
 import {
   ledges,
@@ -8,13 +11,10 @@ import {
   cartridges,
   totalCoins,
   camps,
-  paths,
   nearbyShafts,
   nearbyLocations,
   spawnX,
   spawnY,
-  nearest,
-  floorAt,
   coinX,
   coinY,
   cabinCoin,
@@ -58,6 +58,7 @@ export function newGame() {
         .map((p) => p.id),
     ),
     room: null,
+    machines: createMachines(),
     discoveries: new Set(),
     dials: combination.map((v, i) => (v + 1 + (i % 2)) % 3),
     quiet: 0,
@@ -108,6 +109,9 @@ function feature(g) {
 }
 export function action(g) {
   if (g.room) return fixture(g)?.label ?? null
+  const device = connection(g) ?? mechanism(g)
+  if (device) return device.label
+  if (g.trail === hollow) return null
   if (entrance(g)) return 'Enter'
   const p = feature(g)
   if (!p) return null
@@ -151,7 +155,7 @@ function interact(g) {
   }
 }
 
-export const speed = 196
+export { speed } from './engine/collision.js'
 
 function climb(h, shaft) {
   h.x = shaft.x
@@ -169,7 +173,7 @@ function move(g, input) {
     if (g.room) h.x += travel * g.room.slope
     h.y = h.lastFloor = h.y + travel
     if (h.y === goal.y) {
-      h.ground = goal
+      h.ground = goal.ground ?? goal
       h.climbing = null
       h.vy = 0
       if (g.room) {
@@ -177,40 +181,19 @@ function move(g, input) {
         g.discoveries.add(goal.id)
         return
       }
+      if (goal.via) g.discoveries.add(goal.via)
       g.trail = goal.trail
-      announce(g, goal.trail || regions[goal.region].name)
+      if (g.trail === hollow) {
+        const area = chamber(h)
+        if (area) g.discoveries.add(area.id)
+        g.duration = 0
+        return
+      }
+      announce(g, goal.trail || regions[h.ground.region].name)
     }
     return
   }
-  const direction = Number(!!input.right) - Number(!!input.left)
-  if (direction) {
-    h.dir = direction
-    if (h.vx * direction <= 0) h.vx = direction * 104
-  }
-  const push = (direction ? 2000 : 4800) * step
-  h.vx += clamp(direction * speed - h.vx, -push, push)
-  h.buffer = input.jump ? 0.115 : Math.max(0, h.buffer - step)
-  h.landing = Math.max(0, h.landing - step)
-  if (h.buffer > 0 && h.ground) {
-    h.ground = null
-    h.vy = -350
-    h.buffer = 0
-  }
-  const route = paths.get(g.trail)
-  const deck = g.room?.floor
-  const x = clamp(h.x + h.vx * step, deck?.left ?? route[0].x, deck?.right ?? route.at(-1).x)
-  if (h.x === x) h.vx = 0
-  h.x = x
-  const floor = deck?.y ?? floorAt(h.x, g.trail)
-  if (!h.ground) {
-    h.vy = Math.min(540, h.vy + (h.vy < 0 && !input.held ? 2100 : 960) * step)
-    h.y += h.vy * step
-    if (h.y < floor) return
-    h.landing = 0.08
-  }
-  h.y = h.lastFloor = floor
-  h.vy = 0
-  h.ground = deck ?? nearest(h.x, g.trail)
+  moveOnTerrain(g, input, step)
 }
 export function visibleCoin(g, item) {
   return (
@@ -279,6 +262,14 @@ export function advance(g, input) {
     move(g, input)
     return
   }
+  if (input.use || input.drop || input.upTap) {
+    const event = operate(g, input)
+    if (event) return event
+  }
+  if (g.trail === hollow) {
+    if (g.hero.climbing) return move(g, input)
+    return explore(g, input, step)
+  }
   const shaft = nearbyLadder(g.hero)
   if (
     shaft &&
@@ -292,5 +283,5 @@ export function advance(g, input) {
     if (event) return event
   }
   move(g, input)
-  return discover(g)
+  if (g.trail !== hollow && !g.hero.climbing?.via) return discover(g)
 }

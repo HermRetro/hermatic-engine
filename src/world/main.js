@@ -1,3 +1,4 @@
+import { hollow, chamber } from './regions/lantern-hollow.js'
 import { roomName } from './interiors/visit.js'
 import { $, all, motion } from '../shared.js'
 import { newGame, advance, action, respawn, step, nearbyLadder } from './game.js'
@@ -76,7 +77,9 @@ function update() {
     ? roomName(game.room)
     : game.duration > 0
       ? game.notice
-      : game.trail || regions[game.region].name
+      : game.trail === hollow
+        ? (chamber(h)?.name ?? hollow)
+        : game.trail || regions[game.region].name
   const label = game.started && !panel && !atBridge ? text : ''
   if ($('#area').textContent !== label) $('#area').textContent = label
   const count = game.coins.size + '/' + totalCoins

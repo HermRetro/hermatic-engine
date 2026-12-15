@@ -1,3 +1,5 @@
+import { createMachines } from './hollow/play.js'
+import { hollowKeys } from './regions/lantern-hollow.js'
 import { combination, discoveryKeys } from './interiors/places.js'
 import { byKey, cartridges, ledges } from './atlas.js'
 import { upgradeCamp } from './legacy.js'
@@ -59,13 +61,16 @@ export function loadProgress(storage) {
     g.fires = new Set([...g.fires, ...fires])
     g.seen = new Set([...g.seen, ...seen])
     if (Array.isArray(data.discoveries)) {
-      g.discoveries = new Set(data.discoveries.filter((key) => discoveryKeys.has(key)))
+      g.discoveries = new Set(
+        data.discoveries.filter((key) => discoveryKeys.has(key) || hollowKeys.has(key)),
+      )
       if (
         Array.isArray(data.dials) &&
         data.dials.length === combination.length &&
         data.dials.every((v) => Number.isInteger(v) && v >= 0 && v < 3)
       )
         g.dials = data.dials
+      g.machines = createMachines(g.discoveries)
       if (g.discoveries.has('dials')) g.dials = [...combination]
     }
     g.bells = data.bells & 3

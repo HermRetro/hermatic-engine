@@ -1,4 +1,6 @@
-import { paintInterior, trailDoors } from './interiors/render.js'
+import { underLake } from './hollow/life.js'
+import { doorway, cutaway } from './engine/doorway.js'
+import { followRoom, paintInterior, trailDoors } from './interiors/render.js'
 import { $, motion } from '../shared.js'
 import { currentFrame, idleUpdate } from '../character/girl.js'
 import { sunset, shiftSky } from '../scene/sunset.js'
@@ -15,6 +17,8 @@ const scene = $('#scene'),
   ctx = layer.getContext('2d')
 const avatar = $('#avatar'),
   ink = avatar.getContext('2d')
+const lakeDepths = underLake()
+const crossDoor = doorway()
 const view = { x: 0, y: 239, warp: -1 }
 let layout, title, background, frame, spark
 let time = 0,
@@ -49,15 +53,36 @@ export function paint(g, dt, event) {
   const moving = Math.abs(h.vx) > 1 || !h.ground
   still = moving ? 0 : still + dt
   avatar.hidden = !!g.room && g.room.scope !== null
+  const baseline = phone ? 248 : 239
+  const edge = crossDoor(g, view, baseline, dt, reduced, event)
+  ctx.clearRect(0, 0, W, H)
+  let pos
   if (g.room) {
     scene.classList.remove('at-bridge')
-    ctx.clearRect(0, 0, W, H)
-    shiftSky(0, t, g.room.outside - opening(W))
-    const pos = paintInterior(ctx, view, g, layout, t, dt, reduced)
-    if (pos) drawHero(h, pos.x, pos.y, dt, moving, event)
-    return
+    followRoom(view, g, dt, layout, reduced)
+    if (edge) {
+      const outside = { ...g, room: null, hero: { ...h, x: h.x + edge.dx, y: h.y + edge.dy } }
+      paintOutside(outside, { x: view.x + edge.dx, y: view.y + edge.dy + baseline }, t, null, reduced)
+      scene.classList.remove('at-bridge')
+      cutaway(ctx, layout, edge, view)
+    } else shiftSky(0, t, g.room.outside - opening(W))
+    pos = paintInterior(ctx, view, g, layout, t)
+  } else {
+    follow(view, g, dt, W, reduced)
+    pos = paintOutside(g, view, t, event, reduced)
+    if (edge) {
+      const local = { x: view.x - edge.dx, y: view.y - baseline - edge.dy }
+      const inside = { ...g, room: edge.room, hero: { ...h, x: h.x - edge.dx, y: h.y - edge.dy } }
+      cutaway(ctx, layout, edge, local)
+      paintInterior(ctx, local, inside, layout, t)
+    }
   }
-  follow(view, g, dt, W, reduced)
+  if (edge) ctx.restore()
+  if (pos) drawHero(h, pos.x, pos.y, dt, moving, event)
+}
+function paintOutside(g, view, t, event, reduced) {
+  const { W, H, phone } = layout
+  const h = g.hero
   const ox = Math.round(view.x),
     oy = Math.round(view.y - (phone ? 248 : 239))
   const X = (x) => Math.round(x) - ox,
@@ -65,13 +90,22 @@ export function paint(g, dt, event) {
   const x = X(h.x),
     y = Y(h.y)
   shiftSky(0, t, ox - opening(W))
-  ctx.clearRect(0, 0, W, H)
   const offset = Math.round((opening(W) - view.x) * 1.55 + (spawnX - h.x) * 1.44)
   const atBridge = !g.trail && !h.climbing && Math.abs(offset) < W
   scene.classList.toggle('at-bridge', atBridge && Math.abs(offset) < W * 0.52)
   if (atBridge) ctx.drawImage(title, offset, 0)
   $('#message').style.left = 50 + (offset * 100) / W + '%'
+  // The lake stays under the bridge as the camera descends below the horizon.
+  if (oy > 0 && oy < 304 && ox < 345 && ox + W > 157) {
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(157 - ox, 239 - oy, 188, 65)
+    ctx.clip()
+    ctx.drawImage($('#F canvas'), 0, -oy)
+    ctx.restore()
+  }
   background(ctx, g, t, ox, oy, W, H)
+  lakeDepths(ctx, g, t, ox, oy, W, H)
   trailDoors(ctx, g, t, ox, oy, W)
   const platforms = []
   for (const s of sceneryLocations(ox - 114, ox + W + 114)) {
@@ -91,11 +125,12 @@ export function paint(g, dt, event) {
     objects(ctx, p, g, t, !reduced)
     if (s.flag) platforms.push({ flag: X(s.right - 22), y: p.y, coin: null })
   }
-  if ((event === 'coin' || event === 'cart') && !reduced) spark = { x: h.x, y: h.y - 25, at: time }
+  if ((event === 'coin' || event === 'cart' || event === 'relic') && !reduced)
+    spark = { x: h.x, y: h.y - 25, at: time }
   const burst = spark ? { x: X(spark.x), y: Y(spark.y) } : null
   effects(ctx, layout, platforms, t, burst, spark ? time - spark.at : 0, g.phase === 'won', { x, y })
   air(ctx, layout, t, { x, y }, regions[g.region].terrain === 'forest', reduced, still)
-  drawHero(h, x, y, dt, moving, event)
+  return { x, y }
 }
 function drawHero(h, x, y, dt, moving, event) {
   const { W, H } = layout

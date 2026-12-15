@@ -93,6 +93,7 @@ export function controls(restart, pause, map) {
         jump: taps.has('jump'),
         held: active('jump'),
         drop: taps.has('drop'),
+        down: active('drop'),
       }
       taps.clear()
       return input

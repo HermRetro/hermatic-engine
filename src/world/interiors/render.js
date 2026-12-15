@@ -21,7 +21,7 @@ const artists = {
   observatory: [observatory, observatoryLife],
 }
 
-function marker(b, x, y, t, active) {
+export function marker(b, x, y, t, active) {
   const { d } = b
   y += R(1.5 * S(t * 3))
   if (!active || touch.matches) {
@@ -111,7 +111,7 @@ function build(place, night) {
   }
   return { layer, place, night }
 }
-function follow(view, g, dt, layout, reduce) {
+export function followRoom(view, g, dt, layout, reduce) {
   const { W, H } = layout,
     h = g.hero
   const snap = view.warp !== g.warp || reduce
@@ -127,7 +127,7 @@ function follow(view, g, dt, layout, reduce) {
   view.y = lerp(view.y, h.lastFloor - H * 0.69, blend)
   view.warp = g.warp
 }
-export function paintInterior(ctx, view, g, layout, t, dt, reduce) {
+export function paintInterior(ctx, view, g, layout, t) {
   const { W, H, night } = layout
   const { place, scope } = g.room
   const b = brush(ctx)
@@ -136,7 +136,6 @@ export function paintInterior(ctx, view, g, layout, t, dt, reduce) {
     if (!touch.matches) marker(b, R(W / 2) + 59, R(H * 0.79) + 17, 0, true)
     return
   }
-  follow(view, g, dt, layout, reduce)
   const ox = R(view.x),
     oy = R(view.y)
   if (interior?.place !== place || interior.night !== night) interior = build(place, night)
