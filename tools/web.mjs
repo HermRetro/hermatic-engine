@@ -18,7 +18,7 @@ export async function exportWeb({
   const { output } = await build({
     root,
     configFile: false,
-    envFile: false,
+    envDir: false,
     publicDir: false,
     mode: 'production',
     build: {
