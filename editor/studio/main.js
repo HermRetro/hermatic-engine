@@ -155,7 +155,11 @@ async function start() {
 
   function commitField() {
     const fields = find('fields')
-    if (fields.contains(document.activeElement)) document.activeElement.blur()
+    if (
+      fields.contains(document.activeElement) &&
+      document.activeElement.matches('input, textarea, select')
+    )
+      document.activeElement.blur()
     const invalid = invalidField()
     if (invalid) {
       const section = invalid.closest('details')
@@ -282,8 +286,14 @@ async function start() {
     saving = true
     controls()
     try {
-      await session.save()
-      status(session.dirty ? 'Saved. You have newer edits.' : 'Saved world.json')
+      const persisted = await session.save()
+      if (!persisted) {
+        storageAvailable = false
+        status(
+          'Saved world.json. Local storage unavailable. Download any newer edits before closing.',
+          true,
+        )
+      } else status(session.dirty ? 'Saved. You have newer edits.' : 'Saved world.json')
     } catch (error) {
       if (session.conflict) {
         try {

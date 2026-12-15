@@ -174,6 +174,7 @@ test(
     host.clean = true
     const entry = join(root, 'index.html')
     const custom = icon(192)
+    await writeFile(join(root, 'sprite@2x.png'), Buffer.concat([custom, Buffer.alloc(5000)]))
     await writeFile(join(root, 'beacon.png'), custom)
     await writeFile(
       entry,
@@ -181,6 +182,7 @@ test(
         '<title>First Light</title>',
         `<title>Moon &amp; stars &#x2726; &#33;</title>
     <meta name="theme-color" content="#229988">
+    <link rel="preload" as="image" href="./sprite@2x.png">
     <link rel="icon" href="./beacon.png" type="image/png" sizes="192x192">`,
       ),
     )
@@ -199,7 +201,10 @@ test(
     assert.equal(await page.locator('meta[name=theme-color]').count(), 1)
     await page.waitForFunction(() => navigator.serviceWorker.controller)
     await context.setOffline(true)
-    for (const path of ['index.html', '', 'index.html?from=home']) {
+    const sprite = [...files.keys()].find((path) => path.includes('sprite@2x'))
+    assert.ok(sprite)
+    assert.equal(await page.evaluate(async (path) => (await fetch(path + '#frame')).status, sprite), 200)
+    for (const path of ['index.html', '', 'index.html?from=home', '#beacon', 'index.html#start']) {
       const response = await page.goto(url + path)
       assert.equal(response.fromServiceWorker(), true)
       await page.locator('#place').filter({ hasText: 'Wren Island' }).waitFor()

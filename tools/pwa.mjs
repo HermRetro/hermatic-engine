@@ -69,7 +69,7 @@ export async function addPwa({ root = process.cwd(), manifest }) {
   const resources = Object.keys(files)
     .sort()
     .map((path) => [
-      path.split('/').map(encodeURIComponent).join('/'),
+      encodeURI(path).replaceAll('?', '%3F').replaceAll('#', '%23'),
       'sha256-' + Buffer.from(files[path], 'hex').toString('base64'),
     ])
   const version = digest(worker + JSON.stringify(resources))

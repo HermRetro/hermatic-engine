@@ -55,6 +55,7 @@ self.addEventListener('fetch', (event) => {
   const { request } = event
   if (request.method !== 'GET' || request.headers.has('range')) return
   const url = new URL(request.url)
+  url.hash = ''
   if (request.mode === 'navigate') url.search = ''
   const key = url.href === scope ? entry : url.href
   if (!resources.has(key)) return

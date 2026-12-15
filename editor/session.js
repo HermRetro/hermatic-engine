@@ -104,7 +104,14 @@ export function createSession(saved, compile, key, { historyCharacters = Infinit
       if (!response.ok) throw Error(await response.text())
       this.source = doc
       this.stale = false
-      this.persist()
+      // The file is already committed. A local storage error can only
+      // affect recovery of edits made while that request was in flight.
+      try {
+        this.persist()
+        return true
+      } catch {
+        return false
+      }
     }
     export(raw) {
       const link = document.createElement('a')
