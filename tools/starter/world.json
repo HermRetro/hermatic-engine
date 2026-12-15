@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "id": "first-light",
+  "seed": 53,
+  "spawn": "arrival",
+  "regions": [
+    {
+      "id": "island",
+      "name": "Wren Island",
+      "kind": "outdoor",
+      "theme": "coast",
+      "bounds": { "left": 0, "top": -120, "right": 840, "bottom": 270 }
+    },
+    {
+      "id": "loft",
+      "name": "Keeper’s Loft",
+      "kind": "interior",
+      "bounds": { "left": 0, "top": 0, "right": 480, "bottom": 270 }
+    }
+  ],
+  "surfaces": [
+    {
+      "id": "shore",
+      "region": "island",
+      "points": [
+        [0, 180],
+        [110, 200],
+        [260, 200],
+        [360, 172],
+        [480, 172],
+        [660, 210],
+        [840, 180]
+      ]
+    },
+    {
+      "id": "floor",
+      "region": "loft",
+      "points": [
+        [0, 200],
+        [480, 200]
+      ]
+    }
+  ],
+  "entities": [
+    { "id": "arrival", "surface": "shore", "x": 152, "kind": "spawn" },
+    { "id": "pine", "surface": "shore", "x": 60, "kind": "tree" },
+    { "id": "daisies", "surface": "shore", "x": 115, "kind": "flower" },
+    {
+      "id": "key",
+      "surface": "shore",
+      "x": 235,
+      "kind": "pickup",
+      "grants": ["lens"],
+      "label": "Take lens"
+    },
+    {
+      "id": "tower",
+      "surface": "shore",
+      "x": 390,
+      "kind": "tower",
+      "label": "Enter",
+      "requires": ["lens"]
+    },
+    { "id": "pier", "surface": "shore", "x": 610, "kind": "boat" },
+    { "id": "rabbit", "surface": "shore", "x": 700, "kind": "wildlife", "data": { "roam": 50 } },
+    { "id": "stairs", "surface": "floor", "x": 60, "kind": "portal", "label": "Leave" },
+    { "id": "signal", "surface": "floor", "x": 330, "kind": "lamp", "label": "Light", "grants": ["lit"] }
+  ],
+  "links": [{ "id": "entrance", "from": "tower", "to": "stairs", "bidirectional": true }]
+}

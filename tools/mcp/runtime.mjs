@@ -1,0 +1,155 @@
+import { ProjectError } from '../problem.mjs'
+import { z } from 'zod'
+import { lstatSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { compileWorld } from '../project.mjs'
+import { projectOptions } from '../../lib/authoring/index.js'
+import { createSimulation } from '../../lib/simulation/index.js'
+import { inspect, nearby, measure, payload } from '../cli/report.mjs'
+import { explore } from '../cli/explore.mjs'
+import { runScenario, snapshot } from '../cli/scenario.mjs'
+import { withLock } from '../world-file.mjs'
+import { projectName, revision, document, bounded, steps } from './contracts.mjs'
+const draft = document.optional().describe('Optional candidate world to test without saving.')
+const graphics = { low: z.boolean().optional(), phone: z.boolean().optional() }
+
+// Root and module paths come only from host configuration. No tool accepts a
+// server-side filename, arbitrary command, browser URL, or JavaScript source.
+export function registerRuntime(tool, store, { simulation: hooks, config, readOnly, workspace }) {
+  const name = projectName(workspace)
+  const preview = {
+    name,
+    world: draft,
+    steps: steps.optional(),
+    hour: z.number().min(0).lt(24).optional(),
+    ticks: z.number().int().min(0).max(432000).optional(),
+  }
+  async function load(name) {
+    const { world } = await store.read(name)
+    return compileWorld(world)
+  }
+  async function replay(args) {
+    const map = args.world ? compileWorld(bounded(args.world)) : await load(args.name)
+    const { simulation } = projectOptions(map.world, { simulation: hooks })
+    const { sim, events } = args.steps
+      ? runScenario(map, args.steps, simulation)
+      : { sim: createSimulation(map, simulation), events: [] }
+    if (args.hour !== undefined) sim.setHour(args.hour)
+    for (let i = 0; i < (args.ticks ?? 0); i++) sim.step({})
+    return { sim, events }
+  }
+  async function simulate(args) {
+    const { sim, events } = await replay(args)
+    return { ...snapshot(sim), events }
+  }
+  tool(
+    'world_inspect',
+    'Summarize the world or inspect a region, surface or entity by ID with its dependencies.',
+    { name, id: z.string().optional() },
+    async (args) => {
+      const { world, revision } = await store.read(args.name)
+      return { revision, ...inspect(compileWorld(world), args.id) }
+    },
+  )
+  tool(
+    'world_query',
+    'Find actors and surfaces within a square around world coordinates.',
+    {
+      name,
+      region: z.string(),
+      x: z.number(),
+      y: z.number(),
+      radius: z.number().nonnegative().optional(),
+    },
+    async (args) => nearby(await load(args.name), args.region, args),
+  )
+  tool(
+    'game_explore',
+    'Find a replayable walking route to an entity, including prerequisites and doors. Use game_playtest for jumps or timed gates.',
+    { name, target: z.string() },
+    async ({ name, target }) => {
+      const map = await load(name)
+      return explore(map, target, projectOptions(map.world, { simulation: hooks }).simulation)
+    },
+  )
+  tool(
+    'game_simulate',
+    'Start a fresh simulation. Optionally replay steps, set the hour, then advance idle ticks at 120 Hz.',
+    preview,
+    simulate,
+  )
+  tool(
+    'game_playtest',
+    'Execute a scenario using movement inputs and assert progression. Reports the first failing step, player and prompt.',
+    { name, world: draft, steps },
+    simulate,
+  )
+  tool(
+    'game_capture',
+    'Render a PNG after an optional route. For a free camera supply top-left x and y. Panorama draws 1920 world pixels.',
+    {
+      ...preview,
+      ...graphics,
+      panorama: z.boolean().optional(),
+      region: z.string().optional(),
+      x: z.number().optional(),
+      y: z.number().optional(),
+    },
+    async (args) => {
+      const { renderFrame } = await import('../cli/capture.mjs')
+      return { png: await renderFrame((await replay(args)).sim, { ...args, config }) }
+    },
+  )
+  tool(
+    'game_benchmark',
+    'Measure CPU simulation time on this host. Rendering excluded.',
+    { name, seconds: z.number().int().min(1).max(600).optional() },
+    async (args) => {
+      const map = args.world ? compileWorld(bounded(args.world)) : await load(args.name)
+      return measure(map, projectOptions(map.world, { simulation: hooks }).simulation, args.seconds)
+    },
+  )
+  tool(
+    'game_profile',
+    'Measure headless browser frame times and scenery cache usage for an optional route.',
+    { ...preview, ...graphics },
+    async (args) => {
+      const { profile } = await import('../cli/capture.mjs')
+      return profile((await replay(args)).sim, { ...args, config })
+    },
+  )
+  if (!readOnly)
+    tool(
+      'game_export',
+      'Validate and rebuild the selected game’s local dist/ web export. Replaces existing build files. Never deploys.',
+      { name, revision, target: z.enum(['web', 'portable', 'pwa', 'webview']).optional() },
+      async (args) => {
+        const root = await store.root(args.name)
+        return withLock(resolve(root, 'world.json'), async () => {
+          const current = await store.read(args.name)
+          if (current.revision !== args.revision)
+            throw new ProjectError('Project changed. Reopen before exporting.')
+          compileWorld(current.world)
+          const dist = lstatSync(resolve(root, 'dist'), { throwIfNoEntry: false })
+          if (dist && !dist.isDirectory()) throw new ProjectError('Expected a regular build directory')
+          const { exportWeb } = await import('../web.mjs')
+          const alias = ['world', 'player', 'art', 'authoring', 'streaming', 'simulation'].map(
+            (part) => ({
+              find: '@hermretro/hermatic-engine/' + part,
+              replacement: fileURLToPath(new URL('../../lib/' + part + '/index.js', import.meta.url)),
+            }),
+          )
+          const { files } = await exportWeb({
+            root,
+            id: current.world.id,
+            target: args.target,
+            logLevel: 'silent',
+            alias,
+          })
+          return { files, ...payload(files, root), revision: current.revision }
+        })
+      },
+      'replace',
+    )
+}

@@ -41,7 +41,7 @@ export function contour(points, props = {}) {
 
 const level = (p, x) => (p.surface ? p.surface(x) : p.top)
 const tolerance = 0.001
-export function sweep(body, size, dx, dy, shapes) {
+export function sweep(body, size, dx, dy, shapes, maxSlope = Infinity) {
   const { x, y, ground } = body
   const { half, height } = size
   let next = x + dx,
@@ -90,6 +90,12 @@ export function sweep(body, size, dx, dy, shapes) {
       (dx > 0 ? ground.right : ground.left) === join &&
       Math.abs(level(ground, join) - level(p, join)) < tolerance
     const following = dy >= 0 && ground && (Math.abs(before - y) < tolerance || linked)
+    // Limit grounded ascents only. A jump can still reach the upper ledge.
+    if (following && (ground === p || linked) && y - after > Math.abs(next - x) * maxSlope + tolerance) {
+      body.vx = 0
+      body.vy = 0
+      return ground
+    }
     if (!following && y > before + tolerance && y > after + tolerance) continue
     if (!following && feet < after - tolerance) continue
     if (support && feet <= after) continue
@@ -104,14 +110,16 @@ export function sweep(body, size, dx, dy, shapes) {
 }
 
 export const speed = 196
-export function integrate(h, input, dt, geometry, bounds, water = null) {
+export const terminalSpeed = 540
+export const defaultMovement = { speed, jumpSpeed: 350, gravity: 960 }
+export function integrate(h, input, dt, geometry, bounds, water = null, movement = defaultMovement) {
   const direction = Number(!!input.right) - Number(!!input.left)
   if (direction) {
     h.dir = direction
-    if (h.vx * direction <= 0) h.vx = direction * (water ? 56 : 104)
+    if (h.vx * direction <= 0) h.vx = direction * (water ? 56 : Math.min(104, movement.speed))
   }
   const push = (direction ? 2000 : 4800) * dt
-  h.vx += clamp(direction * (water ? 124 : speed) - h.vx, -push, push)
+  h.vx += clamp(direction * (water ? 124 : movement.speed) - h.vx, -push, push)
   h.buffer = input.jump ? 0.115 : Math.max(0, h.buffer - dt)
   h.landing = Math.max(0, h.landing - dt)
   if (water) {
@@ -125,17 +133,23 @@ export function integrate(h, input, dt, geometry, bounds, water = null) {
     h.vy += clamp(target - h.vy, -800 * dt, 800 * dt)
     if (input.jump && h.y <= water.top + 23) h.vy = -258
   } else {
-    if (h.buffer > 0 && h.ground) {
+    if (h.buffer > 0 && (h.ground || (movement.coyoteTime && h.coyote > 0))) {
+      if (movement.coyoteTime) h.coyote = 0
       h.ground = null
-      h.vy = -350
+      h.vy = -movement.jumpSpeed
       h.buffer = 0
     }
-    h.vy = Math.min(540, h.vy + (h.vy < 0 && !input.held ? 2100 : 960) * dt)
+    const gravity = h.vy < 0 && !input.held ? movement.gravity * (2100 / 960) : movement.gravity
+    h.vy = Math.min(terminalSpeed, h.vy + gravity * dt)
   }
   const grounded = !!h.ground
   const x = clamp(h.x + h.vx * dt, bounds.left, bounds.right)
   if (h.x === x) h.vx = 0
-  const support = sweep(h, heroSize, x - h.x, h.vy * dt, geometry)
+  const support = sweep(h, heroSize, x - h.x, h.vy * dt, geometry, movement.maxSlope)
+  if (movement.coyoteTime) {
+    if (support || water) h.coyote = 0
+    else h.coyote = grounded ? movement.coyoteTime : Math.max(0, (h.coyote ?? 0) - dt)
+  }
   if (support && !grounded) h.landing = 0.08
   if (support || water) h.lastFloor = h.y
   else if (h.y > h.lastFloor + 12) h.lastFloor = h.y - 12

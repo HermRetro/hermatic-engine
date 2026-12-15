@@ -11,5 +11,5 @@
     "types": ["vite/client"],
     "skipLibCheck": true
   },
-  "include": ["engine"]
+  "include": ["engine/**/*.js"]
 }

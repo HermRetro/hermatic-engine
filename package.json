@@ -4,13 +4,24 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc --noEmit",
-    "test": "npm run build && node --test tests/*.test.mjs"
+    "build": "tsc --noEmit && npm run build:sdk",
+    "test": "npm run build && node --test tests/*.test.mjs",
+    "build:sdk": "tsc -p tsconfig.sdk.json",
+    "hermatic": "node tools/cli/main.mjs",
+    "prepack": "npm run build",
+    "test:browser": "npm run build && node --test tests/browser/*.test.mjs",
+    "setup": "npm run build && playwright-core install chromium --only-shell",
+    "mcp": "node tools/cli/main.mjs mcp"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "2.5.0",
+    "@modelcontextprotocol/node": "2.1.2",
+    "@modelcontextprotocol/server": "2.5.0",
+    "playwright-core": "1.63.0",
     "prettier": "3.10.1",
     "typescript": "6.0.3",
-    "vite": "8.3.4"
+    "vite": "8.3.4",
+    "zod": "4.6.7"
   },
   "repository": "https://github.com/HermRetro/hermatic-engine.git",
   "exports": {
@@ -20,9 +31,51 @@
     "./editor/session": "./editor/session.js",
     "./editor/preview": "./editor/preview.js",
     "./editor/server": "./tools/world-file.mjs",
-    "./export/web": "./tools/web.mjs"
+    "./export/web": "./tools/web.mjs",
+    "./world": "./lib/world/index.js",
+    "./simulation": "./lib/simulation/index.js",
+    "./art": "./lib/art/index.js",
+    "./player": "./lib/player/index.js",
+    "./schema": "./lib/world/schema.json",
+    "./streaming": "./lib/streaming/index.js",
+    "./authoring": "./lib/authoring/index.js"
   },
   "peerDependencies": {
-    "vite": "^8.3.4"
-  }
+    "vite": "^8.3.4",
+    "playwright-core": "1.63.0",
+    "@modelcontextprotocol/server": "2.5.0",
+    "@modelcontextprotocol/node": "2.1.2",
+    "zod": "4.6.7"
+  },
+  "files": [
+    "engine",
+    "editor",
+    "tools",
+    "lib",
+    "docs"
+  ],
+  "bin": {
+    "hermatic": "tools/cli/main.mjs"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "peerDependenciesMeta": {
+    "playwright-core": {
+      "optional": true
+    },
+    "@modelcontextprotocol/server": {
+      "optional": true
+    },
+    "@modelcontextprotocol/node": {
+      "optional": true
+    },
+    "zod": {
+      "optional": true
+    }
+  },
+  "os": [
+    "darwin",
+    "linux"
+  ]
 }

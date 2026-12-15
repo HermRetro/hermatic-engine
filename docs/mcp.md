@@ -1,0 +1,100 @@
+# Hermatic MCP
+
+One host holds the engine, projects, optional browser and build tools. Each agent connects to the same host. A client can operate the editor's document, test the game and see screenshots without installing the engine locally. The HTTP process holds no selected-project state. Each workspace request names its own game.
+
+## Start locally
+
+Install Node 24 and npm. From a downloaded or cloned engine checkout, run `npm ci` and `npm run setup`. Run `node tools/cli/main.mjs create ../first-light` for a first project. Select one trusted game or an existing directory dedicated to games.
+
+```sh
+node tools/cli/main.mjs mcp --project ../first-light
+node tools/cli/main.mjs mcp --workspace ../games
+```
+
+Choose one command. For an MCP client with the engine root as working directory, an example stdio entry is
+
+```json
+{
+  "mcpServers": {
+    "hermatic": {
+      "command": "node",
+      "args": ["tools/cli/main.mjs", "mcp", "--project", "../first-light", "--read-only"]
+    }
+  }
+}
+```
+
+Keep client settings outside version control. If the working directory differs, set the two paths in private client settings. Use direct Node execution to keep stdout reserved for MCP. Remove `--read-only` to allow edits, snapshots and web export. Workspace access also permits project creation. The remote client cannot request arbitrary files, JavaScript, deployment, git operations or host commands.
+
+## Use the same host from another computer
+
+With SSH already configured, add an SSH alias such as `game-host` in your private client settings. Use SSH stdio to launch one process for each connection. This example assumes sibling checkouts relative to the remote login directory. Choose your own working directory on the host.
+
+```json
+{
+  "mcpServers": {
+    "hermatic": {
+      "command": "ssh",
+      "args": [
+        "-T",
+        "game-host",
+        "cd hermatic-engine && exec node tools/cli/main.mjs mcp --workspace ../games"
+      ]
+    }
+  }
+}
+```
+
+Confirm Node is on the remote noninteractive PATH and that login scripts print nothing to stdout. SSH handles authentication and transport. A general-purpose SSH login also grants the account's normal shell access. Use only trusted machines and accounts.
+
+For a shared Streamable HTTP process, supply a random secret of at least 32 non-whitespace characters through the host's private environment as `HERMATIC_MCP_TOKEN`. No secret is generated or persisted by Hermatic. Start on the host and keep the session open.
+
+```sh
+node tools/cli/main.mjs mcp --workspace ../games --http 8787
+```
+
+From each other machine, forward a local port through SSH.
+
+```sh
+ssh -N -L 127.0.0.1:8787:127.0.0.1:8787 game-host
+```
+
+Connect a native MCP client to `http://127.0.0.1:8787/mcp` with its Authorization header set to Bearer followed by the same secret from a private store. The server binds IPv4 loopback, checks Host and the bearer value, and rejects browser Origin headers. All clients sharing that token have the same access. For different scopes launch separate processes with different ports and secrets. Close the forward when finished. No public listener, router changes or service installation are needed.
+
+## Author a game
+
+- Call `project_list`, then `project_open`. In workspace mode include `name` on every project call. Use `project_create` with a new simple name to start a game. Single-project mode needs no name.
+- Use `world_inspect` for region, terrain and dependency context. Use `world_query` for a small coordinate range. Get schema and examples through `engine_help` or resources under `hermatic://guide/`.
+- Take a `project_snapshot`. Send `world_edit` with the last saved revision and either a full world or an ordered batch of add, patch, replace and remove operations. Patch changes top-level fields of one item. Set an optional property to null to remove it. A metadata operation such as `{"op":"set","value":{"spawn":"arrival","seed":7}}` updates id, spawn or seed. Include the whole data field when changing nested content. For example, use the following operations with the revision returned by project_open.
+
+```json
+[
+  {
+    "op": "add",
+    "collection": "entities",
+    "id": "guide",
+    "value": {
+      "kind": "npc",
+      "surface": "shore",
+      "x": 300,
+      "data": {
+        "hermatic": {
+          "dialogue": [
+            { "flags": ["lens"], "label": "The beacon is ready." },
+            { "label": "Look west for the missing lens." }
+          ]
+        }
+      }
+    }
+  }
+]
+```
+
+- Use `dryRun: true` first. Review the resulting candidate and diagnostics. Pass the candidate as `world` to game_playtest, game_simulate, game_profile or game_capture to try it without writing. To save, repeat with the original disk revision and omit dryRun. On conflict reopen and reconcile. The editor and MCP check the disk version under a shared per-document lock. Up to 256 distinct snapshots persist under the ignored project folder. The newest appears first with its ID, time and size. Use `project_snapshots` and `project_restore` with the current revision to recover.
+- Call `world_validate`, `game_explore`, `game_playtest`, `game_simulate`, `game_capture`, `game_benchmark` and `game_profile` before `game_export`. For game_export set target to web, portable, pwa or webview. The last command replaces the selected game's dist directory after a revision check. Inspect the file hashes and byte counts. It never deploys.
+
+## Trust boundary
+
+Choose only host-owned projects with trusted source, build inputs and dependencies. The map is editable data. The host builds HTML and module graphs from existing game code. This is a development tool for trusted collaborators. It is unsuitable for public hosting or serving untrusted game checkouts. Keep credentials outside the workspace and never put sensitive material in project data. Map files are limited to 256 KiB formatted. Keep all writers on one host with a local filesystem. A retry reclaims the ticket of a process that exited. A live writer or a reused process ID blocks reclamation.
+
+For a trusted game's own hooks, use `--project ../first-light --config game.mjs`. For a different game format use `--project ../game --adapter tools/agent.mjs`. Paths resolve relative to the selected game. An adapter exports `register(tool, { z, readOnly })` and registers its own tools via `tool(name, description, zodFields, handler, mode)`. Return a JSON object or a base64 PNG as `{png}`. Mode defaults to `read`. Mark writers `create` or `replace`. The host omits writers in read-only mode. Adapters run with host privileges and are responsible for enforcing their own document scope. Workspace mode never auto-loads adapters or hooks.

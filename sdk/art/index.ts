@@ -1,0 +1,298 @@
+import type { Simulation } from '../simulation/index.ts'
+import type { CompiledWorld, PlacedEntity, Region } from '../world/index.ts'
+import { ArtCache, type Canvas } from './cache.ts'
+import { hero } from './actors.ts'
+import { landmark, marker } from './landmarks.ts'
+import { paletteFor, type Palette } from './palette.ts'
+import { noise, Pixels } from './pixels.ts'
+import { cabin, undergrowth, vista } from './scenery.ts'
+import { terrain } from './terrain.ts'
+
+export { hero, villager, wildlife } from './actors.ts'
+export { landmark, marker } from './landmarks.ts'
+export { createAudio, type Cue, type CueOptions } from './audio.ts'
+export { palettes, type Palette } from './palette.ts'
+export { noise, frameAt, Pixels, type Sprite } from './pixels.ts'
+
+export type Quality = 'low' | 'high'
+export interface View {
+  x: number
+  y: number
+  region?: string
+}
+export interface ArtFrame {
+  pixels: Pixels
+  sim: Simulation
+  region: Region
+  camera: Readonly<Required<View>>
+  palette: Palette
+  quality: Quality
+  /** Ambient seconds. Held at zero for reduced motion. */
+  time: number
+}
+export interface CameraFrame {
+  sim: Simulation
+  region: Region
+  target: Readonly<Required<View>>
+  previous: Readonly<Required<View>> | null
+  elapsedTicks: number
+}
+type Artist = (frame: ArtFrame, entity: PlacedEntity) => void
+
+export interface RendererOptions {
+  quality?: Quality
+  reducedMotion?: boolean
+  seed?: number
+  palette?: Partial<Palette>
+  markers?: boolean
+  /** Override automatic tracking. Explicit setView positions take priority. */
+  camera?: (frame: CameraFrame) => Pick<View, 'x' | 'y'>
+  artists?: Record<string, Artist>
+  /** Override a single actor by ID before looking up its kind. */
+  entityArtists?: Record<string, Artist>
+  /** Draw a single actor's light after the night overlay, replacing its default glow. */
+  entityLights?: Record<string, Artist>
+  hero?: (frame: ArtFrame) => void
+  background?: (frame: ArtFrame) => void
+  foreground?: (frame: ArtFrame) => void
+}
+
+function clamp(n: number, min = 0, max = 1) {
+  return Math.max(min, Math.min(max, n))
+}
+
+function light(cache: ArtCache, p: Pixels, x: number, y: number, size: number) {
+  cache.stamp(p, 'light' + size, x - size, y - size, 2 * size, 2 * size, (b) => {
+    const cx = size - b.originX
+    const cy = size - b.originY
+    const g = b.ctx.createRadialGradient(cx, cy, 0, cx, cy, size)
+    g.addColorStop(0, '#fffecf')
+    g.addColorStop(0.25, '#ffbd5375')
+    g.addColorStop(1, '#ff9e2900')
+    b.ctx.fillStyle = g
+    b.ctx.fillRect(-b.originX, -b.originY, size * 2, size * 2)
+  })
+}
+
+function checkView(view: Pick<View, 'x' | 'y'>) {
+  if (!(Math.abs(view.x) <= 2e9 && Math.abs(view.y) <= 2e9))
+    throw new RangeError('Camera coordinates must be within two billion pixels of the origin')
+}
+
+function weather(p: Pixels, time: number, seed: number, high: boolean) {
+  const { width, height } = p.ctx.canvas
+  p.rect('#22345350', 0, 0, width, height)
+  for (let i = 0; i < (high ? 115 : 32); i++) {
+    const x = width - ((noise(i, seed) * width + time * 54) % width)
+    const y = (noise(i, seed + 42) * height + time * (i % 2 ? 248 : 196)) % height
+    p.rect('#c7faff80', x, y, 1, 3)
+    p.rect('#c7faff80', x - 1, y + 3, 1, 3)
+  }
+}
+
+function tidalWater(p: Pixels, line: number, time: number, c: Palette) {
+  const { width, height } = p.ctx.canvas
+  if (line >= height) return
+  p.rect('#15395893', 0, line, width, height - line)
+  for (let x = -4; x < width; x += 4) {
+    const y = line + Math.round(1.5 * Math.sin(x / 13 + time * 2))
+    p.rect(c.sea, x, y, 4, 5)
+    if (Math.sin(x / 21 - time) > -0.3) p.rect(c.foam, x, y, 4)
+  }
+}
+
+/** Artist hooks get world coordinates. They cannot leak canvas state into another layer. */
+function isolated(p: Pixels, paint: () => void) {
+  p.ctx.save()
+  try {
+    paint()
+  } finally {
+    p.ctx.restore()
+  }
+}
+
+export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
+  const context = canvas.getContext('2d', { alpha: false })
+  if (!context) throw Error('Canvas 2D is unavailable')
+  const p = new Pixels(context)
+  const cache = new ArtCache()
+  const artists = new Map(Object.entries(options.artists ?? {}))
+  const entityArtists = new Map(Object.entries(options.entityArtists ?? {}))
+  const entityLights = new Map(Object.entries(options.entityLights ?? {}))
+  let quality = options.quality ?? 'high'
+  let reduced = !!options.reducedMotion
+  let free: View | null = null
+  let camera: Required<View> = { x: 0, y: 0, region: '' }
+  let lastTick: number | undefined
+  let cachedMap: CompiledWorld | undefined
+  let cachedSize = ''
+  let palette: Palette
+
+  function invalidate() {
+    lastTick = undefined
+    cachedMap = undefined
+    cache.clear()
+  }
+  function draw(sim: Simulation) {
+    const { player, map, environment } = sim
+    const { width, height } = canvas
+    const id = free?.region ?? player.region
+    const region = map.regions.get(id)
+    if (!region) throw Error('Unknown camera region ' + id)
+    const { left, top, right, bottom } = region.bounds
+    const size = width + '/' + height
+    if (cachedMap !== map || id !== camera.region || size !== cachedSize) {
+      invalidate()
+      cachedMap = map
+      cachedSize = size
+      palette = { ...paletteFor(region.theme), ...options.palette }
+    }
+    const follow = Math.min(player.lastFloor, player.y + height * 0.45)
+    const target = {
+      x: clamp(player.x - width / 2, left, right - width),
+      y: clamp(follow - height * 0.73, top, bottom - height),
+      region: id,
+    }
+    const previous = lastTick === undefined || sim.tick < lastTick ? null : camera
+    const view =
+      free ??
+      options.camera?.({
+        target,
+        sim,
+        region,
+        previous,
+        elapsedTicks: previous ? sim.tick - lastTick! : 0,
+      }) ??
+      target
+    checkView(view)
+    const x = Math.round(view.x)
+    const y = Math.round(view.y)
+    const high = quality === 'high'
+    const interior = region.kind === 'interior'
+    cache.begin(width, height, high, interior, previous ? x - previous.x : 0)
+    camera = { x, y, region: id }
+    lastTick = free ? undefined : sim.tick
+    const time = reduced ? 0 : sim.tick / 120
+    const world = new Pixels(p.ctx, x, y)
+    const frame: ArtFrame = { pixels: world, sim, region, camera, palette, quality, time }
+    const seed = options.seed ?? map.world.seed
+    const { hour, tide } = environment
+    const naturalNight = hour < 6 || hour >= 18
+    const night =
+      naturalNight === environment.night
+        ? clamp((Math.abs(hour - 12) - 5) / 2)
+        : Number(environment.night)
+    const rain = !interior && environment.weather === 'rain' ? clamp(environment.rainIntensity) : 0
+    const actors = sim.actors(
+      { left: x - 70, top: y - 15, right: x + width + 70, bottom: y + height + 170 },
+      id,
+    )
+    const action = id === player.region ? sim.action() : null
+    const ctx = p.ctx
+    ctx.imageSmoothingEnabled = false
+    if (interior) {
+      cabin(p, cache, palette, x, y, Math.round(bottom - 70))
+    } else {
+      const horizon = Math.round(height * 0.56 - (tide - 0.5) * 12)
+      vista(p, cache, palette, seed, x, horizon, time, hour, high, region.theme === 'forest', night)
+      tidalWater(p, bottom - y - 35 - Math.round(tide * 24), time, palette)
+    }
+    if (options.background) isolated(p, () => options.background!(frame))
+    terrain(p, cache, map, region, palette, seed, x, y, high)
+    isolated(p, () => {
+      for (const actor of actors) {
+        const paint = entityArtists.get(actor.id) ?? artists.get(actor.kind)
+        if (paint) isolated(p, () => paint(frame, actor))
+        else landmark(world, palette, actor, time, interior, seed, cache)
+      }
+      if (night > 0 && night < 1) {
+        ctx.globalAlpha = Math.sin(Math.PI * night) * 0.3
+        p.rect('#f67753', 0, 0, width, height)
+      }
+      if (night > 0) {
+        ctx.globalAlpha = night * (interior ? 0.28 : 0.63)
+        if (interior) p.rect('#0e0c3d', 0, 0, width, height)
+        else {
+          const shade = ctx.createLinearGradient(0, height * 0.12, 0, height * 0.33)
+          shade.addColorStop(0, '#0e0c3d00')
+          shade.addColorStop(1, '#0e0c3d')
+          ctx.fillStyle = shade
+          ctx.fillRect(0, 0, width, height)
+        }
+      }
+      ctx.globalAlpha = 1
+      if (night || entityLights.size)
+        for (const actor of actors) {
+          const glow = entityLights.get(actor.id)
+          if (glow) {
+            isolated(p, () => glow(frame, actor))
+            continue
+          }
+          if (!night || entityArtists.has(actor.id) || artists.has(actor.kind)) continue
+          ctx.globalAlpha = night
+          const tower = actor.kind === 'tower' || actor.kind === 'beacon'
+          if (tower || actor.kind === 'lamp')
+            light(cache, p, actor.x - x, actor.y - y - (tower ? 108 : 40), tower ? 49 : 28)
+          if (actor.kind === 'house' || (actor.kind === 'door' && !interior))
+            light(cache, p, actor.x - x, actor.y - y - 57, 23)
+          if (actor.kind === 'pickup') light(cache, p, actor.x - x, actor.y - y - 16, 11)
+          ctx.globalAlpha = 1
+        }
+      if (id === player.region) {
+        if (options.hero) isolated(p, () => options.hero!(frame))
+        else hero(world, sim, reduced ? 0 : sim.tick)
+      }
+      if (high && !interior && y + height >= bottom - 36) {
+        cache.paint(p, 'plants', Math.round(x * 1.25), bottom - y - 40, 40, (b, l, r) =>
+          undergrowth(b, palette, l, r, seed),
+        )
+      }
+      if (options.foreground) isolated(p, () => options.foreground!(frame))
+      if (rain) {
+        ctx.globalAlpha = rain
+        weather(p, time, seed, high)
+        ctx.globalAlpha = 1
+      }
+      if (options.markers !== false)
+        for (const actor of actors) {
+          const near = action?.id === actor.id
+          if (
+            near ||
+            actor.label ||
+            actor.grants?.length ||
+            actor.kind === 'pickup' ||
+            actor.kind === 'checkpoint' ||
+            map.connections(actor.id).length
+          )
+            marker(world, actor, near, near && !!action?.locked, time)
+        }
+    })
+  }
+
+  return {
+    draw,
+    stats: () => cache.stats(),
+    get camera(): Readonly<Required<View>> {
+      return camera
+    },
+    setView(view: View | null) {
+      if (view) checkView(view)
+      free = view && { ...view }
+    },
+    worldToScreen(x: number, y: number) {
+      return { x: x - camera.x, y: y - camera.y }
+    },
+    screenToWorld(x: number, y: number) {
+      return { x: x + camera.x, y: y + camera.y }
+    },
+    setQuality(value: Quality) {
+      if (quality !== value) invalidate()
+      quality = value
+    },
+    setReducedMotion(value: boolean) {
+      reduced = value
+    },
+    invalidate,
+    dispose: invalidate,
+  }
+}

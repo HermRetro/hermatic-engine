@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hermatic Studio</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/studio.css" />
+    <script defer src="/studio.js"></script>
+  </head>
+  <body>
+    <header>
+      <h1>
+        <svg viewBox="0 0 12 6" aria-hidden="true">
+          <path
+            fill="currentColor"
+            d="M0 5h1v1H0zM1 4h1v1H1zM2 3h1v1H2zM3 2h1v1H3zM4 3h1v1H4zM5 2h1v1H5zM6 1h1v1H6zM7 0h1v1H7zM8 1h1v1H8zM9 2h1v1H9zM10 3h1v1h-1zM11 4h1v1h-1z"
+          /></svg
+        >Hermatic Studio
+      </h1>
+      <button id="project" aria-label="Edit world" title="Edit world"></button>
+      <nav aria-label="Document">
+        <button id="undo" data-icon="undo" disabled>Undo</button>
+        <button id="redo" data-icon="redo" disabled>Redo</button>
+        <button id="save" data-icon="save" disabled>Save</button>
+        <button id="play" data-icon="play">Playtest</button>
+      </nav>
+    </header>
+    <aside aria-label="World explorer">
+      <section>
+        <h2>
+          Region <button id="settings" class="icon" data-icon="edit" aria-label="Edit region"></button
+          ><button id="region-add" class="icon" data-icon="plus" aria-label="Add region"></button>
+        </h2>
+        <select id="region" aria-label="Region"></select>
+      </section>
+      <button id="place" data-icon="plus">Place from template</button>
+      <div id="explorer"></div>
+    </aside>
+    <main>
+      <div class="toolbar">
+        <div class="zoom">
+          <button id="smaller" data-icon="minus" aria-label="Zoom out"></button>
+          <output id="scale">100%</output>
+          <button id="larger" data-icon="plus" aria-label="Zoom in"></button>
+        </div>
+        <button id="center">Center</button>
+        <label class="time" data-icon="sun">
+          <input
+            type="range"
+            id="hour"
+            aria-label="Preview hour"
+            min="0"
+            max="23.75"
+            value="12"
+            step="0.25"
+          />
+          <output id="clock">12:00</output>
+        </label>
+      </div>
+      <div id="stage">
+        <canvas id="view" aria-label="World preview" width="480" height="270"></canvas>
+      </div>
+      <footer>
+        <div id="status" role="status"></div>
+        <details id="issues" hidden>
+          <summary></summary>
+          <ul></ul>
+        </details>
+      </footer>
+    </main>
+    <aside aria-label="Inspector">
+      <h2>Inspector</h2>
+      <div id="fields"></div>
+      <button id="download" data-icon="download">Download draft</button>
+    </aside>
+    <dialog id="playtest" aria-label="Playtest">
+      <div class="toolbar">
+        <h2>Playtest</h2>
+        <span id="location"></span>
+        <button id="pause">Pause</button>
+        <button id="stop">Stop</button>
+      </div>
+      <div id="screen">
+        <canvas id="game" tabindex="0" width="480" height="270" aria-label="Playtest screen"></canvas>
+        <span id="performance"></span>
+      </div>
+      <div class="toolbar">
+        <button data-control="left" data-icon="left" aria-label="Move left"></button>
+        <button data-control="right" data-icon="right" aria-label="Move right"></button>
+        <output id="prompt"></output>
+        <button data-control="jump">Jump</button>
+        <button data-control="use">Use</button>
+      </div>
+    </dialog>
+    <dialog id="placement" aria-labelledby="placement-heading">
+      <form>
+        <h2 id="placement-heading">Place from template</h2>
+        <div class="choices" role="radiogroup" aria-label="Template">
+          <label data-icon="entity"
+            ><input type="radio" name="template" value="guide" checked />Guide</label
+          >
+          <label data-icon="firefly"
+            ><input type="radio" name="template" value="firefly" />Firefly</label
+          >
+          <label data-icon="wildlife"
+            ><input type="radio" name="template" value="wildlife" />Wildlife</label
+          >
+          <label data-icon="link"><input type="radio" name="template" value="passage" />Passage</label>
+        </div>
+        <label>Place on<select name="floor" required></select></label>
+        <fieldset data-template="guide">
+          <legend>The guide remembers the first conversation.</legend>
+          <label
+            >First meeting<input
+              name="greeting"
+              value="Follow the lights along the shore."
+              maxlength="160"
+              required
+          /></label>
+          <label
+            >Next meeting<input
+              name="returning"
+              value="Welcome back, traveler."
+              maxlength="160"
+              required
+          /></label>
+        </fieldset>
+        <fieldset data-template="firefly">
+          <legend>Collect a glowing, animated firefly. Its reward can open a passage.</legend>
+          <label>Prompt<input name="prompt" value="Catch firefly" required /></label>
+          <label>Reward name<input name="reward" maxlength="64" required /></label>
+          <label>Glow color<input name="glow" value="#78ffe8" type="color" /></label>
+        </fieldset>
+        <fieldset data-template="wildlife">
+          <legend>A rabbit wanders in both directions and pauses at the edges of its range.</legend>
+          <label
+            >Roaming distance in pixels<input
+              name="roam"
+              type="number"
+              min="1"
+              max="128"
+              value="48"
+              required
+          /></label>
+        </fieldset>
+        <fieldset data-template="passage">
+          <legend>
+            Place two doors with a return path. Only the entrance needs the selected reward.
+          </legend>
+          <label>Destination<select name="destination" required></select></label>
+          <label>Entrance prompt<input name="enter" value="Enter" required /></label>
+          <label>Unlock with<select name="requirement"></select></label>
+        </fieldset>
+        <p id="placement-error" role="alert" data-error></p>
+        <div class="placement-actions">
+          <button type="button" id="cancel-placement">Cancel</button>
+          <button type="submit" data-icon="plus">Place</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

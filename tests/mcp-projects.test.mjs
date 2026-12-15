@@ -1,0 +1,221 @@
+import assert from 'node:assert/strict'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { projects } from '../tools/mcp/projects.mjs'
+import { limit, withLock, writeMap } from '../tools/world-file.mjs'
+import { compileWorld } from '../lib/world/index.js'
+import starter from '../tools/starter/world.json' with { type: 'json' }
+
+function fixture(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'hermatic-test-'))
+  const workspace = join(dir, 'games')
+  const project = join(workspace, 'isle')
+  const file = join(project, 'world.json')
+  mkdirSync(project, { recursive: true })
+  writeFileSync(file, JSON.stringify(starter))
+  t.after(() => {
+    assert.ok(readdirSync(dir).includes('games'))
+    rmSync(dir, { recursive: true })
+  })
+  return { dir, workspace, project, file, store: projects({ workspace }) }
+}
+
+test('Workspace creation returns a playable world and single-project mode hides directory names', async (t) => {
+  const { store, workspace, project } = fixture(t)
+  const created = await store.create('Coast_2')
+  assert.deepEqual(created, store.open('Coast_2'))
+  compileWorld(created.world)
+  assert.equal(JSON.stringify(created).includes(workspace), false)
+  await assert.rejects(store.create('Coast_2'), /already exists/)
+  assert.deepEqual(store.list(), ['Coast_2', 'isle'])
+  const single = projects({ project })
+  assert.deepEqual(single.list(), ['project'])
+  assert.deepEqual(single.read(), store.open('isle'))
+  assert.deepEqual(single.read('project'), single.read())
+  await assert.rejects(single.create('other'), /workspace/)
+  assert.throws(() => single.read('Coast_2'), /Unknown project/)
+  assert.throws(() => projects({ workspace, project }))
+})
+
+const move = { op: 'patch', collection: 'entities', id: 'pine', value: { x: 75 } }
+
+test('A dry run previews an ordered batch validated as one complete world', (t) => {
+  const { store } = fixture(t)
+  const before = store.read('isle')
+  const operations = [
+    move,
+    { op: 'remove', collection: 'entities', id: 'daisies' },
+    { op: 'replace', collection: 'links', id: 'entrance', value: { from: 'tower', to: 'door' } },
+    { op: 'add', collection: 'entities', id: 'door', value: { surface: 'step', x: 10, kind: 'portal' } },
+    {
+      op: 'add',
+      collection: 'surfaces',
+      id: 'step',
+      value: {
+        region: 'loft',
+        points: [
+          [0, 50],
+          [25, 50],
+        ],
+      },
+    },
+    { op: 'patch', collection: 'regions', id: 'loft', value: { name: 'Attic' } },
+  ]
+  const args = { revision: before.revision, operations }
+  const preview = store.apply('isle', { ...args, dryRun: true })
+  assert.deepEqual(store.read('isle'), before)
+  const saved = store.apply('isle', args)
+  assert.deepEqual(saved, { ...preview, dryRun: false })
+  assert.notEqual(saved.revision, before.revision)
+  const { world, revision } = store.read('isle')
+  assert.equal(revision, saved.revision)
+  assert.equal(world.entities.find((e) => e.id === 'pine').x, 75)
+  assert.equal(
+    world.entities.some((e) => e.id === 'daisies'),
+    false,
+  )
+  assert.equal(world.regions[1].name, 'Attic')
+  assert.deepEqual(world.links, [{ id: 'entrance', from: 'tower', to: 'door' }])
+  assert.deepEqual(store.apply('isle', { revision, world: starter }).world, starter)
+})
+
+test('Bad operations, invalid references and oversized edits leave the original bytes intact', (t) => {
+  const { store, file } = fixture(t)
+  const { revision } = store.read('isle')
+  const bytes = readFileSync(file)
+  for (const args of [
+    {},
+    { operations: [] },
+    { operations: [move], world: starter },
+    { operations: Array(257).fill(move) },
+    { operations: [move, { ...move, op: 'add' }] },
+    { operations: [move, { ...move, id: 'absent' }] },
+    { operations: [{ ...move, collection: '__proto__' }] },
+    { operations: [{ ...move, value: { id: 'different' } }] },
+    { operations: [{ ...move, value: { label: 'x'.repeat(limit) } }] },
+    { operations: [{ ...move, op: 'remove' }] },
+  ])
+    assert.throws(() => store.apply('isle', { revision, ...args }))
+  assert.throws(
+    () =>
+      store.apply('isle', {
+        revision,
+        operations: [move, { op: 'remove', collection: 'entities', id: 'arrival' }],
+      }),
+    (error) => error.diagnostics[0].code === 'unknown-spawn',
+  )
+  assert.deepEqual(readFileSync(file), bytes)
+  writeFileSync(file, ' '.repeat(limit + 1))
+  assert.throws(() => store.read('isle'), /too large/)
+})
+
+test('Editor and project writes share a lock and reject stale clients in both directions', (t) => {
+  const { store, file } = fixture(t)
+  const { revision } = store.read('isle')
+  const save = () => store.apply('isle', { revision, operations: [move] })
+  withLock(file, () => {
+    assert.throws(save, /in progress/)
+    assert.throws(() => store.snapshot('isle'), /in progress/)
+  })
+  const edited = { ...starter, seed: 55 }
+  writeMap(file, edited, starter, compileWorld)
+  assert.throws(save, /Stale/)
+  const current = store.read('isle')
+  store.apply('isle', { revision: current.revision, operations: [move] })
+  assert.throws(() => writeMap(file, starter, edited, compileWorld), /changed/)
+  assert.equal(store.read('isle').world.seed, 55)
+})
+
+test('Snapshots deduplicate by content, verify integrity and require the current revision to restore', (t) => {
+  const { store, project } = fixture(t)
+  assert.deepEqual(store.snapshots('isle'), [])
+  const { revision, snapshot } = store.snapshot('isle')
+  assert.equal(store.snapshot('isle').snapshot, snapshot)
+  assert.deepEqual(store.snapshots('isle'), [snapshot])
+  const next = store.apply('isle', { revision, operations: [move] })
+  assert.throws(() => store.restore('isle', { revision, snapshot }), /Stale/)
+  assert.throws(
+    () => store.restore('isle', { revision: next.revision, snapshot: '../world' }),
+    /Invalid/,
+  )
+  const restored = store.restore('isle', { revision: next.revision, snapshot })
+  assert.deepEqual(restored.world, starter)
+  assert.equal(restored.revision, revision)
+  writeFileSync(join(project, '.hermatic', 'snapshots', snapshot + '.json'), '{}')
+  assert.throws(() => store.restore('isle', { revision, snapshot }), /contents changed/)
+  assert.equal(store.read('isle').revision, revision)
+})
+
+test('Workspace names, game folders, world files and snapshot paths stay within scope', async (t) => {
+  const { store, dir, workspace, project, file } = fixture(t)
+  for (const name of [undefined, '', '..', '../isle', 'a/b', 'a\\b', 'a'.repeat(65)]) {
+    await assert.rejects(store.create(name), /Invalid/)
+    assert.throws(() => store.read(name), /Invalid/)
+  }
+  const { revision } = store.read('isle')
+  symlinkSync(dir, join(workspace, 'escape'), 'junction')
+  assert.throws(() => store.read('escape'), /directory/)
+  assert.deepEqual(store.list(), ['isle'])
+  symlinkSync(dir, join(project, '.hermatic'), 'junction')
+  assert.throws(() => store.snapshot('isle'), /directory/)
+  assert.throws(() => store.snapshots('isle'), /directory/)
+  const outside = join(dir, 'world.json')
+  renameSync(file, outside)
+  symlinkSync(outside, file)
+  assert.deepEqual(store.list(), [])
+  assert.throws(() => store.apply('isle', { revision, operations: [move] }), /regular/)
+  assert.deepEqual(JSON.parse(readFileSync(outside)), starter)
+})
+
+test('Replacing the workspace with a symlink cannot redirect new games', async (t) => {
+  const { store, dir, workspace } = fixture(t)
+  renameSync(workspace, join(dir, 'original'))
+  symlinkSync(dir, workspace, 'junction')
+  assert.throws(() => store.list(), /directory/)
+  await assert.rejects(store.create('new'), /directory/)
+  assert.equal(readdirSync(dir).includes('new'), false)
+})
+
+test('Dry runs and snapshots enforce the same serialized size limit as saves', (t) => {
+  const { store, file } = fixture(t)
+  const world = structuredClone(starter)
+  world.entities[0].data = { samples: Array(25000).fill(0) }
+  writeFileSync(file, JSON.stringify(world))
+  const { revision } = store.read('isle')
+  assert.throws(() => store.snapshot('isle'), /too large/)
+  assert.deepEqual(store.snapshots('isle'), [])
+  for (const dryRun of [true, false])
+    assert.throws(() => store.apply('isle', { revision, world, dryRun }), /too large/)
+})
+
+test('An agent can change identity, spawn and seed, and unset an optional property in a single revision', (t) => {
+  const { store } = fixture(t)
+  const { revision } = store.open('isle')
+  const { world } = store.apply('isle', {
+    revision,
+    operations: [
+      { op: 'set', value: { id: 'sunrise', spawn: 'stairs', seed: 10 } },
+      { op: 'patch', collection: 'entities', id: 'tower', value: { requires: null } },
+    ],
+  })
+  assert.equal(world.id, 'sunrise')
+  assert.equal(world.spawn, 'stairs')
+  assert.equal(world.seed, 10)
+  assert.ok(
+    !Object.hasOwn(
+      world.entities.find((e) => e.id === 'tower'),
+      'requires',
+    ),
+  )
+})

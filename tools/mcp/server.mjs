@@ -1,0 +1,105 @@
+import { readFileSync } from 'node:fs'
+import { McpServer } from '@modelcontextprotocol/server'
+import { z } from 'zod'
+import pkg from '../../package.json' with { type: 'json' }
+import { registerAuthoring } from './authoring.mjs'
+import { registerRuntime } from './runtime.mjs'
+
+import { ProjectError } from '../problem.mjs'
+import { WorldValidationError } from '../project.mjs'
+
+function failure(error) {
+  if (error instanceof WorldValidationError)
+    return { error: 'Invalid world', diagnostics: error.diagnostics }
+  if (error instanceof ProjectError)
+    return { error: error.message, code: error.code, details: error.details }
+  return {
+    error: 'Project operation failed. Check the project files, active writers and host dependencies.',
+  }
+}
+
+// Limit costly concurrent calls across all sessions of a shared HTTP process.
+let rendering = 0
+async function runTool(id, run, args) {
+  if (!id.endsWith('_capture') && !id.endsWith('_profile')) return run(args)
+  if (rendering >= 2) throw new ProjectError('Both rendering slots are busy. Retry shortly.')
+  rendering++
+  try {
+    return await run(args)
+  } finally {
+    rendering--
+  }
+}
+
+export function makeServer(store, options = {}) {
+  const server = new McpServer(
+    { name: 'hermatic', version: pkg.version },
+    {
+      instructions: options.adapter
+        ? 'Use the project-specific tools to inspect the game before editing.'
+        : 'Use project_list first. Inspect scoped areas with world_inspect and world_query. World edits require the revision from project_open. Use game_playtest and game_capture to verify changes.',
+    },
+  )
+  function tool(id, description, fields, run, mode = 'read') {
+    if (options.readOnly && mode !== 'read') return
+    server.registerTool(
+      id,
+      {
+        description,
+        inputSchema: z.strictObject(fields),
+        annotations: {
+          readOnlyHint: mode === 'read',
+          destructiveHint: mode === 'replace',
+          openWorldHint: false,
+        },
+      },
+      async (args) => {
+        try {
+          const result = (await runTool(id, run, args)) ?? {}
+          if (result.png)
+            return { content: [{ type: 'image', mimeType: 'image/png', data: result.png }] }
+          return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result }
+        } catch (error) {
+          return { isError: true, content: [{ type: 'text', text: JSON.stringify(failure(error)) }] }
+        }
+      },
+    )
+  }
+  if (options.adapter) options.adapter(tool, { z, readOnly: !!options.readOnly })
+  else {
+    registerAuthoring(tool, store, options)
+    registerRuntime(tool, store, options)
+  }
+  const sections = [
+    'world',
+    'simulation',
+    'art',
+    'streaming',
+    'editor',
+    'cli',
+    'authoring',
+    'mcp',
+    'controls',
+    'performance',
+    'pwa',
+    'schema',
+  ]
+  function guide(section) {
+    const path = section === 'schema' ? '../../lib/world/schema.json' : '../../docs/' + section + '.md'
+    return readFileSync(new URL(path, import.meta.url), 'utf8')
+  }
+  tool(
+    'engine_help',
+    'Read a Hermatic guide. Start with mcp for a workflow, cli for route commands or authoring for sprites, lights and dialogue.',
+    { section: z.enum(sections).default('mcp') },
+    ({ section }) => ({ section, text: guide(section) }),
+  )
+  for (const section of sections) {
+    const schema = section === 'schema'
+    const mimeType = schema ? 'application/json' : 'text/markdown'
+    server.registerResource(section, 'hermatic://guide/' + section, { mimeType }, (uri) => ({
+      contents: [{ uri: uri.href, mimeType, text: guide(section) }],
+    }))
+  }
+  return server
+}

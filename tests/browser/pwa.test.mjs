@@ -1,0 +1,149 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { once } from 'node:events'
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
+import { extname, join } from 'node:path'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { chromium } from 'playwright-core'
+import { exportWeb } from '@hermretro/hermatic-engine/export/web'
+
+const types = {
+  '.css': 'text/css',
+  '.js': 'text/javascript',
+  '.html': 'text/html',
+  '.webmanifest': 'application/manifest+json',
+  '.png': 'image/png',
+}
+
+async function fixture(t) {
+  const scratch = await mkdtemp(join(tmpdir(), 'hermatic-pwa-'))
+  const root = join(scratch, 'game')
+  t.after(async () => {
+    assert.deepEqual(await readdir(scratch), ['game'])
+    await rm(scratch, { recursive: true })
+  })
+  await cp(new URL('../../tools/starter/', import.meta.url), root, { recursive: true })
+  const modules = join(root, 'node_modules/@hermretro')
+  await mkdir(modules, { recursive: true })
+  await symlink(
+    fileURLToPath(new URL('../../', import.meta.url)),
+    join(modules, 'hermatic-engine'),
+    'dir',
+  )
+  const files = new Map()
+  async function build() {
+    const manifest = await exportWeb({ root, id: 'coast', target: 'pwa', logLevel: 'silent' })
+    const disk = JSON.parse(await readFile(join(root, 'dist', 'manifest.json')))
+    assert.deepEqual(disk, JSON.parse(JSON.stringify(manifest)))
+    files.clear()
+    for (const [name, hash] of Object.entries(manifest.files)) {
+      const bytes = await readFile(join(root, 'dist', name))
+      assert.equal(createHash('sha256').update(bytes).digest('hex'), hash)
+      files.set('/games/coast/' + name, bytes)
+    }
+    return manifest
+  }
+  const server = createServer((req, res) => {
+    const path = req.url === '/games/coast/' ? req.url + 'index.html' : req.url
+    if (!files.has(path)) return res.writeHead(404).end()
+    res.writeHead(200, { 'Content-Type': types[extname(path)], 'Cache-Control': 'no-store' })
+    res.end(files.get(path))
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => server.close())
+  return { root, build, url: 'http://127.0.0.1:' + server.address().port + '/games/coast/' }
+}
+
+test(
+  'A scoped PWA installs, plays offline, and upgrades without deleting sibling caches',
+  { timeout: 30000 },
+  async (t) => {
+    const { root, build, url } = await fixture(t)
+    const manifest = await build()
+    const browser = await chromium.launch()
+    t.after(() => browser.close())
+    const context = await browser.newContext()
+    const page = await context.newPage()
+    page.setDefaultTimeout(5000)
+    const errors = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    await page.goto(url)
+    await page.waitForFunction(() => navigator.serviceWorker.controller)
+    const details = await page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.ready
+      const manifest = await (await fetch(document.querySelector('link[rel=manifest]').href)).json()
+      for (const icon of manifest.icons) {
+        const image = new Image()
+        image.src = icon.src
+        await image.decode()
+        if (image.naturalWidth + 'x' + image.naturalHeight !== icon.sizes)
+          throw Error('Invalid icon size')
+      }
+      await caches.open('hermatic-pwa:' + location.origin + '/games/bay/#1')
+      return { scope: registration.scope, manifest, keys: await caches.keys() }
+    })
+    assert.equal(details.scope, url)
+    assert.equal(details.manifest.name, 'First Light')
+    assert.equal(details.manifest.display, 'standalone')
+    assert.deepEqual(
+      details.manifest.icons.map((icon) => icon.sizes),
+      ['192x192', '512x512'],
+    )
+    assert.equal(details.keys.length, 2)
+    assert.equal(
+      await page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration('/other/'))),
+      false,
+    )
+
+    await context.setOffline(true)
+    await page.clock.install({ time: new Date('2025-01-01T00:00:00Z') })
+    await page.clock.pauseAt(new Date('2025-01-01T00:01:00Z'))
+    for (const path of ['', details.manifest.start_url]) {
+      const response = await page.goto(new URL(path, url).href)
+      assert.equal(response.fromServiceWorker(), true)
+      assert.equal(await page.locator('#place').textContent(), 'Wren Island')
+    }
+    await page.clock.runFor(32)
+    await page.keyboard.down('ArrowRight')
+    await page.clock.runFor(416)
+    await page.keyboard.up('ArrowRight')
+    await page.clock.runFor(64)
+    assert.equal(await page.locator('#action').textContent(), 'E · Take lens')
+    assert.deepEqual(errors, [])
+
+    await context.setOffline(false)
+    const entry = join(root, 'index.html')
+    await writeFile(entry, (await readFile(entry, 'utf8')).replace('First Light', 'Second Light'))
+    const next = await build()
+    assert.notEqual(next.files['sw.js'], manifest.files['sw.js'])
+    // Hold the new worker on an unrelated page while the old game is still open.
+    const sibling = await context.newPage()
+    await sibling.goto(new URL('/other/', url).href)
+    const worker = await sibling.evaluateHandle(async (url) => {
+      const registration = await navigator.serviceWorker.getRegistration(url)
+      await registration.update()
+      return registration.installing ?? registration.waiting
+    }, url)
+    await page.close()
+    const keys = await worker.evaluate(async (worker) => {
+      if (worker.state !== 'activated')
+        await new Promise((resolve, reject) => {
+          worker.onstatechange = () => {
+            if (worker.state === 'activated') resolve()
+            if (worker.state === 'redundant') reject(Error('Update failed'))
+          }
+        })
+      return caches.keys()
+    })
+    assert.equal(keys.length, 2)
+    assert.ok(keys.includes(details.keys.find((key) => key.includes('/games/bay/'))))
+    assert.ok(!keys.includes(details.keys.find((key) => key.includes('/games/coast/'))))
+    await context.setOffline(true)
+    await sibling.goto(url)
+    assert.equal(await sibling.title(), 'Second Light')
+  },
+)

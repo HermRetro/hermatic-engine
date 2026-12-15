@@ -1,0 +1,106 @@
+import type { Movement } from '../../engine/physics/collision.js'
+export type { Movement } from '../../engine/physics/collision.js'
+import type { Bounds, CompiledWorld, PlacedEntity } from '../world/types.ts'
+
+export const HZ = 120
+
+export interface Input {
+  left?: boolean
+  right?: boolean
+  jump?: boolean
+  held?: boolean
+  use?: boolean
+  waitHours?: number
+}
+
+export interface Player {
+  region: string
+  x: number
+  y: number
+  vx: number
+  vy: number
+  dir: 1 | -1
+  ground: string | null
+  coyote: number
+  buffer: number
+  landing: number
+  lastFloor: number
+}
+
+export interface Environment {
+  day: number
+  hour: number
+  night: boolean
+  weather: string
+  rainIntensity: number
+  tide: number
+}
+
+export interface Effect {
+  label: string
+  reason?: string
+  grants?: string[]
+  items?: string[]
+  to?: string
+}
+
+export interface Action extends Effect {
+  id: string
+  locked: boolean
+}
+
+export interface Context {
+  entity: Readonly<PlacedEntity>
+  player: Readonly<Player>
+  flags: ReadonlySet<string>
+  inventory: ReadonlySet<string>
+  environment: Readonly<Environment>
+}
+
+/** Return undefined for the built-in action or null to suppress interaction. */
+export type Behavior = (context: Context) => Effect | null | undefined
+
+export type Climate = Pick<Environment, 'night' | 'weather' | 'rainIntensity' | 'tide'>
+export type SimulationEvent =
+  | { type: 'jump' | 'land' | 'respawn'; tick: number }
+  | { type: 'region'; tick: number; from: string; to: string }
+  | { type: 'hour'; tick: number; hour: number }
+
+export interface SimulationOptions {
+  climate?: (environment: Readonly<Environment>) => Partial<Climate>
+  onEvent?: (event: SimulationEvent) => void
+  migrateSave?: (data: unknown) => unknown
+  entityBehaviors?: Record<string, Behavior>
+  hour?: number
+  daySeconds?: number
+  movement?: Partial<Movement>
+  behaviors?: Record<string, Behavior>
+}
+
+export interface SimulationSave {
+  version: 1
+  terrain?: number
+  world: string
+  seed: number
+  tick: number
+  clock: number
+  player: Player
+  checkpoint: string
+  flags: string[]
+  inventory: string[]
+}
+
+export interface Simulation {
+  readonly map: CompiledWorld
+  readonly player: Readonly<Player>
+  readonly environment: Readonly<Environment>
+  readonly tick: number
+  readonly flags: ReadonlySet<string>
+  readonly inventory: ReadonlySet<string>
+  actors(bounds: Bounds, region?: string): PlacedEntity[]
+  action(): Action | null
+  step(input: Input): Action | null
+  setHour(hour: number): void
+  save(): SimulationSave
+  load(data: unknown): void
+}

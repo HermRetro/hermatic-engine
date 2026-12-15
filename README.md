@@ -1,10 +1,52 @@
 # Hermatic Engine
 
-Hermatic is the browser runtime, shared editor toolkit and web exporter for pixel-art games. [World 4-04](https://github.com/HermRetro/hermatic-world-404) is a separate game project. Work on the game and its visual editor in that checkout.
+Build open-world pixel-art exploration games with one world document, a deterministic simulation and a small browser player. An agent can inspect, change, play and render the game through [MCP](docs/mcp.md) or the [JSON CLI](docs/cli.md). A designer can open the same project in [Studio](docs/editor.md). Neither workflow requires a game repository or a web service.
+
+## Get started
+
+Use **macOS or Linux** with Node.js 22.18 or newer and npm. Node 24 is the CI baseline. Clone the dev branch or download and extract it. Run these commands in the engine root.
+
+```sh
+npm ci
+npm run setup
+node tools/cli/main.mjs create ../first-light
+cd ../first-light
+npm install
+npm test
+npx hermatic explore signal
+npm run dev
+```
+
+Setup builds the TypeScript SDK and installs the Chromium headless shell for captures and profiling. For engine development without browser tools use `npm run build`. Open the printed URL to play. Run `npm run edit` for Studio. The sample lets you find a lens, unlock a tower, light a signal and return to the shore.
+
+For an MCP client use the engine directory as its working directory and run `node tools/cli/main.mjs mcp --project ../first-light`. Call `engine_help` to get started. See [local and shared host configuration](docs/mcp.md) for workspaces, snapshots, SSH and authenticated HTTP. No listener starts during installation.
+
+After moving or cloning a generated game, run `node tools/cli/main.mjs link ../first-light` from the new engine checkout before running `npm ci` in the game. The link stays in the game's ignored local state. Never commit private paths, service configuration or tokens.
+
+## Choose an output
+
+Engine tools run on macOS and Linux. Players need only the exported game and a compatible browser or web view. No Node.js, editor or MCP server runs on their device.
+
+| Game command             | Output                                     | Distribution                                                          |
+| ------------------------ | ------------------------------------------ | --------------------------------------------------------------------- |
+| `npm run build`          | Web page and hashed assets                 | Host at a web root, including nested missing-page URLs                |
+| `npm run build:pwa`      | [Installable offline web app](docs/pwa.md) | Serve at a dedicated HTTPS directory on desktop and mobile            |
+| `npm run build:portable` | Single local HTML file                     | Share the exported HTML with desktop browser users, including Windows |
+| `npm run build:webview`  | HTML and relative assets                   | Bundle the dist directory in a platform-specific shell                |
+
+Each command replaces the game's `dist/`. Portable builds inline bundled assets. Keep runtime fetches, external fonts and remote services out of a truly offline game. Webview output needs a shell that serves local modules. Platform SDKs, signing, store submission and console certification are separate. [Keyboard, touch, gamepad and input recording](docs/controls.md) work through the same player.
+
+## Extend the engine
+
+- [World model](docs/world.md) covers regions, terrain, actors, links, gates and validation. [Streaming](docs/streaming.md) handles region assets with a resident memory budget.
+- [Simulation](docs/simulation.md) covers fixed ticks, movement, interactions, climate and saves. [Authored data](docs/authoring.md) adds animated pixel sprites, lights, palettes and conditional dialogue with no code execution.
+- [Art and audio](docs/art.md) covers procedural scenery, custom artists, music and effects. [Performance](docs/performance.md) gives reproducible stress workloads and device profiling guidance.
+- `sdk/` contains strict TypeScript modules. `lib/` contains generated JavaScript and declarations. Use the Vite exporter to bundle the SDK and its JSON schema imports. `tools/cli/` and `tools/mcp/` use the same validators, route runner and exporter. `editor/studio/` contains the visual tools.
+- [World 4-04](https://github.com/HermRetro/hermatic-world-404) keeps its existing game-specific artwork, rules, MCP adapter and editor in a separate repository.
 
 ## Development
 
-Use Node.js 22.18 or newer and npm. Run `npm ci` and `npm test`. The tests exercise physics, rendering, editor history and a standalone web export without a game checkout.
+Run `npm test`, `npm run test:browser` and `node tools/scale.mjs` from the engine root. Tests use independent fixtures. The browser suite requires Chromium. Browser tool dependencies are optional for projects consuming the built package. Use the engine checkout for the full toolchain.
 
 - `engine/core/` contains pixel drawing, math, geometry and scenery streaming.
 - `engine/physics/` contains collisions, movement, terrain, spatial indexing, mechanisms and door transitions.

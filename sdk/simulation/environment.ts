@@ -1,0 +1,75 @@
+import { HZ, type Environment, type SimulationOptions } from './types.ts'
+
+// Fold both halves of safe integers before hashing. Culling an actor never advances an RNG.
+export function mix(seed: number, key: number) {
+  const highSeed = Math.floor(seed / 0x100000000)
+  const highKey = Math.floor(key / 0x100000000)
+  let value =
+    (seed ^
+      Math.imul(highSeed, 0x85ebca6b) ^
+      Math.imul(key, 0x9e3779b9) ^
+      Math.imul(highKey, 0xc2b2ae35)) >>>
+    0
+  value = Math.imul(value ^ (value >>> 16), 0x7feb352d)
+  value = Math.imul(value ^ (value >>> 15), 0x846ca68b)
+  return (value ^ (value >>> 16)) >>> 0
+}
+
+export function calendar(seed: number, daySeconds = 240, climate?: SimulationOptions['climate']) {
+  const period = Math.round(daySeconds * HZ)
+  if (!Number.isSafeInteger(period) || period < 24) throw Error('A day must span at least 24 ticks')
+  const environment: Environment = {
+    day: -1,
+    hour: 0,
+    night: true,
+    weather: 'clear',
+    rainIntensity: 0,
+    tide: 0,
+  }
+  let start = 0
+  let end = 0
+  const fade = Math.max(1, period / 96)
+
+  function update(clock: number) {
+    const day = Math.floor(clock / period)
+    const time = clock % period
+    const hour = (time / period) * 24
+    if (day !== environment.day) {
+      const daily = mix(seed, day)
+      const length = Math.round((2 + (daily % 7)) * (period / 24))
+      start = Math.floor((mix(daily, 1) / 0x100000000) * (period - length + 1))
+      end = start + length
+    }
+    environment.day = day
+    environment.hour = hour
+    environment.night = hour < 6 || hour >= 18
+    const wet = time >= start && time < end
+    environment.weather = wet ? 'rain' : 'clear'
+    environment.rainIntensity = wet ? Math.min(1, (time - start + 1) / fade, (end - time) / fade) : 0
+    environment.tide = 1 - Math.abs((hour % 12) - 6) / 6
+    if (climate) {
+      const overrides = climate(environment)
+      environment.night = overrides.night ?? environment.night
+      environment.weather = overrides.weather ?? environment.weather
+      environment.tide = overrides.tide ?? environment.tide
+      environment.rainIntensity =
+        environment.weather === 'rain'
+          ? (overrides.rainIntensity ?? (wet ? environment.rainIntensity : 1))
+          : 0
+    }
+  }
+
+  function setHour(hour: number) {
+    if (!Number.isFinite(hour) || hour < 0 || hour >= 24) throw Error('Hour must be in [0, 24)')
+    const clock =
+      Math.max(0, environment.day) * period + Math.min(period - 1, Math.round((hour / 24) * period))
+    update(clock)
+    return clock
+  }
+
+  function waitTicks(hours: number) {
+    if (!Number.isFinite(hours) || hours < 0 || hours > 24) throw Error('Wait hours must be in [0, 24]')
+    return Math.round((hours / 24) * period)
+  }
+  return { environment, update, setHour, waitTicks }
+}

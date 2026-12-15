@@ -1,0 +1,202 @@
+import * as project from '#project'
+import { palettes } from '../../lib/art/index.js'
+import { defaultRadius } from '../../lib/world/index.js'
+import { button, element, find } from './ui.js'
+
+const kinds = new Set([
+  'spawn',
+  'pickup',
+  'checkpoint',
+  'npc',
+  'wildlife',
+  'door',
+  'portal',
+  'tree',
+  'house',
+  'tower',
+  'beacon',
+  'flag',
+  'rock',
+  'sign',
+  'chest',
+  'lamp',
+  'boat',
+  'bridge',
+  'flower',
+  ...Object.keys(project.simulation?.behaviors ?? {}),
+  ...Object.keys(project.art?.artists ?? {}),
+])
+const names = {
+  world: 'World',
+  regions: 'Region',
+  surfaces: 'Surface',
+  entities: 'Entity',
+  links: 'Connection',
+}
+
+export function addItem(world, table, region, selected, x) {
+  const base = names[table].toLowerCase()
+  const used = new Set(world[table].map((row) => row.id))
+  let n = 1
+  while (used.has(base + n)) n++
+  const id = base + n
+  const bounds = world.regions.find((row) => row.id === region).bounds
+  if (table === 'regions') {
+    world.regions.push({
+      id,
+      name: id,
+      kind: 'outdoor',
+      bounds: { left: 0, top: 0, right: 480, bottom: 270 },
+    })
+  } else if (table === 'surfaces') {
+    const y = bounds.top + (bounds.bottom - bounds.top) * 0.75
+    world.surfaces.push({
+      id,
+      region,
+      points: [
+        [bounds.left, y],
+        [bounds.right, y],
+      ],
+    })
+  } else if (table === 'entities') {
+    const floors = world.surfaces.filter((s) => s.region === region)
+    const floor = floors.find((s) => selected.table === 'surfaces' && s.id === selected.id) ?? floors[0]
+    if (!floor) throw Error('Add terrain to this region before placing an entity.')
+    const position = Math.max(floor.points[0][0], Math.min(floor.points.at(-1)[0], Math.round(x)))
+    world.entities.push({ id, surface: floor.id, x: position, kind: 'marker' })
+  } else {
+    const from = selected.table === 'entities' ? selected.id : world.entities[0].id
+    const target = world.entities.find((row) => row.id !== from)
+    if (!target) throw Error('Place a second entity to connect to.')
+    world.links.push({ id, from, to: target.id })
+  }
+  return { table, id }
+}
+
+function rename(world, table, id, next) {
+  if (table === 'regions') {
+    for (const s of world.surfaces) if (s.region === id) s.region = next
+  }
+  if (table === 'surfaces') {
+    for (const e of world.entities) if (e.surface === id) e.surface = next
+  }
+  if (table === 'entities') {
+    if (world.spawn === id) world.spawn = next
+    for (const link of world.links) {
+      if (link.from === id) link.from = next
+      if (link.to === id) link.to = next
+    }
+  }
+}
+
+export function inspect(world, selection, change, run) {
+  const container = find('fields')
+  const { table, id } = selection
+  const row = (doc) => (table === 'world' ? doc : doc[table].find((item) => item.id === id))
+  const current = row(world)
+  container.replaceChildren(element('h3', names[table]))
+  function field(
+    label,
+    key,
+    { options, type = 'text', placeholder, parent = container, lines, suggestions } = {},
+  ) {
+    const node = element(options ? 'select' : lines > 1 ? 'textarea' : 'input')
+    const value = current[key]
+    if (options) {
+      for (const option of options) node.add(new Option(option || 'Always', option))
+    } else if (lines > 1) node.rows = lines
+    else node.type = type
+    if (suggestions) {
+      const list = element('datalist')
+      list.id = key + '-options'
+      for (const item of suggestions) list.append(new Option(item, item))
+      parent.append(list)
+      node.setAttribute('list', list.id)
+    }
+    if (type === 'number') node.step = 'any'
+    if (placeholder) node.placeholder = placeholder
+    const initial = value == null ? '' : lines ? JSON.stringify(value, null, lines === 1 ? 0 : 2) : value
+    let previous = initial
+    if (type === 'checkbox') node.checked = !!value
+    else if (key !== 'style' || initial) node.value = initial
+    const wrapper = element('label', label)
+    if (lines > 1) wrapper.className = 'block'
+    wrapper.append(node)
+    parent.append(wrapper)
+    node.onchange = () => {
+      const ok = change((doc) => {
+        const target = row(doc)
+        if (type === 'checkbox') target[key] = node.checked
+        else if (node.validity.badInput) throw Error('Enter a valid number.')
+        else if (node.value === '') delete target[key]
+        else if (type === 'number') target[key] = node.valueAsNumber
+        else if (lines) target[key] = JSON.parse(node.value)
+        else target[key] = node.value
+        if (key === 'id' && table !== 'world') {
+          rename(doc, table, id, target.id)
+          return { table, id: target.id }
+        }
+        if (key === 'surface') {
+          const { points } = doc.surfaces.find((s) => s.id === target.surface)
+          target.x = Math.max(points[0][0], Math.min(points.at(-1)[0], target.x))
+        }
+      }, key)
+      if (ok) previous = type === 'checkbox' ? node.checked : node.value
+      else if (type === 'checkbox') node.checked = !!previous
+      else node.value = previous
+    }
+  }
+
+  field('ID', 'id')
+  if (table === 'world') {
+    field('Seed', 'seed', { type: 'number' })
+    field('Spawn', 'spawn', { options: world.entities.map((e) => e.id) })
+    return
+  }
+  if (table === 'entities') {
+    field('Kind', 'kind', { suggestions: kinds })
+    field('Surface', 'surface', { options: world.surfaces.map((s) => s.id) })
+    field('X', 'x', { type: 'number' })
+    field('Label', 'label')
+    field('Radius', 'radius', { type: 'number', placeholder: String(defaultRadius) })
+    field('When', 'when', { options: ['', 'day', 'night', 'rain', 'low-tide'] })
+    field('Requires', 'requires', { lines: 1, placeholder: '["key"]' })
+    field('Grants', 'grants', { lines: 1, placeholder: '["lit"]' })
+    const extra = element('details')
+    extra.append(element('summary', 'Custom data'))
+    field('JSON', 'data', { parent: extra, lines: 5 })
+    container.append(extra)
+    if (world.spawn !== id) {
+      container.append(button('Play here', () => run(id), 'play'))
+      container.append(
+        button('Set spawn', () =>
+          change((doc) => {
+            doc.spawn = id
+          }),
+        ),
+      )
+    }
+  } else if (table === 'surfaces') {
+    field('Region', 'region', { options: world.regions.map((r) => r.id) })
+    field('Style', 'style', { options: ['ground', 'deck', 'stone'] })
+    field('Points [x, y]', 'points', { lines: 12 })
+  } else if (table === 'regions') {
+    field('Name', 'name')
+    field('Kind', 'kind', { options: ['outdoor', 'interior'] })
+    field('Theme', 'theme', { suggestions: Object.keys(palettes) })
+    field('Bounds', 'bounds', { lines: 7 })
+  } else {
+    const options = world.entities.map((e) => e.id)
+    field('From', 'from', { options })
+    field('To', 'to', { options })
+    field('Two-way', 'bidirectional', { type: 'checkbox' })
+  }
+  if (table === 'entities' && world.spawn === id) return
+  const remove = button('Remove', () =>
+    change((doc) => {
+      doc[table] = doc[table].filter((item) => item.id !== id)
+    }),
+  )
+  remove.className = 'remove'
+  container.append(remove)
+}

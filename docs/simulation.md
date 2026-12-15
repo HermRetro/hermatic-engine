@@ -1,0 +1,72 @@
+# Deterministic side-scroller simulation
+
+Use the same compiled map and simulation in a Node test, CLI playthrough or browser. The simulation has no drawing, input device, storage or wall-clock dependencies.
+
+```js
+import { compileWorld } from '@hermretro/hermatic-engine/world'
+import { createSimulation, HZ } from '@hermretro/hermatic-engine/simulation'
+
+const sim = createSimulation(compileWorld(world), {
+  hour: 8,
+  daySeconds: 240,
+  movement: { speed: 196, jumpSpeed: 350, gravity: 960, coyoteTime: 0.08 },
+  onEvent(event) {
+    if (event.type === 'region') console.log(event.from, event.to, event.tick)
+  },
+})
+for (let tick = 0; tick < HZ; tick++) {
+  sim.step({ right: true, jump: tick === 10, held: tick >= 10 && tick < 50 })
+}
+const prompt = sim.action()
+if (prompt && !prompt.locked) sim.step({ use: true })
+```
+
+## Walking and jumping
+
+Each call to `step(input)` advances exactly 1/120 second. Send `left`, `right` and `held` continuously, and `jump` and `use` once per press. Use `step({})` for an idle tick. The player's x and y are the center of the feet, positive y runs down, and `dir` is -1 or 1. `ground` is a surface ID or null in flight.
+
+Use increasing x coordinates and join paths at identical endpoints. Surfaces support the feet and allow jumps through from below. At default settings a full held jump rises about 62 pixels and travels about 140 pixels from a running start on level terrain. Test the actual route when tuning movement. Each region clamps horizontal travel to its bounds. Falling below the bottom returns the player to spawn, the latest link destination or the latest activated `checkpoint`, retaining inventory and progress.
+
+The jump buffer lasts 115 ms. `movement.coyoteTime` allows jumping for 80 ms after walking off an edge by default. Set it to zero to require contact. Set `movement.maxSlope` to limit the rise per horizontal pixel of a grounded stride. A value of 1 allows a 45-degree incline. Leave it unset to follow all slopes. The SDK uses one-way contours. Solid bodies, ceilings, swimming, lifts and crates are available through the lower-level physics modules for custom games.
+
+`onEvent` receives `jump`, `land`, `respawn` and `region` transitions after the tick completes, plus `hour` for explicit `setHour` calls. Region changes include `from` and `to`. Keep callbacks observational so recorded inputs remain reproducible.
+
+## Interactions
+
+An entity offers an action if it has a label, grants, an outgoing link, a behavior, or kind `pickup` or `checkpoint`. The player must stand on its surface or one joined directly at an endpoint within its horizontal radius, inclusive, default 16 pixels. Unlocked actions win, then smaller distance, then lexicographically smaller ID. The displayed prompt and `step({ use: true })` share a resolver. Both return an `Action` or null. Inspect `locked` and `reason` before playing success effects. A locked attempt advances time without applying any rewards or travel.
+
+- Every flag in `requires` must be present in `sim.flags`. Conditions apply to the source of a link. The first outgoing destination in world order is the default. A bidirectional link also allows travel back.
+- Successful `grants` add flags. A pickup adds the same keys to `sim.inventory`, defaulting to its ID when no grants are listed. Only collected pickups disappear, and those with outgoing routes remain visible. Built-in one-shot rewards and the active checkpoint stop prompting. Custom behaviors and links can continue offering new actions.
+- `when` accepts `day` (06:00 through just before 18:00), `night`, `rain` or `low-tide` (tide at most 0.25). Each day has one seeded rain interval of two to eight hours. `rainIntensity` ramps from 0 toward 1 and back at the edges of the interval. Tide rises from 0 at midnight and noon to 1 at 06:00 and 18:00. `sim.setHour(h)` accepts hours in [0, 24), preserves the day and tick, and rounds to a simulation step.
+- Use `sim.actors(bounds, region)` for visible entities including their interaction radius. The region defaults to the player's. Give `npc` or `wildlife` a numeric `data.roam` to patrol up to that many pixels either side of the anchor, capped at 128 and clipped to the surface. Patrols walk at a fixed speed, report `dir` as -1 or 1, and pause at the ends. They use world seed, ID and tick, so offscreen activity needs no per-tick updates. Author link endpoints on stationary entities.
+
+To advance the calendar during a rest, send `sim.step({ waitHours: 6 })`. Pass 0 through 24 hours. The input advances one ordinary physics tick plus the requested calendar duration. It can be replayed with other inputs. Actions on that tick still use the prompt from before the wait. For a custom climate supply a pure function returning any subset of `weather`, `rainIntensity`, `night` and `tide`. Custom weather names are available to behavior and art hooks.
+
+```js
+const sim = createSimulation(map, {
+  climate: ({ day }) => (day % 7 === 0 ? { weather: 'snow', tide: 0 } : {}),
+})
+```
+
+## Game-specific behavior
+
+Register pure functions keyed by entity kind in `behaviors` or by entity ID in `entityBehaviors`. The ID wins. The resolver may run several times per tick. Return null to hide the action or a description of its effects. `reason` locks it. Authored conditions still apply, and `to` can only select an outgoing connection. `items` add both inventory entries and flags. Keep game code in the consuming project.
+
+```js
+const sim = createSimulation(map, {
+  behaviors: {
+    keeper({ entity, inventory, environment }) {
+      if (inventory.has('pass')) return null
+      return {
+        label: entity.label ?? 'Ask for a pass',
+        reason: environment.night ? 'Return in daylight' : undefined,
+        items: ['pass'],
+      }
+    },
+  },
+})
+```
+
+## Persistence
+
+Store `JSON.stringify(sim.save())` with the game's own storage API. Pass the parsed value to `sim.load(data)`. Reload with the same compiled world, movement, behaviors and day length. The versioned snapshot includes the world ID and seed, tick, clock, exact player state, checkpoint, flags and inventory. A terrain stamp lets the loader recover from an edit that invalidates the saved ground contact. The player returns to the saved checkpoint and keeps the clock, inventory and flags. A malformed or incompatible save throws before modifying live state. Provide `migrateSave(data)` in the simulation options to translate a project’s older format before validation, for example when renaming a checkpoint. A world ID and seed identify a save family, so change the ID or migrate saves if a map revision breaks compatibility.

@@ -1,0 +1,17 @@
+[
+  { "walk": "tower" },
+  { "locked": "tower" },
+  { "walk": "key" },
+  { "use": "key" },
+  { "has": "lens" },
+  { "walk": "tower" },
+  { "use": "tower" },
+  { "at": "loft" },
+  { "walk": "signal" },
+  { "use": "signal" },
+  { "reload": true },
+  { "has": "lit" },
+  { "walk": "stairs" },
+  { "use": "stairs" },
+  { "at": "island" }
+]

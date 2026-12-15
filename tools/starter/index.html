@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>First Light</title>
+    <link rel="stylesheet" href="./game.css" />
+  </head>
+  <body>
+    <main>
+      <canvas width="480" height="270" aria-label="Explore the island"></canvas>
+      <output id="place"></output>
+      <button id="action" data-control="use" hidden></button>
+      <nav aria-label="Movement">
+        <button data-control="left" aria-label="Left">◀</button>
+        <button data-control="right" aria-label="Right">▶</button>
+        <button data-control="jump" aria-label="Jump">▲</button>
+      </nav>
+    </main>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
