@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { limit } from '../world-file.mjs'
+import { projectLimit as limit } from '../world-file.mjs'
 import { ProjectError } from '../problem.mjs'
 
 export const gameName = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/

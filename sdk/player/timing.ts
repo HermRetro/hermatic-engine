@@ -5,12 +5,18 @@ export function frameBudget() {
   let expensive = 0
   let cheap = 0
   let low = false
+  let demotions = 0
   return (workMs: number) => {
+    // One recovery probe per session. Repeated downgrades mean the richer
+    // effects themselves exceed this device's frame budget.
+    if (demotions >= 2) return true
     if (workMs > 14) expensive++
     if (workMs < 8) cheap++
     if (++samples >= (low ? 360 : 120)) {
-      if (!low && expensive > samples / 4) low = true
-      else if (low && cheap >= samples * 0.95) low = false
+      if (!low && expensive > samples / 4) {
+        low = true
+        demotions++
+      } else if (low && cheap >= samples * 0.95) low = false
       samples = expensive = cheap = 0
     }
     return low

@@ -136,6 +136,7 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
   function draw(sim: Simulation) {
     const { player, map, environment } = sim
     const { width, height } = canvas
+    if (!width || !height) return
     const id = free?.region ?? player.region
     const region = map.regions.get(id)
     if (!region) throw Error('Unknown camera region ' + id)
@@ -286,7 +287,7 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
       return { x: x + camera.x, y: y + camera.y }
     },
     setQuality(value: Quality) {
-      if (quality !== value) invalidate()
+      if (quality !== value) cache.clearEffects()
       quality = value
     },
     setReducedMotion(value: boolean) {

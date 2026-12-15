@@ -1,24 +1,18 @@
 import { createHash } from 'node:crypto'
 import { readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { branding, pageTitle, localIcon } from './pwa/metadata.mjs'
 import { icon } from './pwa/icon.mjs'
 
 const digest = (data) => createHash('sha256').update(data).digest('hex')
 const json = (value) => JSON.stringify(value, null, 2) + '\n'
-const theme = '#112341'
+const fallbackTheme = '#112341'
 
-const registration = `if (window.isSecureContext && 'serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(error => {
-    console.warn('Offline installation failed', error)
-  })
-}
-`
-
-function withMetadata(html) {
+function withMetadata(html, brand) {
   const tags = [
     '<link rel="manifest" href="./game.webmanifest">',
-    '<link rel="apple-touch-icon" href="./icon-180.png">',
-    '<meta name="theme-color" content="' + theme + '">',
+    ...(brand.touchIcon ? [] : ['<link rel="apple-touch-icon" href="./icon-180.png">']),
+    ...(brand.theme ? [] : ['<meta name="theme-color" content="' + fallbackTheme + '">']),
     '<script defer src="./register.js"></script>',
   ].join('\n')
   const closing = /<\/head\s*>/i
@@ -36,14 +30,21 @@ export async function addPwa({ root = process.cwd(), manifest }) {
   }
 
   const html = await readFile(resolve(dist, entry), 'utf8')
-  const title = html.match(/<title[^>]*>([^<]*)<\/title\s*>/i)?.[1].trim()
-  const name = title || id
+  const name = pageTitle(html) || id
+  const brand = branding(html)
+  const theme = /^#[a-f\d]{6}$/i.test(brand.theme) ? brand.theme : fallbackTheme
   const icons = []
   for (const size of [180, 192, 512]) {
     const src = 'icon-' + size + '.png'
-    await emit(src, icon(size))
+    const custom = await localIcon(brand.icons, size, dist, files)
+    await emit(src, custom ?? icon(size))
     if (size !== 180)
-      icons.push({ src, sizes: size + 'x' + size, type: 'image/png', purpose: 'any maskable' })
+      icons.push({
+        src,
+        sizes: size + 'x' + size,
+        type: 'image/png',
+        purpose: custom ? 'any' : 'any maskable',
+      })
   }
   await emit(
     'game.webmanifest',
@@ -59,8 +60,8 @@ export async function addPwa({ root = process.cwd(), manifest }) {
       icons,
     }),
   )
-  await emit(entry, withMetadata(html))
-  await emit('register.js', registration)
+  await emit(entry, withMetadata(html, brand))
+  await emit('register.js', await readFile(new URL('./pwa/register.js', import.meta.url)))
 
   // A new build gets its own atomic cache. The worker and the integrity
   // manifest are deployment metadata, never intercepted by the worker.

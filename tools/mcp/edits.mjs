@@ -1,7 +1,7 @@
 import { ProjectError } from '../problem.mjs'
 import { z } from 'zod'
 import { validateWorld, WorldValidationError } from '../project.mjs'
-import { limit } from '../world-file.mjs'
+import { projectLimit as limit } from '../world-file.mjs'
 
 const target = {
   collection: z.enum(['regions', 'surfaces', 'entities', 'links']),

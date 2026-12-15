@@ -289,3 +289,8 @@ test('self links are diagnosed and dialogue grants and items can supply a gate',
   w.entities[3].data.hermatic.dialogue[0].reason = 'No ship'
   assert.deepEqual(codes(w), ['missing-grant', 'missing-grant'])
 })
+
+test('World IDs are valid asset directory names at every entry point', () => {
+  for (const id of ['Two Words', '123', '../game', 'a/b', '_start'])
+    assert.ok(validateWorld({ ...fixture(), id }).some((d) => d.code === 'invalid-game-id'))
+})

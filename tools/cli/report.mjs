@@ -75,7 +75,7 @@ export function measure(map, options, seconds = 30) {
   }
 }
 
-export function payload(files, root = '.') {
+export function payload(files, root = '.', target = 'web') {
   let rawBytes = 0,
     compressedBytes = 0
   for (const name of Object.keys(files)) {
@@ -83,5 +83,11 @@ export function payload(files, root = '.') {
     rawBytes += data.length
     compressedBytes += Math.min(data.length, gzipSync(data).length)
   }
+  if (target === 'portable' && rawBytes > 8 * 1024 * 1024)
+    return {
+      rawBytes,
+      compressedBytes,
+      warning: 'Large portable HTML file. Consider web or PWA delivery to cache media separately.',
+    }
   return { rawBytes, compressedBytes }
 }

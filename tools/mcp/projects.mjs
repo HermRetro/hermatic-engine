@@ -12,7 +12,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { createProject } from '../cli/create.mjs'
-import { limit, mapText, withLock, writeMap } from '../world-file.mjs'
+import { projectLimit as limit, mapText, withLock, writeMap } from '../world-file.mjs'
 import { checkWorld, editWorld } from './edits.mjs'
 
 export { operationSchema } from './edits.mjs'
@@ -96,7 +96,10 @@ export function projects({ workspace, project }) {
   async function create(name) {
     if (project) throw new ProjectError('Creation requires a workspace')
     const dir = location(name)
-    if (stat(dir)) throw new ProjectError('Project already exists')
+    if (stat(dir))
+      throw new ProjectError(
+        'Project already exists. If it is not listed, check the host directory for incomplete files or choose a new name.',
+      )
     await createProject(dir, name)
     return read(name)
   }
@@ -108,16 +111,23 @@ export function projects({ workspace, project }) {
   function apply(name, { revision, operations, world, dryRun = false }) {
     const file = join(root(name), 'world.json')
     const current = load(file)
-    if (revision !== current.revision) throw new ProjectError('Stale revision. Read the project again.')
+    if (revision !== current.revision)
+      throw new ProjectError('Stale revision. Reopen the project and reapply your edit.', 'CONFLICT')
     const next = editWorld(current.world, { operations, world })
     let diagnostics
     if (dryRun) {
       diagnostics = checkWorld(next)
-      mapText(next)
+      mapText(next, limit)
     } else {
-      writeMap(file, next, current.world, (draft) => {
-        diagnostics = checkWorld(draft)
-      })
+      writeMap(
+        file,
+        next,
+        current.world,
+        (draft) => {
+          diagnostics = checkWorld(draft)
+        },
+        limit,
+      )
     }
     return { revision: revisionOf(next), world: next, diagnostics, dryRun }
   }
@@ -129,7 +139,7 @@ export function projects({ workspace, project }) {
       const { revision, world } = load(file)
       checkWorld(world)
       // Even a compact source document must fit the editor's limit when restored.
-      const text = mapText(world)
+      const text = mapText(world, limit)
       const folder = history(dir, true)
       const target = join(folder, revision + '.json')
       if (stat(target)) loadSnapshot(folder, revision)

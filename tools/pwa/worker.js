@@ -5,15 +5,40 @@ const cacheName = prefix + game.version
 const entry = new URL(game.entry, scope).href
 const resources = new Map(game.files.map(([name, integrity]) => [new URL(name, scope).href, integrity]))
 
-self.addEventListener('install', (event) => {
-  // Reject an incomplete upload. Keep the previous version running in open tabs.
-  const requests = Array.from(
-    resources,
-    ([url, integrity]) =>
-      new Request(url, { integrity, cache: 'reload', mode: 'same-origin', redirect: 'error' }),
-  )
-  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(requests)))
-})
+async function store(cache, url, integrity) {
+  // Pretty-URL hosts commonly redirect index.html to its directory. Keep
+  // the original request key, but never accept content from another game.
+  const response = await fetch(url, {
+    integrity,
+    cache: 'no-cache',
+    mode: 'same-origin',
+    redirect: 'follow',
+  })
+  if (response.status !== 200 || !response.url.startsWith(scope))
+    throw Error('Expected an in-scope game file')
+  // Rewrap the verified, decoded bytes so a redirected response can serve a
+  // navigation. A build hash identifies one representation, even on Vary: *.
+  const headers = new Headers(response.headers)
+  for (const name of ['Content-Encoding', 'Content-Length', 'Vary']) headers.delete(name)
+  await cache.put(url, new Response(response.body, { headers }))
+}
+
+async function install() {
+  const cache = await caches.open(cacheName)
+  const pending = resources.entries()
+  // Limit in-flight downloads and wait for outstanding writes before cleanup.
+  async function drain() {
+    for (const [url, integrity] of pending) await store(cache, url, integrity)
+  }
+  const results = await Promise.allSettled(Array.from({ length: 4 }, drain))
+  const failed = results.find((result) => result.status === 'rejected')
+  if (failed) {
+    await caches.delete(cacheName)
+    throw failed.reason
+  }
+}
+
+self.addEventListener('install', (event) => event.waitUntil(install()))
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
@@ -33,5 +58,7 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate') url.search = ''
   const key = url.href === scope ? entry : url.href
   if (!resources.has(key)) return
-  event.respondWith(caches.match(key, { cacheName }).then((response) => response ?? fetch(request)))
+  event.respondWith(
+    caches.match(key, { cacheName, ignoreVary: true }).then((response) => response ?? fetch(request)),
+  )
 })

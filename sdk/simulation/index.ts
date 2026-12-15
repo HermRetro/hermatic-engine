@@ -60,6 +60,7 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
       const previousRegion = player.region
       const attempt = input.use ? action() : null
       const effect = attempt?.locked ? null : attempt
+      update(clock + wait + 1)
       if (effect) {
         for (const key of effect.grants ?? []) flags.add(key)
         for (const item of effect.items ?? []) {
@@ -84,7 +85,6 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
       }
       tick++
       clock += wait + 1
-      update(clock)
       if (event) emit?.({ type: event, tick })
       if (previousRegion !== player.region)
         emit?.({ type: 'region', tick, from: previousRegion, to: player.region })
@@ -106,9 +106,9 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
     },
     load(data) {
       const save = readSave(map, movement, options.migrateSave ? options.migrateSave(data) : data)
+      update(save.clock)
       tick = save.tick
       clock = save.clock
-      update(clock)
       checkpoint = save.checkpoint
       Object.assign(player, save.player)
       flags.clear()

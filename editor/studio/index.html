@@ -74,6 +74,15 @@
       <div id="fields"></div>
       <button id="download" data-icon="download">Download draft</button>
     </aside>
+    <dialog id="recovery" aria-labelledby="recovery-heading">
+      <h2 id="recovery-heading">Unreadable local draft</h2>
+      <p>
+        The draft cannot be opened with this editor. Download a copy to recover your changes before
+        discarding it. The disk version is intact.
+      </p>
+      <button id="recover">Download original</button>
+      <button id="discard">Discard and open disk version</button>
+    </dialog>
     <dialog id="playtest" aria-label="Playtest">
       <div class="toolbar">
         <h2>Playtest</h2>

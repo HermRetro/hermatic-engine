@@ -14,25 +14,29 @@ import { randomUUID } from 'node:crypto'
 import { ProjectError } from './problem.mjs'
 
 export const limit = 256 * 1024
-export function mapText(doc) {
+export const projectLimit = 4 * 1024 * 1024
+export function mapText(doc, maxBytes = limit) {
   const text = JSON.stringify(doc, null, 2) + '\n'
-  if (Buffer.byteLength(text) > limit) throw new ProjectError('Map too large')
+  if (Buffer.byteLength(text) > maxBytes) throw new ProjectError('Map too large')
   return text
 }
 
-export function writeMap(filename, doc, previous, validate) {
+export function writeMap(filename, doc, previous, validate, maxBytes = limit) {
   validate(doc)
-  const text = mapText(doc)
+  const text = mapText(doc, maxBytes)
   // Independent editor and MCP processes must compare and replace under the same lock.
   return withLock(filename, (ticket) => {
     const info = lstatSync(filename)
-    if (!info.isFile() || info.size > limit)
+    if (!info.isFile() || info.size > maxBytes)
       throw new ProjectError('Expected a regular project document within the size limit')
     const current = JSON.parse(
       readFileSync(filename, { encoding: 'utf8', flag: constants.O_RDONLY | constants.O_NOFOLLOW }),
     )
     if (JSON.stringify(current) !== JSON.stringify(previous))
-      throw new ProjectError('Map changed on disk. Download draft and reload.', 'CONFLICT')
+      throw new ProjectError(
+        'Map changed on disk. Reopen the project and reapply your edit.',
+        'CONFLICT',
+      )
     const temp = resolve(ticket, 'document.tmp')
     writeFileSync(temp, text, { flag: 'wx', mode: info.mode & 0o777 })
     renameSync(temp, filename)

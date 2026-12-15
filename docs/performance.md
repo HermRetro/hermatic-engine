@@ -11,7 +11,7 @@ After `npm ci` and `npm run build`, run `node tools/scale.mjs` from the engine r
 - The player crosses three seams in each valley, walks through the doors and returns to the first valley. Each sample measures two 120 Hz simulation ticks, a prompt and local actor and surface lookups for a 480 × 270 viewport. The report includes median, p95, p99 and maximum times in milliseconds. This excludes rendering, audio, network requests and screen presentation.
 - A second run saves and reloads mid-walk. `replayMatches` compares a digest of player, clock, environment and visible actors at each transition. The regression test compares the checked and fast build paths.
 - The [streaming](streaming.md) trial walks the same ring with 128 KiB in-memory payloads and a 384 KiB resident cache. Each entry after spawn should be warm. One arriving buffer can briefly bring the live total to four here. The trial checks release ownership and cache accounting independently. It does not model network delays, image decoding, browser memory overhead or garbage collection.
-- The synthetic world lives in memory and deliberately exceeds the editor's 256 KiB formatted map limit. All simulation geometry remains resident. Large projects can use a region directory for heavy assets. This test does not establish a bound on total process memory.
+- The synthetic world is just under the SDK's 4 MiB formatted document limit. All simulation geometry remains resident. Large projects can use a region directory for heavy assets. This test does not establish a bound on total process memory.
 
 CI checks reproducibility, spatial locality and resource counts. Shared runners can vary considerably in speed. Use timings for comparisons on a stable target machine.
 

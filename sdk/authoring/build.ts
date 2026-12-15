@@ -39,14 +39,14 @@ function sprite({ colors, frames, ticks = 12 }: PixelSprite): Artist {
   const keys = Object.entries(colors)
   const ink: Record<string, string> = Object.create(null)
   let last: Palette | undefined
-  return ({ pixels, sim, palette, time }, { x, y }) => {
+  return ({ pixels, sim, palette, time }, { x, y, dir }) => {
     if (last !== palette) {
       for (const [key, color] of keys)
         ink[key] = color.startsWith('#') ? color : palette[color as keyof Palette]
       last = palette
     }
     const rows = frameAt(frames, time === 0 ? 0 : sim.tick, ticks)
-    pixels.sprite(rows, ink, x - Math.floor(rows[0].length / 2), y - rows.length)
+    pixels.sprite(rows, ink, x - Math.floor(rows[0].length / 2), y - rows.length, dir === -1)
   }
 }
 

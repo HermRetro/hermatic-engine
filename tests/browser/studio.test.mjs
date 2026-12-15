@@ -4,6 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { chromium } from 'playwright-core'
+import { projects } from '../../tools/mcp/projects.mjs'
+import { createSession } from '../../editor/session.js'
+import { withLock, projectLimit } from '../../tools/world-file.mjs'
 import { startEditor } from '../../tools/cli/edit.mjs'
 
 async function project(t) {
@@ -17,6 +20,8 @@ async function project(t) {
     join(root, 'studio.mjs'),
     `export const simulation = { behaviors: {
   lift: ({entity}) => ({label:entity.data?.verb ?? 'Ride'})
+}, onEvent(event) {
+  if(event.type==='jump') throw Error('Bad game hook')
 } }
 export const art = {}`,
   )
@@ -44,8 +49,14 @@ test('Studio serves only the local editor, checks saves and rejects alternate wo
     })
   assert.equal((await save(world, 'https://example.com')).status, 403)
   assert.equal((await save({ ...world, spawn: 'missing' })).status, 400)
-  assert.equal((await save({ ...world, id: 'a'.repeat(530000) })).status, 400)
+  assert.equal((await save({ ...world, id: 'a'.repeat(projectLimit + 1) })).status, 400)
+  await withLock(file, async () => assert.equal((await save(world)).status, 423))
   assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), world)
+  const large = structuredClone(world)
+  large.entities[0].data = { payload: 'a'.repeat(300000) }
+  assert.equal((await save(large)).status, 200)
+  assert.equal((await save(world)).status, 409)
+  assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), large)
   const nested = await mkdtemp(join(tmpdir(), 'hermatic-studio-link-'))
   try {
     await symlink(file, join(nested, 'world.json'))
@@ -57,7 +68,7 @@ test('Studio serves only the local editor, checks saves and rejects alternate wo
 })
 
 test('Studio edits the draft, restores history, isolates playtests and detects save conflicts', async (t) => {
-  const { url, file, world } = await project(t)
+  const { root, url, file, world } = await project(t)
   const browser = await chromium.launch()
   t.after(() => browser.close())
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
@@ -140,15 +151,26 @@ test('Studio edits the draft, restores history, isolates playtests and detects s
 
   await field('X').fill('154')
   const external = { ...saved, seed: saved.seed + 1 }
-  await writeFile(file, JSON.stringify(external))
+  const store = projects({ project: root })
+  const { revision } = store.read()
+  store.apply(undefined, { revision, operations: [{ op: 'set', value: { seed: external.seed } }] })
   await button('Save').click()
   await page.getByText(/Map changed on disk/).waitFor()
   assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), external)
+  assert.equal(await button('Save').isDisabled(), true)
+  await button('tower').click()
+  await page.getByText(/Map changed on disk/).waitFor()
   await page.reload()
   await page.getByText(/Map changed on disk/).waitFor()
   assert.equal(await button('Save').isDisabled(), true)
   await button('Undo').click()
   assert.equal(await field('X').inputValue(), '155')
+  assert.equal(await button('Redo').isDisabled(), true)
+  await page.keyboard.press('Control+Shift+z')
+  await edit('X', '157')
+  await button('Save').click()
+  await page.getByText('Saved world.json').waitFor()
+  assert.equal(JSON.parse(await readFile(file, 'utf8')).seed, external.seed)
 })
 
 test('Touch editing and Play here use custom behaviors without changing spawn', async (t) => {
@@ -297,14 +319,100 @@ test('A full destination leaves both ends of a passage unplaced and the form rea
   await button('Place from template').click()
   await page.getByRole('radio', { name: 'Passage' }).check()
   await button('Place').click()
-  await page
-    .getByText(/No free space on floor/)
-    .first()
-    .waitFor()
+  await page.getByText(/No free space on floor/).waitFor()
   assert.equal(await page.getByRole('dialog').isVisible(), true)
   await button('Cancel').click()
   assert.equal(await button('passage1').count(), 0)
   assert.equal(await button('Undo').isDisabled(), true)
   assert.equal(await button('Save').isDisabled(), true)
   assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), world)
+})
+
+test('Invalid JSON remains editable, keyboard focus follows changes and point tools work without dragging', async (t) => {
+  const { url, file, world } = await project(t)
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  page.setDefaultTimeout(4000)
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const field = (name) => page.getByLabel(name, { exact: true })
+  const focus = (locator) => locator.evaluate((el) => el === document.activeElement)
+  await page.goto(url)
+  await button('shore').focus()
+  await page.keyboard.press('Enter')
+  assert.ok(await focus(button('shore')))
+  const terrain = field('Points [x, y]')
+  const original = await terrain.inputValue()
+  const malformed = original + '?'
+  await terrain.fill(malformed)
+  await terrain.blur()
+  assert.equal(await terrain.inputValue(), malformed)
+  assert.equal(await terrain.getAttribute('aria-invalid'), 'true')
+  assert.ok((await page.locator('#error-points').textContent()).length > 0)
+  await button('Playtest').click()
+  assert.ok(await focus(terrain))
+  assert.equal(await page.getByRole('dialog').count(), 0)
+  await page.keyboard.press('Escape')
+  assert.equal(await terrain.inputValue(), original)
+  await button('Insert after').click()
+  assert.equal(JSON.parse(await terrain.inputValue()).length, JSON.parse(original).length + 1)
+  await field('Point').selectOption({ index: 1 })
+  await button('Remove point').click()
+  assert.equal(await terrain.inputValue(), original)
+  await button('pine').click()
+  await field('ID').fill('pine-tree')
+  await page.keyboard.press('Tab')
+  assert.ok(await focus(field('Kind')))
+  await field('X').fill('44')
+  // Run the click without moving focus, as on browsers that keep the input active.
+  await page.locator('#save').evaluate((node) => node.click())
+  await page.getByText('Saved world.json').waitFor()
+  assert.equal(JSON.parse(await readFile(file, 'utf8')).entities.find((e) => e.id === 'pine-tree').x, 44)
+  await button('Playtest').click()
+  await page.keyboard.press('Space')
+  await page.getByText('Bad game hook').waitFor()
+  assert.equal(await page.getByRole('dialog').count(), 0)
+  assert.equal(JSON.parse(await readFile(file, 'utf8')).spawn, world.spawn)
+})
+
+test('Studio keeps corrupt draft bytes recoverable and never restores another project session', async (t) => {
+  const { url, world } = await project(t)
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  page.setDefaultTimeout(4000)
+  await page.goto(url)
+  const field = page.getByLabel('X', { exact: true })
+  await field.fill('155')
+  await field.blur()
+  const key = await page.evaluate(() => {
+    const [key] = Object.keys(localStorage)
+    localStorage.setItem('hermatic:foreign', localStorage.getItem(key))
+    localStorage.setItem(key, '{broken')
+    return key
+  })
+  await page.reload()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download original' }).click()
+  assert.equal(await readFile(await (await download).path(), 'utf8'), '{broken')
+  await page.getByRole('button', { name: 'Discard and open disk version' }).click()
+  assert.equal(await page.evaluate((key) => localStorage.getItem(key), key), null)
+  await page.reload()
+  assert.equal(await field.inputValue(), String(world.entities.find((e) => e.id === world.spawn).x))
+  assert.ok(await page.evaluate(() => localStorage.getItem('hermatic:foreign')))
+})
+
+test('Large histories keep recent changes and always retain the conflicting disk revision', () => {
+  const Session = createSession({ n: 0 }, (doc) => doc, 'test', { historyCharacters: 24 })
+  const session = new Session()
+  session.markConflict({ n: 20 })
+  for (let i = 1; i <= 150; i++) session.replace({ n: i })
+  assert.ok(session.previous.length <= 4)
+  session.history(true)
+  assert.equal(session.doc.n, 149)
+  while (session.previous.length) session.history(true)
+  assert.equal(session.doc.n, 20)
+  assert.equal(session.conflict, false)
+  assert.equal(session.dirty, false)
+  assert.deepEqual(session.future, [])
 })

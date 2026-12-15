@@ -46,7 +46,8 @@ export function sweep(body, size, dx, dy, shapes, maxSlope = Infinity) {
   const { half, height } = size
   let next = x + dx,
     feet = y + dy,
-    support = null
+    support = null,
+    blocked = false
   for (const p of shapes) {
     if (!p.solid || y <= p.top + tolerance || y - height >= p.bottom - tolerance) continue
     if (dx > 0 && x + half <= p.left + tolerance) next = Math.min(next, p.left - half)
@@ -91,16 +92,26 @@ export function sweep(body, size, dx, dy, shapes, maxSlope = Infinity) {
       Math.abs(level(ground, join) - level(p, join)) < tolerance
     const following = dy >= 0 && ground && (Math.abs(before - y) < tolerance || linked)
     // Limit grounded ascents only. A jump can still reach the upper ledge.
-    if (following && (ground === p || linked) && y - after > Math.abs(next - x) * maxSlope + tolerance) {
-      body.vx = 0
-      body.vy = 0
-      return ground
+    if (
+      ground &&
+      dy >= 0 &&
+      y - after > Math.abs(next - x) * maxSlope + tolerance &&
+      (following || y <= before + tolerance)
+    ) {
+      blocked = true
+      continue
     }
     if (!following && y > before + tolerance && y > after + tolerance) continue
     if (!following && feet < after - tolerance) continue
     if (support && feet <= after) continue
     support = p
     feet = after
+  }
+  // A fork can offer both a steep ascent and a walkable exit.
+  if (!support && blocked) {
+    body.vx = 0
+    body.vy = 0
+    return ground
   }
   body.x = next
   body.y = feet

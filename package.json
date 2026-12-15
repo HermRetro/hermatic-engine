@@ -42,10 +42,10 @@
   },
   "peerDependencies": {
     "vite": "^8.3.4",
-    "playwright-core": "1.63.0",
-    "@modelcontextprotocol/server": "2.5.0",
-    "@modelcontextprotocol/node": "2.1.2",
-    "zod": "4.6.7"
+    "playwright-core": "~1.63.0",
+    "@modelcontextprotocol/server": "~2.5.0",
+    "@modelcontextprotocol/node": "~2.1.2",
+    "zod": "~4.6.7"
   },
   "files": [
     "engine",

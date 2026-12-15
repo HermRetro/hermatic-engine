@@ -60,3 +60,26 @@ test('Editor sessions validate before committing and isolate undo history by pro
   a.history(false)
   assert.equal(a.map, 5)
 })
+
+test('A failed export preserves the last good build and refuses linked output directories', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'hermatic-output-'))
+  const { rename, symlink } = await import('node:fs/promises')
+  t.after(async () => {
+    const names = await readdir(root)
+    assert.ok(names.every((name) => ['dist', 'index.html', 'previous'].includes(name)))
+    await rm(root, { recursive: true })
+  })
+  const opts = { id: 'isle', root, logLevel: 'silent' }
+  const page = join(root, 'index.html')
+  await writeFile(page, '<h1>Playable</h1>')
+  await exportWeb(opts)
+  const file = join(root, 'dist', 'index.html')
+  const html = await readFile(file, 'utf8')
+  await writeFile(page, '<script type="module" src="./absent.js"></script>')
+  await assert.rejects(exportWeb(opts))
+  assert.equal(await readFile(file, 'utf8'), html)
+  await rename(join(root, 'dist'), join(root, 'previous'))
+  await symlink(join(root, 'previous'), join(root, 'dist'), 'dir')
+  await assert.rejects(exportWeb(opts), /regular dist/)
+  assert.equal(await readFile(file, 'utf8'), html)
+})

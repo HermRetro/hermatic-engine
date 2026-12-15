@@ -30,6 +30,7 @@ export class ArtCache {
     const terrainRows = Math.ceil(height / TILE) + 1
     const layers = interior ? terrainRows : high ? 5 : 3
     this.capacity = this.columns * (layers + terrainRows)
+    while (this.strips.size > this.capacity) this.strips.delete(this.strips.keys().next().value!)
     this.direction = Math.abs(dx) <= 8 ? Math.sign(dx) : 0
   }
 
@@ -44,6 +45,12 @@ export class ArtCache {
       hits: this.hits,
       misses: this.misses,
     }
+  }
+
+  clearEffects() {
+    for (const key of this.strips.keys())
+      if (key.startsWith('land') || key.startsWith('cloud/') || key.startsWith('plants/'))
+        this.strips.delete(key)
   }
 
   clear() {

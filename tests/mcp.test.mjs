@@ -79,6 +79,12 @@ test('Independent stdio and HTTP sessions create, edit, play, restore and export
     'lens',
     'lit',
   ])
+  const summary = await run(agent, 'project_open', { ...ref, includeWorld: false })
+  assert.equal(summary.world, undefined)
+  assert.equal(summary.revision, revision)
+  const page = await run(agent, 'world_slice', { ...ref, collection: 'entities', count: 2, revision })
+  assert.equal(page.next, 2)
+  assert.equal(page.items.length, 2)
   const { snapshot } = await run(agent, 'project_snapshot', ref)
   const edit = {
     ...ref,
@@ -88,6 +94,14 @@ test('Independent stdio and HTTP sessions create, edit, play, restore and export
   const preview = await run(remote, 'world_edit', { ...edit, dryRun: true })
   assert.equal((await run(agent, 'world_inspect', { ...ref, id: 'key' })).entity.x, 235)
   const saved = await run(agent, 'world_edit', edit)
+  assert.equal(saved.world, undefined)
+  const stale = await call(remote, 'world_slice', {
+    ...ref,
+    collection: 'entities',
+    offset: 2,
+    revision,
+  })
+  assert.equal(JSON.parse(stale.content[0].text).code, 'CONFLICT')
   assert.equal(saved.revision, preview.revision)
   assert.equal((await call(remote, 'world_edit', edit)).isError, true)
   assert.equal(

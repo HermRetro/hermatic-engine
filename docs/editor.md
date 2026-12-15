@@ -18,9 +18,9 @@ Drag a new marker to adjust placement. If a surface has no free space, move exis
 ## Make a route
 
 1. Choose a **Region**, or use its plus button to add one. The pencil opens the region name, kind, theme and bounds. A new region starts empty.
-2. Use the plus beside **Terrain** to create a floor. Select it and drag a point, or double-click between endpoints to insert a point. For exact coordinates or to remove a point, edit the JSON array in the inspector. Keep x increasing. Choose ground, deck or stone for its appearance.
+2. Use the plus beside **Terrain** to create a floor. Select it and drag a point, or double-click between endpoints to insert a point. For touch or keyboard editing, select a **Point** and choose **Insert after** or **Remove point**. Only interior points can be removed. Edit the JSON array for exact coordinates. Keep x increasing. Choose ground, deck or stone for its appearance.
 3. Select the intended floor and add an **Entity**. The editor places it near the center of the view. Drag the entity at its feet along the floor, or enter x directly. Change the Surface field to move between floors or regions. Select **Set spawn** to start here.
-4. Set Kind and Label. Kind suggests built-in and configured behaviors and artists, and also accepts new names. Use JSON arrays like `["key"]` in Requires and Grants. Leave optional fields empty to clear them. Custom data accepts a JSON object. The inspector commits when you leave a field and shows validation errors below the preview.
+4. Set Kind and Label. Kind suggests built-in and configured behaviors and artists, and also accepts new names. Use JSON arrays like `["key"]` in Requires and Grants. Leave optional fields empty to clear them. Custom data accepts a JSON object. The inspector commits when you leave a field and shows validation errors next to it. If JSON is invalid, correct the text or press Escape in the field to restore its previous value before saving or playing.
 5. Place the destination. Select the starting entity, add a **Connection**, choose From and To, and enable Two-way if you want a return path. Connections are listed across regions. Edit the action requirements on the departing entity.
 6. Expand any warnings below the preview. **Playtest** starts at the draft's spawn in a separate simulation with the preview hour. For any other entity, **Play here** starts a temporary run at that entity. Move with A/D or the arrow keys, jump with Space, and interact with E. Touch controls also work. Pause and resume to examine a scene. Stop or press Escape to return without changing the draft.
 
@@ -32,14 +32,14 @@ Renaming an ID updates references to its region, surface, spawn or link endpoint
 
 ## Save and recover
 
-- An asterisk marks unsaved changes. Use Undo and Redo for up to 100 edits. Outside text controls, Ctrl/Cmd+Z undoes and Ctrl/Cmd+Shift+Z redoes.
+- An asterisk marks unsaved changes. Use Undo and Redo for up to 100 edits. Large drafts keep fewer steps to limit memory use. Outside text controls, Ctrl/Cmd+Z undoes and Ctrl/Cmd+Shift+Z redoes.
 - **Save** or Ctrl/Cmd+S validates and replaces the root `world.json`. Check the result with `npm test` in a generated project.
-- Drafts use browser local storage for the current editor origin. A reload at the same address can restore an unfinished draft. A new server may get a different port. Save or **Download draft** before closing the server.
-- If another tool edits the file, the server rejects the stale save. Download your draft as `design.json`, reload, then undo to return to the disk version. Compare the downloaded copy with the newer file and reapply the intended edits.
+- Drafts use browser local storage for the running editor session. A page reload can restore an unfinished draft. A server restart starts a new session even on the same port. Save or **Download draft** before closing the server. If the stored draft cannot be read, download the raw recovery file before discarding it. Large drafts may exceed browser storage quotas.
+- If an MCP agent or another editor has changed the file, Studio blocks the stale save. **Download draft** as `design.json` before undoing to the disk version. This clears the conflicting redo history. Compare your copy with the newer file and reapply the intended edits. If the disk version cannot be read, reload after the file is repaired. If a writer is still busy, retry Save after it finishes.
 
 ## Development boundary
 
-The editor listens on 127.0.0.1 and serves a fixed set of bundled assets and the root world file. It accepts same-origin JSON saves for that regular file only, with a 256 KiB limit on the formatted map. The editor and its save endpoint stay out of the game export.
+The editor listens on 127.0.0.1 and serves a fixed set of bundled assets and the root world file. It accepts same-origin JSON saves for that regular file only, with a 4 MiB limit on the formatted map. The editor and its save endpoint stay out of the game export.
 
 For custom art or behavior, run `npx hermatic edit --config ./game.mjs` with a **trusted browser-compatible module** exporting `art` and/or `simulation` options. The module runs in the editor page. Restart Studio to rebuild it after editing the module. Project Vite configuration and environment files are ignored.
 

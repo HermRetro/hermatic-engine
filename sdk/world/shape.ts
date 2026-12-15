@@ -18,6 +18,7 @@ interface Rule {
   pattern?: string
 }
 
+const gameId = new RegExp(schema.properties.id.pattern)
 const definitions: Record<string, Rule> = schema.$defs
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -89,6 +90,11 @@ export function matchesSchema(input: unknown, errors: Diagnostic[]): input is Wo
       }
     } else if (rule.type === 'string' && rule.pattern) {
       if (typeof value !== 'string' || !value.trim()) fail('Expected a non-blank string')
+      else if (rule === schema.properties.id && !gameId.test(value))
+        fail(
+          'Start with a lowercase letter. Use lowercase letters, digits and hyphens.',
+          'invalid-game-id',
+        )
     } else if (typeof value !== rule.type) fail('Expected a ' + rule.type)
   }
   visit(schema, input, '$')

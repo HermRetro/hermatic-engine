@@ -56,19 +56,13 @@ export function motion(map: CompiledWorld, settings?: Partial<Movement>) {
     const right = x + reach
     let top = y - rise
     let bottom = y + terminalSpeed / HZ
-    // A grounded stride can cross a seam far above or below the free-flight
-    // envelope. Include the exact endpoint heights even for near-vertical joins.
+    // Include both extremes of the stride. Clamping in heightAt covers
+    // endpoints and steep interior segments, independently of cache history.
     if (ground) {
-      if (left <= ground.left) {
-        const edge = ground.surface(ground.left)
-        top = Math.min(top, edge)
-        bottom = Math.max(bottom, edge)
-      }
-      if (right >= ground.right) {
-        const edge = ground.surface(ground.right)
-        top = Math.min(top, edge)
-        bottom = Math.max(bottom, edge)
-      }
+      const a = ground.surface(left),
+        b = ground.surface(right)
+      top = Math.min(top, a, b)
+      bottom = Math.max(bottom, a, b)
     }
     if (
       cachedRegion === region &&

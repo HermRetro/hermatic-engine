@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { projects } from '../tools/mcp/projects.mjs'
-import { limit, withLock, writeMap } from '../tools/world-file.mjs'
+import { projectLimit as limit, withLock, writeMap } from '../tools/world-file.mjs'
 import { compileWorld } from '../lib/world/index.js'
 import starter from '../tools/starter/world.json' with { type: 'json' }
 
@@ -190,7 +190,7 @@ test('Replacing the workspace with a symlink cannot redirect new games', async (
 test('Dry runs and snapshots enforce the same serialized size limit as saves', (t) => {
   const { store, file } = fixture(t)
   const world = structuredClone(starter)
-  world.entities[0].data = { samples: Array(25000).fill(0) }
+  world.entities[0].data = { samples: Array(350000).fill(0) }
   writeFileSync(file, JSON.stringify(world))
   const { revision } = store.read('isle')
   assert.throws(() => store.snapshot('isle'), /too large/)
@@ -218,4 +218,14 @@ test('An agent can change identity, spawn and seed, and unset an optional proper
       'requires',
     ),
   )
+})
+
+test('The full scale benchmark world fits in one editable project and can be restored', async (t) => {
+  const { valleyRing } = await import('../tools/scale.mjs')
+  const { store } = fixture(t)
+  const before = store.open('isle')
+  const { revision } = store.apply('isle', { revision: before.revision, world: valleyRing() })
+  const { snapshot } = store.snapshot('isle')
+  const edit = store.apply('isle', { revision, operations: [{ op: 'set', value: { seed: 14 } }] })
+  assert.equal(store.restore('isle', { snapshot, revision: edit.revision }).revision, revision)
 })

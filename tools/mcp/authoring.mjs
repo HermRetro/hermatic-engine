@@ -1,8 +1,19 @@
+import { ProjectError } from '../problem.mjs'
 import { z } from 'zod'
 import { validateWorld } from '../project.mjs'
 import { operationSchema } from './projects.mjs'
 
 import { projectName, revision, document, bounded } from './contracts.mjs'
+function response(result, includeWorld) {
+  if (includeWorld) return result
+  const { world, ...summary } = result
+  return summary
+}
+const includeWorld = z
+  .boolean()
+  .optional()
+  .describe('Include the entire document. Disable for large projects.')
+
 export function registerAuthoring(tool, store, { workspace, readOnly }) {
   const name = projectName(workspace)
   tool(
@@ -14,8 +25,37 @@ export function registerAuthoring(tool, store, { workspace, readOnly }) {
   tool(
     'project_open',
     'Read the complete world and revision for editing. This never switches another client’s project.',
-    { name },
-    ({ name }) => store.open(name),
+    { name, includeWorld },
+    ({ name, includeWorld = true }) => {
+      const result = store.open(name)
+      const { id, spawn, seed } = result.world
+      return { id, spawn, seed, ...response(result, includeWorld) }
+    },
+  )
+  tool(
+    'world_slice',
+    'Read a collection page in source order. Use revision to keep pages consistent across concurrent edits.',
+    {
+      name,
+      collection: z.enum(['regions', 'entities', 'surfaces', 'links']),
+      offset: z.int().nonnegative().default(0),
+      count: z.int().min(1).max(200).default(32),
+      revision: revision.optional(),
+    },
+    ({ name, collection, offset, count, revision }) => {
+      const current = store.read(name)
+      if (revision && current.revision !== revision)
+        throw new ProjectError('Reopen the project before requesting the next page.', 'CONFLICT')
+      const items = current.world[collection]
+      if (!Array.isArray(items)) throw new ProjectError('Invalid collection. Run world_validate.')
+      const page = items.slice(offset, offset + count)
+      return {
+        revision: current.revision,
+        total: items.length,
+        items: page,
+        next: offset + page.length < items.length ? offset + page.length : null,
+      }
+    },
   )
   tool(
     'project_snapshots',
@@ -64,8 +104,9 @@ export function registerAuthoring(tool, store, { workspace, readOnly }) {
       operations: z.array(operationSchema).min(1).max(256).optional(),
       world: document.optional(),
       dryRun: z.boolean().optional(),
+      includeWorld,
     },
-    ({ name, ...args }) => store.apply(name, args),
+    ({ name, includeWorld, ...args }) => response(store.apply(name, args), includeWorld ?? args.dryRun),
     'replace',
   )
 }

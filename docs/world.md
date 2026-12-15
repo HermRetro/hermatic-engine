@@ -65,7 +65,7 @@ For completion in a JSON editor, set the optional root field `"$schema"` to `"./
 }
 ```
 
-- Keep IDs stable and unique within each collection. Use an unsigned 32-bit integer seed from 0 to 4,294,967,295. Spawn names an entity.
+- Use a lowercase game ID starting with a letter and containing only letters, digits or hyphens. Keep IDs stable and unique within each collection. Use an unsigned 32-bit integer seed from 0 to 4,294,967,295. Spawn names an entity.
 - Each outdoor or interior region has its own coordinates. Positive x runs right and positive y runs down. Negative coordinates and fractions are allowed. Keep positions within ±1,000,000,000.
 - Define a surface with at least two `[x, y]` points inside its region, strictly increasing in x. Join two surfaces by matching the end of one to the start of the next. Stack separate surfaces for bridges. Optional styles are `ground`, `deck` and `stone`.
 - Anchor every entity to a surface and set x between its endpoints. Height follows the slope. Use a custom `kind` and a `data` object for project-specific properties. Data must be acyclic JSON, at most 64 containers deep.

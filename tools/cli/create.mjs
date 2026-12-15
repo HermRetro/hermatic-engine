@@ -6,7 +6,7 @@ import engine from '../../package.json' with { type: 'json' }
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const dependency = 'file:.hermatic/engine'
 
-// Keep the real checkout path in an ignored local junction, even when the
+// Keep the real checkout path in an ignored local link, even when the
 // workspace and engine are on different volumes or under different accounts.
 export async function linkProject(directory) {
   if (!directory) throw Error('Expected link <project-directory>')
@@ -19,7 +19,7 @@ export async function linkProject(directory) {
   if (!(await lstat(dir)).isDirectory()) throw Error('Expected a regular .hermatic directory')
   const path = resolve(dir, 'engine')
   try {
-    await symlink(root, path, 'junction')
+    await symlink(root, path, 'dir')
   } catch (error) {
     if (error.code !== 'EEXIST' || (await realpath(path)) !== (await realpath(root))) throw error
   }
@@ -52,7 +52,6 @@ export async function createProject(directory, gameName) {
     dependencies: { [engine.name]: dependency },
     devDependencies: {
       vite: engine.devDependencies.vite,
-      'playwright-core': engine.devDependencies['playwright-core'],
     },
   }
   // Publish world.json last so an incomplete project is never listed.
@@ -67,7 +66,7 @@ export async function createProject(directory, gameName) {
     })
     await writeFile(
       resolve(target, '.gitignore'),
-      'node_modules/\ndist/\n.hermatic/\n*.hermatic-lock*\n*.tmp\n.env*\n.mcp.json\n.mcp/\n*.local.json\n*.key\n*.pem\n*.p12\n*.pfx\n',
+      'node_modules/\ndist/\n.hermatic-build-*/\n.hermatic/\n*.hermatic-lock*\n*.tmp\n.env*\n.mcp.json\n.mcp/\n*.local.json\n*.key\n*.pem\n*.p12\n*.pfx\n',
       { flag: 'wx' },
     )
     await linkProject(target)

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { cp, mkdir, mkdtemp, readdir, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -132,5 +133,21 @@ test(
     const { readFile } = await import('node:fs/promises')
     const html = await readFile(join(webview.dist, 'index.html'), 'utf8')
     assert.ok(html.includes('src="./assets/first-light/'))
+    for (const build of [{ dist, manifest }, webview]) {
+      for (const [name, hash] of Object.entries(build.manifest.files)) {
+        const bytes = await readFile(join(build.dist, name))
+        assert.equal(createHash('sha256').update(bytes).digest('hex'), hash)
+      }
+    }
+    const shell = await browser.newPage()
+    const origin = 'https://game.test/shell/app/'
+    await shell.route('**/*', (route) => {
+      const url = route.request().url()
+      const name = url.slice(origin.length)
+      if (!url.startsWith(origin) || !Object.hasOwn(webview.manifest.files, name)) return route.abort()
+      return route.fulfill({ path: join(webview.dist, name) })
+    })
+    await shell.goto(origin + 'index.html')
+    await shell.locator('#place').filter({ hasText: 'Wren Island' }).waitFor({ timeout: 5000 })
   },
 )

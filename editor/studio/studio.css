@@ -645,3 +645,32 @@ dialog .toolbar {
     gap: 0.3rem;
   }
 }
+
+#fields small[data-error] {
+  display: block;
+  overflow-wrap: anywhere;
+}
+#fields [aria-invalid] {
+  border-color: #ffb8a7;
+}
+#recovery {
+  width: min(28rem, 94vw);
+  padding: 1.25rem;
+}
+#recovery button {
+  margin: 0.25rem;
+}
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea,
+  #placement input,
+  #placement select {
+    font-size: 16px;
+  }
+  .icon,
+  #fields button {
+    min-width: 40px;
+    min-height: 44px;
+  }
+}

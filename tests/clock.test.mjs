@@ -36,3 +36,16 @@ test('Fractional animation time resets without affecting the simulation', () => 
   clock.reset()
   assert.equal(clock.alpha, 0)
 })
+
+test('Auto quality settles after a failed recovery probe', () => {
+  const budget = frameBudget()
+  let low = false,
+    changes = 0
+  for (let i = 0; i < 3600; i++) {
+    const next = budget(low ? 6 : 16)
+    if (next !== low) changes++
+    low = next
+  }
+  assert.equal(changes, 3)
+  assert.ok(low)
+})

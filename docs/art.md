@@ -100,7 +100,7 @@ function camera({ target, previous, elapsedTicks }) {
 
 The cache sizes itself to the viewport, up to 32 moving scenery strips at 480 × 270 on high quality. Larger pixel canvases need more memory. The renderer can also draw into an `OffscreenCanvas` in a worker. `stats()` returns the current strip `count`, number of cached landmark and glow `sprites`, estimated total RGBA `bytes` and cumulative `hits` and `misses`. Driver overhead and the visible canvas are excluded. `setQuality('low')` skips clouds, birds, close foliage and fine ground accents and uses fewer raindrops and ripples. `setReducedMotion(true)` freezes decorative motion and sprite cycles. Both settings preserve simulation updates.
 
-A new compiled map, region, canvas size or quality level clears cached art automatically. Call `invalidate()` after editing an existing palette override in place. Call `dispose()` to release cached canvases.
+A new compiled map, region or canvas size clears cached art automatically. Quality changes keep shared imagery and invalidate only effect-dependent strips. Call `invalidate()` after editing an existing palette override in place. Call `dispose()` to release cached canvases.
 
 ## Optional sound
 

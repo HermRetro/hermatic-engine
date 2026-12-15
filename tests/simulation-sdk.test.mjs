@@ -560,3 +560,144 @@ test('custom climates, per-entity behaviors and rest commands work without skipp
   sim.setHour(5)
   assert.deepEqual(events, [{ type: 'hour', tick: 1, hour: 5 }])
 })
+
+test('Steep interior descents land identically regardless of the cache at the save tick', () => {
+  const map = scene([], {
+    regions: [{ ...field, bounds: { ...bounds, right: 600, bottom: 450 } }],
+    surfaces: [
+      {
+        ...floor,
+        points: [
+          [0, 100],
+          [300, 250],
+          [301, 330],
+          [600, 330],
+        ],
+      },
+      {
+        ...floor,
+        id: 'platform',
+        points: [
+          [301, 290],
+          [500, 290],
+        ],
+      },
+    ],
+  })
+  function journey(split) {
+    let sim = createSimulation(map)
+    run(sim, split, { right: true })
+    if (split) {
+      const save = sim.save()
+      sim = createSimulation(map)
+      sim.load(save)
+    }
+    run(sim, 230 - split, { right: true })
+    return sim.save()
+  }
+  const baseline = journey(0)
+  for (const split of [99, 115, 135, 150, 160, 180]) assert.deepEqual(journey(split), baseline)
+})
+
+test('A rejected climate update leaves time, state and the next weather sample intact', () => {
+  const map = scene()
+  let fail = false
+  const sim = createSimulation(map, {
+    climate() {
+      if (fail) throw Error('climate')
+      return {}
+    },
+  })
+  const past = sim.save()
+  sim.step({ right: true, waitHours: 24 })
+  const state = sim.save(),
+    weather = { ...sim.environment }
+  fail = true
+  for (const attempt of [
+    () => sim.load(past),
+    () => sim.setHour(20),
+    () => sim.step({ jump: true, waitHours: 22 }),
+  ]) {
+    assert.throws(attempt, /climate/)
+    assert.deepEqual(sim.save(), state)
+    assert.deepEqual(sim.environment, weather)
+  }
+  fail = false
+  sim.step({})
+  const fresh = createSimulation(map)
+  fresh.load(state)
+  fresh.step({})
+  assert.deepEqual(sim.environment, fresh.environment)
+})
+
+test('A steep branch cannot block a walkable fork or pull the player off a crossing', () => {
+  for (const branch of [
+    [
+      [100, 100],
+      [110, -100],
+    ],
+    [
+      [100, 100],
+      [101, -400],
+      [300, -400],
+    ],
+    [
+      [90, 300],
+      [110, -100],
+      [300, -100],
+    ],
+  ]) {
+    const fork = branch.length === 2
+    const surfaces = [
+      {
+        ...floor,
+        points: [
+          [0, 100],
+          [fork ? 100 : 400, 100],
+        ],
+      },
+      { ...floor, id: 'branch', points: branch },
+    ]
+    if (fork)
+      surfaces.push({
+        ...floor,
+        id: 'road',
+        points: [
+          [100, 100],
+          [400, 100],
+        ],
+      })
+    for (const order of [surfaces, surfaces.slice().reverse()]) {
+      const map = scene([], {
+        surfaces: order,
+        regions: [{ ...field, bounds: { ...bounds, top: -500, bottom: 400 } }],
+      })
+      const sim = createSimulation(map, { movement: { maxSlope: 1 } })
+      run(sim, 120, { right: true })
+      assert.ok(sim.player.x > 150)
+      assert.equal(sim.player.y, 100)
+    }
+  }
+})
+
+test('A nearby chest hundreds of pixels above the player stays out of reach', () => {
+  const map = scene([{ id: 'chest', kind: 'chest', x: 104, grants: ['treasure'] }], {
+    surfaces: [
+      {
+        ...floor,
+        points: [
+          [0, 100],
+          [100, 100],
+          [101, -400],
+          [300, -400],
+        ],
+      },
+    ],
+    regions: [{ ...field, bounds: { ...bounds, top: -500 } }],
+  })
+  const sim = createSimulation(map, { movement: { maxSlope: 1 } })
+  run(sim, 120, { right: true })
+  assert.ok(sim.player.x < 100)
+  assert.equal(sim.step({ use: true }), null)
+  assert.equal(sim.flags.size, 0)
+})

@@ -46,11 +46,20 @@ export function play(canvas: HTMLCanvasElement, simulation: Simulation, options:
   const player = simulation.player
   let previousX = player.x,
     previousY = player.y
+  let currentX = player.x,
+    currentY = player.y,
+    currentRegion = player.region
   // Interpolate only the draw position. Saves, prompts and hooks see real ticks.
   const pose: Player = { ...player }
   const scene: Simulation = Object.create(simulation, { player: { value: pose } })
 
   function render(alpha = 1) {
+    // A load or teleport between fixed steps must not blend unrelated scenes.
+    if (currentX !== player.x || currentY !== player.y || currentRegion !== player.region) {
+      previousX = currentX = player.x
+      previousY = currentY = player.y
+      currentRegion = player.region
+    }
     Object.assign(pose, player)
     pose.x = previousX + (player.x - previousX) * alpha
     pose.y = previousY + (player.y - previousY) * alpha
@@ -80,6 +89,9 @@ export function play(canvas: HTMLCanvasElement, simulation: Simulation, options:
           previousX = player.x
           previousY = player.y
         }
+        currentX = player.x
+        currentY = player.y
+        currentRegion = player.region
         options.onStep?.(tick, { ...buttons })
         if (action) options.onAction?.(action)
         if (paused || signal.aborted) return

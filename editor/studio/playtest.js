@@ -5,7 +5,7 @@ import { createSimulation } from '../../lib/simulation/index.js'
 import { play } from '../../lib/player/index.js'
 import { find } from './ui.js'
 
-export function playtest(doc, start, hour) {
+export function playtest(doc, start, hour, report) {
   const dialog = find('playtest')
   const game = find('game')
   const copy = structuredClone(doc)
@@ -26,6 +26,10 @@ export function playtest(doc, start, hour) {
   const player = play(game, scene, {
     root: dialog,
     art,
+    onError(error) {
+      dialog.close()
+      report(error.message)
+    },
     onFrame(sim) {
       if (region !== sim.player.region) {
         region = sim.player.region

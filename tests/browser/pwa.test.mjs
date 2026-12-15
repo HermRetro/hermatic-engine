@@ -8,6 +8,7 @@ import { extname, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
+import { icon } from '../../tools/pwa/icon.mjs'
 import { exportWeb } from '@hermretro/hermatic-engine/export/web'
 
 const types = {
@@ -46,7 +47,18 @@ async function fixture(t) {
     }
     return manifest
   }
+  const host = { clean: false, outside: false }
   const server = createServer((req, res) => {
+    if (host.clean && req.url === '/games/coast/index.html')
+      return res.writeHead(308, { Location: '/games/coast/' }).end()
+    if (host.outside && req.url === '/games/coast/icon-180.png')
+      return res.writeHead(302, { Location: '/games/bay/icon-180.png' }).end()
+    if (req.url === '/games/bay/icon-180.png')
+      return res
+        .writeHead(200, { 'Content-Type': 'image/png' })
+        .end(files.get('/games/coast/icon-180.png'))
+    if (host.clean) res.setHeader('Vary', '*')
+
     const path = req.url === '/games/coast/' ? req.url + 'index.html' : req.url
     if (!files.has(path)) return res.writeHead(404).end()
     res.writeHead(200, { 'Content-Type': types[extname(path)], 'Cache-Control': 'no-store' })
@@ -55,7 +67,7 @@ async function fixture(t) {
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   t.after(() => server.close())
-  return { root, build, url: 'http://127.0.0.1:' + server.address().port + '/games/coast/' }
+  return { host, files, root, build, url: 'http://127.0.0.1:' + server.address().port + '/games/coast/' }
 }
 
 test(
@@ -123,11 +135,17 @@ test(
     // Hold the new worker on an unrelated page while the old game is still open.
     const sibling = await context.newPage()
     await sibling.goto(new URL('/other/', url).href)
+    await page.evaluate(() => {
+      window.notified = new Promise((resolve) =>
+        window.addEventListener('hermatic:update-ready', () => resolve(true), { once: true }),
+      )
+    })
     const worker = await sibling.evaluateHandle(async (url) => {
       const registration = await navigator.serviceWorker.getRegistration(url)
       await registration.update()
       return registration.installing ?? registration.waiting
     }, url)
+    assert.equal(await page.evaluate(() => window.notified), true)
     await page.close()
     const keys = await worker.evaluate(async (worker) => {
       if (worker.state !== 'activated')
@@ -145,5 +163,88 @@ test(
     await context.setOffline(true)
     await sibling.goto(url)
     assert.equal(await sibling.title(), 'Second Light')
+  },
+)
+
+test(
+  'A clean URL host can redirect the entry under its scope and return Vary: *',
+  { timeout: 20000 },
+  async (t) => {
+    const { host, files, root, build, url } = await fixture(t)
+    host.clean = true
+    const entry = join(root, 'index.html')
+    const custom = icon(192)
+    await writeFile(join(root, 'beacon.png'), custom)
+    await writeFile(
+      entry,
+      (await readFile(entry, 'utf8')).replace(
+        '<title>First Light</title>',
+        `<title>Moon &amp; stars &#x2726; &#33;</title>
+    <meta name="theme-color" content="#229988">
+    <link rel="icon" href="./beacon.png" type="image/png" sizes="192x192">`,
+      ),
+    )
+    await build()
+    const app = JSON.parse(files.get('/games/coast/game.webmanifest'))
+    assert.equal(app.name, 'Moon & stars ✦ !')
+    assert.equal(app.theme_color, '#229988')
+    assert.equal(app.icons[0].purpose, 'any')
+    assert.deepEqual(files.get('/games/coast/icon-192.png'), custom)
+    const browser = await chromium.launch()
+    t.after(() => browser.close())
+    const context = await browser.newContext()
+    const page = await context.newPage()
+    page.setDefaultTimeout(5000)
+    await page.goto(url)
+    assert.equal(await page.locator('meta[name=theme-color]').count(), 1)
+    await page.waitForFunction(() => navigator.serviceWorker.controller)
+    await context.setOffline(true)
+    for (const path of ['index.html', '', 'index.html?from=home']) {
+      const response = await page.goto(url + path)
+      assert.equal(response.fromServiceWorker(), true)
+      await page.locator('#place').filter({ hasText: 'Wren Island' }).waitFor()
+    }
+  },
+)
+
+test(
+  'A bad update preserves the previous complete cache on integrity or scope failure',
+  { timeout: 20000 },
+  async (t) => {
+    const { host, files, root, build, url } = await fixture(t)
+    await build()
+    const browser = await chromium.launch()
+    t.after(() => browser.close())
+    const context = await browser.newContext()
+    const page = await context.newPage()
+    page.setDefaultTimeout(5000)
+    await page.goto(url)
+    await page.waitForFunction(() => navigator.serviceWorker.controller)
+    const initial = await page.evaluate(() => caches.keys())
+    const entry = join(root, 'index.html')
+    const original = await readFile(entry, 'utf8')
+    for (const issue of ['corrupted', 'outside']) {
+      await writeFile(entry, original.replace('First Light', 'Failed update ' + issue))
+      await build()
+      if (issue === 'corrupted') files.set('/games/coast/icon-192.png', Buffer.from('Unexpected bytes'))
+      host.outside = issue === 'outside'
+      await page.evaluate(async () => {
+        const registration = await navigator.serviceWorker.ready
+        await registration.update()
+        const worker = registration.installing
+        if (!worker || worker.state === 'redundant') return
+        await new Promise((resolve, reject) => {
+          worker.onstatechange = () => {
+            if (worker.state === 'redundant') resolve()
+            if (worker.state === 'installed') reject(Error('Bad install accepted'))
+          }
+        })
+      })
+      assert.deepEqual(await page.evaluate(() => caches.keys()), initial)
+    }
+    await context.setOffline(true)
+    await page.reload()
+    assert.equal(await page.title(), 'First Light')
+    await page.locator('#place').filter({ hasText: 'Wren Island' }).waitFor()
   },
 )

@@ -13,6 +13,7 @@ function status(message, error = false) {
 
 function explorer(map, region, selected, select, add) {
   const tree = find('explorer')
+  const focused = document.activeElement.dataset.item
   tree.replaceChildren()
   find('region').replaceChildren(
     ...map.world.regions.map((r) => new Option(r.name, r.id, false, r.id === region)),
@@ -21,6 +22,7 @@ function explorer(map, region, selected, select, add) {
     const section = element('section')
     const heading = element('h2', label)
     const plus = button('', () => add(table), 'plus')
+    plus.dataset.item = table
     plus.className = 'icon'
     plus.setAttribute(
       'aria-label',
@@ -30,6 +32,7 @@ function explorer(map, region, selected, select, add) {
     section.append(heading)
     for (const row of rows) {
       const item = button(row.id, () => select({ table, id: row.id }), glyph ?? row.kind)
+      item.dataset.item = JSON.stringify([table, row.id])
       item.className = 'item'
       item.setAttribute('aria-pressed', selected.table === table && selected.id === row.id)
       section.append(item)
@@ -48,6 +51,8 @@ function explorer(map, region, selected, select, add) {
     [...map.entities.values()].filter((e) => e.region === region),
   )
   group('links', 'Connections', map.world.links, 'link')
+  if (focused)
+    [...tree.querySelectorAll('button')].find((node) => node.dataset.item === focused)?.focus()
 }
 
 function diagnostics(doc) {
@@ -65,9 +70,29 @@ async function start() {
   const response = await fetch('/world.json')
   if (!response.ok) throw Error(await response.text())
   const saved = await response.json()
-  const Session = createSession(saved, compileWorld, 'hermatic:world.json')
+  const key = 'hermatic:' + response.headers.get('X-Hermatic-Session')
+  const Session = createSession(saved, compileWorld, key, { historyCharacters: 8 * 1024 * 1024 })
   const session = new Session()
-  session.restore()
+  let storageAvailable = true
+  try {
+    session.restore()
+  } catch {
+    try {
+      const raw = localStorage.getItem(key)
+      if (raw) {
+        const dialog = find('recovery')
+        dialog.oncancel = (event) => event.preventDefault()
+        find('recover').onclick = () => session.export(raw)
+        find('discard').onclick = () => {
+          localStorage.removeItem(key)
+          dialog.close()
+        }
+        dialog.showModal()
+      }
+    } catch {
+      storageAvailable = false
+    }
+  }
   let selected = { table: 'entities', id: session.doc.spawn }
   let region = session.map.entities.get(selected.id).region
   let saving = false
@@ -76,19 +101,26 @@ async function start() {
   function documentState() {
     find('undo').disabled = !session.previous.length
     find('redo').disabled = !session.future.length
-    find('save').disabled = saving || session.conflict || !session.dirty
+    find('save').disabled = saving || session.conflict || !!invalidField() || !session.dirty
     find('project').textContent = session.doc.id + (session.dirty ? ' *' : '')
   }
 
   function controls() {
     documentState()
     if (session.conflict)
-      status('Map changed on disk. Download the draft or undo to the disk version.', true)
+      status(
+        session.conflictSource
+          ? 'Map changed on disk. Download draft or undo to the disk version.'
+          : 'Map changed on disk. Download draft and reload.',
+        true,
+      )
+    else if (!storageAvailable)
+      status('Local storage unavailable. Save or download before closing.', true)
     else
       status(
         selected.table === 'surfaces'
-          ? 'Drag points to shape terrain  ·  Double-click to insert'
-          : 'Drag to pan  ·  Select a marker to edit',
+          ? 'Drag points  ·  Double-click to insert  ·  Select a marker to edit'
+          : 'Drag to pan  ·  Select a marker or terrain to edit',
       )
   }
 
@@ -114,13 +146,30 @@ async function start() {
     controls()
   }
 
+  function invalidField() {
+    return find('fields').querySelector('[aria-invalid="true"]')
+  }
+
+  function commitField() {
+    const fields = find('fields')
+    if (fields.contains(document.activeElement)) document.activeElement.blur()
+    const invalid = invalidField()
+    invalid?.focus()
+    return !invalid
+  }
+
   function select(next, center = true) {
+    if (!commitField()) {
+      find('region').value = region
+      return false
+    }
     selected = next
     render(center)
+    return true
   }
 
   function refresh(key) {
-    const structural = !key || ['id', 'region', 'surface', 'from'].includes(key)
+    const structural = !key || ['id', 'region', 'surface', 'from', 'points'].includes(key)
     render(
       ['region', 'surface', 'from', 'x', 'bounds'].includes(key),
       structural,
@@ -134,7 +183,8 @@ async function start() {
     }
   }
 
-  function change(edit, key) {
+  function change(edit, key, quiet = false) {
+    if (!key && !commitField()) return 'Correct the highlighted field first.'
     let next
     try {
       session.change((doc) => {
@@ -142,8 +192,8 @@ async function start() {
       })
     } catch (error) {
       documentState()
-      status(error.message, true)
-      return false
+      if (!quiet) status(error.message, true)
+      return error.message
     }
     if (next) selected = next
     refresh(key)
@@ -151,7 +201,7 @@ async function start() {
   }
 
   function add(table) {
-    if (change((doc) => addItem(doc, table, region, selected, view.middle()))) view.center()
+    if (change((doc) => addItem(doc, table, region, selected, view.middle())) === true) view.center()
   }
 
   function history(undo) {
@@ -159,14 +209,16 @@ async function start() {
     refresh()
   }
   find('place').onclick = () => {
+    if (!commitField()) return
     if (!session.doc.surfaces.some((s) => s.region === region)) {
       status('Add terrain to this region before placing an entity.', true)
       return
     }
     openPlacement(session.map, region, selected, view.middle(), (edit) => {
-      if (!change(edit)) return find('status').textContent
+      const result = change(edit, undefined, true)
+      if (result !== true) return result
       view.center()
-      if (!find('status').hasAttribute('data-error'))
+      if (!session.conflict && storageAvailable)
         status('Placed ' + selected.id + '. Drag its marker to move it or use Play here to try it.')
       return true
     })
@@ -177,21 +229,31 @@ async function start() {
   find('project').onclick = () => select({ table: 'world' }, false)
   find('region-add').onclick = () => add('regions')
   find('settings').onclick = () => select({ table: 'regions', id: region })
-  find('download').onclick = () => session.export()
+  find('download').onclick = () => {
+    if (commitField()) session.export()
+  }
   // Inspector fields commit on blur. Enable the button while typing so
   // clicking Save can move focus out of an otherwise pristine draft.
   find('fields').oninput = () => {
     if (!saving && !session.conflict) find('save').disabled = false
   }
   find('save').onclick = async () => {
-    if (!session.dirty) return documentState()
+    if (!commitField() || !session.dirty || session.conflict || saving) return documentState()
     saving = true
     controls()
     try {
       await session.save()
       status(session.dirty ? 'Saved. You have newer edits.' : 'Saved world.json')
     } catch (error) {
-      status(error.message, true)
+      if (session.conflict) {
+        try {
+          const latest = await fetch('/world.json')
+          if (latest.ok) session.markConflict(await latest.json())
+        } catch {
+          // Keep saving disabled until a valid disk version can be reloaded.
+        }
+        controls()
+      } else status(error.message, true)
     } finally {
       saving = false
       documentState()
@@ -199,8 +261,11 @@ async function start() {
   }
   find('play').onclick = () => run()
   function run(entity) {
+    if (!commitField()) return
     try {
-      playtest(session.doc, entity, find('hour').valueAsNumber)
+      playtest(session.doc, entity ? selected.id : undefined, find('hour').valueAsNumber, (message) =>
+        status(message, true),
+      )
     } catch (error) {
       status(error.message, true)
     }

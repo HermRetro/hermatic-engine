@@ -34,7 +34,7 @@ Engine tools run on macOS and Linux. Players need only the exported game and a c
 | `npm run build:portable` | Single local HTML file                     | Share the exported HTML with desktop browser users, including Windows |
 | `npm run build:webview`  | HTML and relative assets                   | Bundle the dist directory in a platform-specific shell                |
 
-Each command replaces the game's `dist/`. Portable builds inline bundled assets. Keep runtime fetches, external fonts and remote services out of a truly offline game. Webview output needs a shell that serves local modules. Platform SDKs, signing, store submission and console certification are separate. [Keyboard, touch, gamepad and input recording](docs/controls.md) work through the same player.
+Each command replaces the game's `dist/`. Portable builds inline bundled assets. Keep runtime fetches, external fonts and remote services out of a truly offline game. Use game-specific save keys. Local HTML storage can be shared or lost when moving the file. A hosted game or PWA is preferable for persistent saves. Webview output needs a shell that serves modules over an app origin such as an embedded HTTPS handler. Opening its HTML with a file URL can block module loading. Platform SDKs, signing, store submission and console certification are separate. [Keyboard, touch, gamepad and input recording](docs/controls.md) work through the same player.
 
 ## Extend the engine
 

@@ -1,5 +1,7 @@
 import type { CompiledWorld, PlacedEntity } from '../world/types.ts'
 import type { Action, Behavior, Context, Environment, SimulationOptions } from './types.ts'
+import { heroSize } from '../../engine/physics/collision.js'
+import { defaultRadius } from '../world/spatial.ts'
 import { rewards } from '../world/traits.ts'
 
 function unavailable(when: PlacedEntity['when'], environment: Environment) {
@@ -72,6 +74,8 @@ export function resolver(map: CompiledWorld, options: SimulationOptions) {
     let distance = Infinity
     for (const entity of near) {
       if (entity.surface !== state.player.ground && !joined(map, entity.surface, state.player.ground!))
+        continue
+      if (Math.abs(entity.y - state.player.y) > heroSize.height + (entity.radius ?? defaultRadius))
         continue
       const dx = Math.abs(entity.x - state.player.x)
       const action = resolve(

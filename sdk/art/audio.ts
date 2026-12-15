@@ -89,6 +89,7 @@ export function createAudio(context: AudioContext) {
   }
 
   function play(cue: Cue, options: CueOptions = {}) {
+    if (typeof cue === 'string' && !Object.hasOwn(cues, cue)) return false
     const tones = typeof cue === 'string' ? cues[cue] : cue
     if (!tones?.length || tones.length > 64 || tones.some((hz) => !(hz > 0 && hz <= 20000))) return false
     const step = cue === 'step'

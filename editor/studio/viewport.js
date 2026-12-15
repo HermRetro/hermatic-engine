@@ -107,28 +107,57 @@ export function viewport(select, change) {
     canvas.setPointerCapture(event.pointerId)
     const scale = canvas.width / canvas.clientWidth
     const cursor = cursorAt(event)
+    const radius = event.pointerType === 'touch' ? Math.max(10, 22 * scale) : 10
+    drag = { event, x, y, scale }
     if (selection.table === 'surfaces') {
       const { points } = sim.map.surfaces.get(selection.id)
-      const index = points.findIndex(
-        ([x, y]) => Math.abs(x - cursor.x) < 8 && Math.abs(y - cursor.y) < 8,
-      )
-      drag = { event, x, y, scale }
-      if (index >= 0) Object.assign(drag, { index, points: points.slice() })
-      return
+      let closest = radius
+      let index = -1
+      for (const [i, [x, y]] of points.entries()) {
+        const distance = Math.hypot(x - cursor.x, y - cursor.y)
+        if (distance < closest) {
+          closest = distance
+          index = i
+        }
+      }
+      if (index >= 0) {
+        Object.assign(drag, { index, points: points.slice() })
+        return
+      }
     }
-    const { entities } = sim.map.query(region, {
-      left: cursor.x - 10,
-      right: cursor.x + 10,
-      top: cursor.y - 8,
-      bottom: cursor.y + 36,
+    const { entities, surfaces } = sim.map.query(region, {
+      left: cursor.x - radius,
+      right: cursor.x + radius,
+      top: cursor.y - radius,
+      bottom: cursor.y + Math.max(radius, 36),
     })
+    const distance = (e) => Math.hypot(e.x - cursor.x, e.y - cursor.y - 10)
     const entity = entities
-      .filter((e) => Math.abs(e.x - cursor.x) <= 10 && e.y >= cursor.y - 8 && e.y <= cursor.y + 36)
-      .sort((a, b) => Math.abs(a.x - cursor.x) - Math.abs(b.x - cursor.x))[0]
-    drag = { event, x, y, scale, entity, position: entity?.x }
+      .filter(
+        (e) =>
+          Math.abs(e.x - cursor.x) <= radius &&
+          e.y >= cursor.y - radius &&
+          e.y <= cursor.y + Math.max(36, radius),
+      )
+      .sort((a, b) => distance(a) - distance(b))[0]
+    if (entity) Object.assign(drag, { entity, position: entity.x })
+    else if (selection.table !== 'surfaces') {
+      const height = (s) => Math.abs(heightAt(s, cursor.x) - cursor.y)
+      drag.surface = surfaces
+        .filter(
+          (s) => cursor.x >= s.points[0][0] && cursor.x <= s.points.at(-1)[0] && height(s) < radius,
+        )
+        .sort((a, b) => height(a) - height(b))[0]
+    }
   }
   canvas.onpointermove = (event) => {
     if (!drag || event.pointerId !== drag.event.pointerId) return
+    if (
+      !drag.moved &&
+      Math.hypot(event.clientX - drag.event.clientX, event.clientY - drag.event.clientY) < 4
+    )
+      return
+    drag.moved = true
     const dx = (event.clientX - drag.event.clientX) * drag.scale
     const dy = (event.clientY - drag.event.clientY) * drag.scale
     if (drag.points) {
@@ -145,17 +174,18 @@ export function viewport(select, change) {
   }
   canvas.onpointerup = (event) => {
     if (!drag || event.pointerId !== drag.event.pointerId) return
-    const { entity, position, points } = drag
+    const { entity, position, points, moved, surface } = drag
     drag = null
-    if (points) {
+    if (!moved && surface) select({ table: 'surfaces', id: surface.id }, false)
+    if (points && moved) {
       const ok = change((doc) => {
         doc.surfaces.find((s) => s.id === selection.id).points = points
       })
-      if (!ok) paint()
+      if (ok !== true) paint()
       return
     }
     if (!entity) return
-    select({ table: 'entities', id: entity.id }, false)
+    if (!select({ table: 'entities', id: entity.id }, false)) return paint()
     if (entity.x !== position)
       change((doc) => {
         doc.entities.find((e) => e.id === entity.id).x = position

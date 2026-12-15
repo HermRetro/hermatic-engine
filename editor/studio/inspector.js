@@ -94,6 +94,7 @@ export function inspect(world, selection, change, run) {
   const { table, id } = selection
   const row = (doc) => (table === 'world' ? doc : doc[table].find((item) => item.id === id))
   const current = row(world)
+  const focused = document.activeElement.dataset.field
   container.replaceChildren(element('h3', names[table]))
   function field(
     label,
@@ -101,6 +102,7 @@ export function inspect(world, selection, change, run) {
     { options, type = 'text', placeholder, parent = container, lines, suggestions } = {},
   ) {
     const node = element(options ? 'select' : lines > 1 ? 'textarea' : 'input')
+    node.dataset.field = key
     const value = current[key]
     if (options) {
       for (const option of options) node.add(new Option(option || 'Always', option))
@@ -123,8 +125,44 @@ export function inspect(world, selection, change, run) {
     if (lines > 1) wrapper.className = 'block'
     wrapper.append(node)
     parent.append(wrapper)
+    const error = element('small')
+    error.id = 'error-' + key
+    error.setAttribute('data-error', '')
+    error.setAttribute('role', 'alert')
+    parent.append(error)
+    node.setAttribute('aria-describedby', error.id)
+    function resetError() {
+      error.textContent = ''
+      node.removeAttribute('aria-invalid')
+    }
+    node.onkeydown = (event) => {
+      if (event.key === 'Escape' && node.hasAttribute('aria-invalid')) {
+        node.value = previous
+        resetError()
+        node.blur()
+      }
+      if (event.key === 'Tab' && key === 'id') {
+        // Changing the ID replaces the form during blur. Preserve the user's
+        // tab destination even when the browser hasn't focused it yet.
+        const next = node.value !== previous && !event.shiftKey
+        if (next) {
+          event.preventDefault()
+          node.blur()
+          const fields = container.querySelectorAll('[data-field]')
+          ;(node.isConnected ? node : fields[1])?.focus()
+        }
+      }
+    }
     node.onchange = () => {
-      const ok = change((doc) => {
+      const otherError = container.querySelector('[aria-invalid="true"]')
+      if (otherError && otherError !== node) {
+        if (type === 'checkbox') node.checked = !!previous
+        else node.value = previous
+        otherError.focus()
+        return
+      }
+      resetError()
+      const result = change((doc) => {
         const target = row(doc)
         if (type === 'checkbox') target[key] = node.checked
         else if (node.validity.badInput) throw Error('Enter a valid number.')
@@ -141,9 +179,15 @@ export function inspect(world, selection, change, run) {
           target.x = Math.max(points[0][0], Math.min(points.at(-1)[0], target.x))
         }
       }, key)
-      if (ok) previous = type === 'checkbox' ? node.checked : node.value
-      else if (type === 'checkbox') node.checked = !!previous
-      else node.value = previous
+      if (result === true) previous = type === 'checkbox' ? node.checked : node.value
+      else {
+        error.textContent = result
+        if (type === 'checkbox') node.checked = !!previous
+        else if (lines) {
+          node.setAttribute('aria-invalid', 'true')
+          find('save').disabled = true
+        } else node.value = previous
+      }
     }
   }
 
@@ -151,6 +195,7 @@ export function inspect(world, selection, change, run) {
   if (table === 'world') {
     field('Seed', 'seed', { type: 'number' })
     field('Spawn', 'spawn', { options: world.entities.map((e) => e.id) })
+    restoreFocus()
     return
   }
   if (table === 'entities') {
@@ -180,6 +225,7 @@ export function inspect(world, selection, change, run) {
     field('Region', 'region', { options: world.regions.map((r) => r.id) })
     field('Style', 'style', { options: ['ground', 'deck', 'stone'] })
     field('Points [x, y]', 'points', { lines: 12 })
+    pointTools(container, current, (edit) => change((doc) => edit(row(doc).points)))
   } else if (table === 'regions') {
     field('Name', 'name')
     field('Kind', 'kind', { options: ['outdoor', 'interior'] })
@@ -191,6 +237,11 @@ export function inspect(world, selection, change, run) {
     field('To', 'to', { options })
     field('Two-way', 'bidirectional', { type: 'checkbox' })
   }
+  function restoreFocus() {
+    if (focused)
+      container.querySelector('[data-field="' + focused + '"]')?.focus({ preventScroll: true })
+  }
+  restoreFocus()
   if (table === 'entities' && world.spawn === id) return
   const remove = button('Remove', () =>
     change((doc) => {
@@ -199,4 +250,33 @@ export function inspect(world, selection, change, run) {
   )
   remove.className = 'remove'
   container.append(remove)
+}
+
+// Offer touch and keyboard users the same point edits as the canvas.
+function pointTools(container, { points }, edit) {
+  const choice = element('select')
+  const label = element('label', 'Point')
+  choice.setAttribute('aria-label', 'Point')
+  const insert = button('Insert after', () =>
+    edit((draft) => {
+      const index = choice.selectedIndex
+      const [x, y] = draft[index]
+      const [right, bottom] = draft[index + 1]
+      draft.splice(index + 1, 0, [(x + right) / 2, (y + bottom) / 2])
+    }),
+  )
+  const remove = button('Remove point', () =>
+    edit((draft) => {
+      draft.splice(choice.selectedIndex, 1)
+    }),
+  )
+  points.forEach(([x, y], i) => choice.add(new Option(i + 1 + ' · ' + x + ', ' + y)))
+  choice.onchange = () => {
+    const index = choice.selectedIndex
+    insert.disabled = index === points.length - 1
+    remove.disabled = index === 0 || index === points.length - 1
+  }
+  choice.onchange()
+  label.append(choice)
+  container.append(label, insert, remove)
 }

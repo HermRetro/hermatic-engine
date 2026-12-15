@@ -1,3 +1,4 @@
+import { projectLimit } from '../world-file.mjs'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { createHash, timingSafeEqual } from 'node:crypto'
@@ -12,7 +13,9 @@ export async function listen(factory, port, token) {
     throw Error('HTTP requires HERMATIC_MCP_TOKEN with at least 32 non-whitespace characters')
   const expected = digest('Bearer ' + token)
   const checkHost = localhostHostValidation()
-  const handle = toNodeHandler(createMcpHandler(factory), { maxRequestBodySize: 1024 * 1024 })
+  const handle = toNodeHandler(createMcpHandler(factory), {
+    maxRequestBodySize: projectLimit + 1024 * 1024,
+  })
   const server = createServer(async (req, res) => {
     if (!checkHost(req, res)) return
     if (req.url !== '/mcp') return res.writeHead(404).end()

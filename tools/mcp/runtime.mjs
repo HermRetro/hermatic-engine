@@ -67,9 +67,9 @@ export function registerRuntime(tool, store, { simulation: hooks, config, readOn
   tool(
     'game_explore',
     'Find a replayable walking route to an entity, including prerequisites and doors. Use game_playtest for jumps or timed gates.',
-    { name, target: z.string() },
-    async ({ name, target }) => {
-      const map = await load(name)
+    { name, world: draft, target: z.string() },
+    async ({ name, target, world }) => {
+      const map = world ? compileWorld(bounded(world)) : await load(name)
       return explore(map, target, projectOptions(map.world, { simulation: hooks }).simulation)
     },
   )
@@ -104,7 +104,7 @@ export function registerRuntime(tool, store, { simulation: hooks, config, readOn
   tool(
     'game_benchmark',
     'Measure CPU simulation time on this host. Rendering excluded.',
-    { name, seconds: z.number().int().min(1).max(600).optional() },
+    { name, world: draft, seconds: z.number().int().min(1).max(600).optional() },
     async (args) => {
       const map = args.world ? compileWorld(bounded(args.world)) : await load(args.name)
       return measure(map, projectOptions(map.world, { simulation: hooks }).simulation, args.seconds)
@@ -129,7 +129,7 @@ export function registerRuntime(tool, store, { simulation: hooks, config, readOn
         return withLock(resolve(root, 'world.json'), async () => {
           const current = await store.read(args.name)
           if (current.revision !== args.revision)
-            throw new ProjectError('Project changed. Reopen before exporting.')
+            throw new ProjectError('Project changed. Reopen before exporting.', 'CONFLICT')
           compileWorld(current.world)
           const dist = lstatSync(resolve(root, 'dist'), { throwIfNoEntry: false })
           if (dist && !dist.isDirectory()) throw new ProjectError('Expected a regular build directory')
@@ -147,7 +147,7 @@ export function registerRuntime(tool, store, { simulation: hooks, config, readOn
             logLevel: 'silent',
             alias,
           })
-          return { files, ...payload(files, root), revision: current.revision }
+          return { files, ...payload(files, root, args.target), revision: current.revision }
         })
       },
       'replace',

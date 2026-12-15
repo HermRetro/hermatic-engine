@@ -26,6 +26,7 @@ export function calendar(seed: number, daySeconds = 240, climate?: SimulationOpt
     rainIntensity: 0,
     tide: 0,
   }
+  const candidate = climate ? { ...environment } : environment
   let start = 0
   let end = 0
   const fade = Math.max(1, period / 96)
@@ -34,29 +35,37 @@ export function calendar(seed: number, daySeconds = 240, climate?: SimulationOpt
     const day = Math.floor(clock / period)
     const time = clock % period
     const hour = (time / period) * 24
+    let nextStart = start,
+      nextEnd = end
     if (day !== environment.day) {
       const daily = mix(seed, day)
       const length = Math.round((2 + (daily % 7)) * (period / 24))
-      start = Math.floor((mix(daily, 1) / 0x100000000) * (period - length + 1))
-      end = start + length
+      nextStart = Math.floor((mix(daily, 1) / 0x100000000) * (period - length + 1))
+      nextEnd = nextStart + length
     }
-    environment.day = day
-    environment.hour = hour
-    environment.night = hour < 6 || hour >= 18
-    const wet = time >= start && time < end
-    environment.weather = wet ? 'rain' : 'clear'
-    environment.rainIntensity = wet ? Math.min(1, (time - start + 1) / fade, (end - time) / fade) : 0
-    environment.tide = 1 - Math.abs((hour % 12) - 6) / 6
+    candidate.day = day
+    candidate.hour = hour
+    candidate.night = hour < 6 || hour >= 18
+    const wet = time >= nextStart && time < nextEnd
+    candidate.weather = wet ? 'rain' : 'clear'
+    candidate.rainIntensity = wet
+      ? Math.min(1, (time - nextStart + 1) / fade, (nextEnd - time) / fade)
+      : 0
+    candidate.tide = 1 - Math.abs((hour % 12) - 6) / 6
     if (climate) {
-      const overrides = climate(environment)
-      environment.night = overrides.night ?? environment.night
-      environment.weather = overrides.weather ?? environment.weather
-      environment.tide = overrides.tide ?? environment.tide
-      environment.rainIntensity =
-        environment.weather === 'rain'
-          ? (overrides.rainIntensity ?? (wet ? environment.rainIntensity : 1))
+      const overrides = climate(candidate)
+      candidate.night = overrides.night ?? candidate.night
+      candidate.weather = overrides.weather ?? candidate.weather
+      candidate.tide = overrides.tide ?? candidate.tide
+      candidate.rainIntensity =
+        candidate.weather === 'rain'
+          ? (overrides.rainIntensity ?? (wet ? candidate.rainIntensity : 1))
           : 0
     }
+    // Publish only after a custom provider has completed successfully.
+    if (climate) Object.assign(environment, candidate)
+    start = nextStart
+    end = nextEnd
   }
 
   function setHour(hour: number) {

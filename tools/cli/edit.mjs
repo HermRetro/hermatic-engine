@@ -1,10 +1,11 @@
 import { lstatSync, readFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
-import { limit, localRequest, writeMap } from '../world-file.mjs'
+import { projectLimit as limit, localRequest, writeMap } from '../world-file.mjs'
 import { compileWorld } from '../project.mjs'
 
 const studio = fileURLToPath(new URL('../../editor/studio/', import.meta.url))
@@ -50,7 +51,7 @@ async function save(request, file) {
   }
   const { doc, previous } = JSON.parse(Buffer.concat(chunks).toString())
   checkFile(file)
-  writeMap(file, doc, previous, compileWorld)
+  writeMap(file, doc, previous, compileWorld, limit)
 }
 
 export async function startEditor({ world = 'world.json', config } = {}, root = process.cwd()) {
@@ -58,6 +59,7 @@ export async function startEditor({ world = 'world.json', config } = {}, root = 
   if (resolve(root, world) !== file) throw Error('Edit only the project root world.json')
   checkFile(file)
   compileWorld(JSON.parse(readFileSync(file, 'utf8')))
+  const sessionId = randomUUID()
   const files = await assets(config && resolve(root, config))
   const server = createServer(async (req, res) => {
     function send(status, content, type = 'text/plain') {
@@ -82,13 +84,15 @@ export async function startEditor({ world = 'world.json', config } = {}, root = 
       if (req.method !== 'GET') return send(405, 'GET required')
       if (req.url === '/world.json') {
         checkFile(file)
+        res.setHeader('X-Hermatic-Session', sessionId)
         return send(200, readFileSync(file), 'application/json')
       }
       const asset = files.get(req.url)
       if (!asset) return send(404, 'Unknown file')
       send(200, asset[1], asset[0])
     } catch (error) {
-      send(400, error.message)
+      const status = error.code === 'CONFLICT' ? 409 : error.code === 'BUSY' ? 423 : 400
+      send(status, error.message)
     }
   })
   server.listen(0, '127.0.0.1')

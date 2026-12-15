@@ -63,11 +63,12 @@ async function browserScene(sim, { x, y, region, low, config, phone, panorama },
       'Chromium did not launch. Run npm run setup on the engine host and verify browser dependencies.',
     )
   })
+  let timeout
   try {
     const page = await browser.newPage({ offline: true })
     await page.addScriptTag({ content: output.find((item) => item.type === 'chunk').code })
     const width = panorama ? 1920 : phone ? 280 : 480
-    const image = await page.evaluate(
+    const image = page.evaluate(
       ({ world, save, view, width, quality, measure }) => {
         const { buildWorld, createSimulation, createRenderer, projectOptions, settings } =
           window.Hermatic
@@ -117,8 +118,15 @@ async function browserScene(sim, { x, y, region, low, config, phone, panorama },
         view: x === undefined ? null : { x: +x, y: +y, region: region ?? sim.player.region },
       },
     )
-    return image
+    const deadline = new Promise((_, reject) => {
+      timeout = setTimeout(
+        () => reject(new ProjectError('Capture exceeded 60 seconds. Check game rendering hooks.')),
+        60000,
+      )
+    })
+    return await Promise.race([image, deadline])
   } finally {
+    clearTimeout(timeout)
     await browser.close()
   }
 }

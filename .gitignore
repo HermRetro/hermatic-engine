@@ -18,3 +18,4 @@ __pycache__/
 !.env.example
 *.hermatic-lock/
 .hermatic/
+.hermatic-build-*/
