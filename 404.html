@@ -140,12 +140,6 @@
         <div id="stats"></div>
         <div id="choices"><button id="resume">Continue</button><button id="again">New game</button></div>
       </dialog>
-      <button id="travel" aria-keyshortcuts="E">
-        <svg viewBox="0 0 16 16">
-          <path d="M7 0h2v2h5v1h1v1h1v1h-1v1h-1v1H9v2h4v5H9v2H7v-2H2v-1H1v-1H0v-1h1v-1h1V9h5V7H3V2h4Z" />
-        </svg>
-        <b>Explore</b>
-      </button>
       <div class="pad climb">
         <button
           data-key="up"
@@ -170,6 +164,7 @@
         </button>
       </div>
       <div class="pad jump">
+        <button data-key="use" aria-keyshortcuts="E" hidden></button>
         <button
           data-key="drop"
           aria-label="Descend or interact"

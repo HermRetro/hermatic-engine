@@ -143,40 +143,6 @@ svg {
   letter-spacing: 0.01em;
   font-weight: 400;
 }
-#travel {
-  position: absolute;
-  bottom: 6.5%;
-  left: 50%;
-  transform: translateX(-50%);
-  background: var(--amber);
-  color: #241d36;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 1.8cqh;
-  white-space: nowrap;
-  padding: 0 4cqh;
-  height: 9.35cqh;
-  border-radius: 0.48cqh;
-  box-shadow:
-    0 0.78cqh #ac6852,
-    0 1.44cqh #101329,
-    0 2cqh 3cqh #090d292e;
-  font:
-    700 3.25cqh system-ui,
-    sans-serif;
-}
-#travel svg {
-  height: 3.6cqh;
-  width: 3.6cqh;
-}
-#travel:hover {
-  filter: brightness(1.09);
-}
-#travel:active {
-  transform: translate(-50%, 0.65cqh);
-  box-shadow: 0 0.4cqh #11152c;
-}
 .pad {
   z-index: 2;
   position: absolute;
@@ -241,17 +207,6 @@ svg {
   font-size: min(7.05cqw, 4.8cqh);
   top: 39%;
 }
-#scene.phone #travel {
-  font-size: 4.1cqw;
-  height: min(12.6cqw, 9cqh);
-  padding: 0 5.4cqw;
-  bottom: 18%;
-  gap: 1.5cqw;
-}
-#scene.phone #travel svg {
-  width: 5.1cqw;
-  height: 5.1cqw;
-}
 #scene.phone .pad {
   bottom: var(--pad-bottom);
   gap: 2.5cqw;
@@ -314,6 +269,23 @@ svg {
 .phone .pad button svg {
   width: 7cqw;
   height: 7cqw;
+}
+/* Touch actions share the down-arrow slot, keeping Jump under the same thumb. */
+.pad [data-key='use'] {
+  display: none;
+}
+@media (any-pointer: coarse) {
+  .pad [data-key='use']:not([hidden]) {
+    display: flex;
+    color: var(--amber);
+    border-color: currentColor;
+    text-transform: none;
+    min-width: 56px;
+    font-size: clamp(12px, min(3cqw, 1.9cqh), 16px);
+  }
+  .pad [data-key='use']:not([hidden]) + [data-key='drop'] {
+    display: none;
+  }
 }
 @media (pointer: coarse) {
   .pad button span {
@@ -483,15 +455,6 @@ svg {
   z-index: 3;
 }
 
-#travel {
-  z-index: 2;
-  min-width: 31cqh;
-  max-width: 42cqw;
-  padding: 0 2cqh;
-}
-#travel b {
-  font-weight: 700;
-}
 #scene .climb {
   bottom: max(17%, calc(6.4% + 50px));
 }
@@ -499,21 +462,8 @@ svg {
   bottom: calc(var(--pad-bottom) + 17cqw);
   height: auto;
 }
-#scene.phone #travel {
-  min-width: 36cqw;
-  max-width: 64cqw;
-  bottom: 17%;
-  padding: 0 3cqw;
-}
-#game {
-  cursor: crosshair;
-}
 #scene.phone #time {
   font-size: min(3.75cqw, 2.4cqh);
-}
-#scene #travel[hidden],
-#scene .climb[hidden] {
-  display: none;
 }
 @media (max-aspect-ratio: 1/1) {
   #scene.phone .pad:not(.climb) {

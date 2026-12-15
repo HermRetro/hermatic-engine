@@ -80,9 +80,6 @@ export function controls(restart, pause, map) {
   }
   return {
     clear,
-    interact() {
-      taps.add('use')
-    },
     read() {
       let move = frames > 0 ? direction : null
       for (const key of held.values()) if (key === 'left' || key === 'right') move = key

@@ -2,7 +2,7 @@ import { $, motion } from '../shared.js'
 import { currentFrame, idleUpdate } from '../character/girl.js'
 import { sunset, shiftSky } from '../scene/sunset.js'
 import { ledges, coinX, coinY } from './atlas.js'
-import { visibleCoin, walkTo } from './game.js'
+import { visibleCoin } from './game.js'
 import { terrain } from './terrain.js'
 import { effects } from './effects.js'
 import { landscape } from './landscape.js'
@@ -38,9 +38,6 @@ export function resize(game, variant, reset = false) {
   avatar.style.width = avatar.style.height = size + 'px'
   frame = spark = null
   view.warp = -1
-}
-export function tap(game, offset) {
-  walkTo(game, view.x + (offset * layout.W) / layer.clientWidth)
 }
 export function paint(g, dt, event) {
   const { W, H, phone } = layout

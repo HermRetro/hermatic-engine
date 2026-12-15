@@ -52,14 +52,10 @@ export function newGame() {
     ),
     cabin: false,
     quiet: 0,
-    target: null,
-    tour: null,
-    waiting: 0,
     checkpoint: start,
     phase: 'playing',
     started: false,
     elapsed: 0,
-    delay: 0,
     notice: '',
     duration: 0,
     bells: 0,
@@ -76,7 +72,6 @@ function announce(g, label) {
   g.duration = 1.7
 }
 function arrive(g, p) {
-  cancelTravel(g)
   g.cabin = false
   g.quiet = 0
   g.hero = spawn(p)
@@ -102,18 +97,11 @@ function feature(g) {
 }
 export function action(g) {
   if (atCabin(g)) return g.cabin ? 'Leave' : 'Enter'
-  const shaft = nearbyLadder(g.hero)
-  if (shaft) return g.hero.ground === shaft.top ? 'Descend' : 'Climb'
   const p = feature(g)
   if (!p) return null
-  if (p.id === summit.id)
-    return g.carts.size < 3
-      ? 'Cartridges ' + g.carts.size + '/3'
-      : g.restored
-        ? 'Observatory'
-        : 'Restore'
-  if (p.bell) return g.bells & p.bell ? 'Lit' : 'Ring'
-  if (p.cart === 2 && g.bells !== 3) return 'Bells ' + Number(!!g.bells) + '/2'
+  if (p === summit) return g.carts.size < 3 ? 'Check' : g.restored ? 'Finish' : 'Restore'
+  if (p.bell) return g.bells & p.bell ? null : 'Ring'
+  if (p.cart === 2 && g.bells !== 3) return 'Check'
   if (p.door !== null) return 'Enter'
 
   return null
@@ -155,61 +143,7 @@ function interact(g) {
 }
 
 export const speed = 196
-export function cancelTravel(g) {
-  g.tour = null
-  g.waiting = 0
-  g.target = null
-}
-export function walkTo(g, x) {
-  cancelTravel(g)
-  if (g.hero.climbing) return
-  const path = paths.get(g.trail)
-  g.target = clamp(x, path[0].x, path.at(-1).x)
-}
-export function explore(g) {
-  if (g.tour || g.target !== null) {
-    cancelTravel(g)
-    return
-  }
-  if (g.hero.climbing) return
-  if (g.trail) {
-    const path = paths.get(g.trail)
-    walkTo(g, g.hero.dir < 0 ? path[0].x : path.at(-1).x)
-    return
-  }
-  // Beyond the lake, lead to the next junction in the direction of travel.
-  if (g.hero.x < -165 || g.hero.x > 2255) {
-    const route = paths.get('')
-    const options = route.filter(
-      (p) => p.camp || p.bell || p.door !== null || p === summit || shafts.some((s) => s.x === p.x),
-    )
-    const ahead = g.hero.dir > 0 ? options : options.reverse()
-    const next = ahead.find((p) => (p.x - g.hero.x) * g.hero.dir > 32)
-    walkTo(g, next?.x ?? (g.hero.dir > 0 ? summit.x : route[0].x))
-    return
-  }
-  const outward = [
-    [252, 1.1],
-    [627, 1.3],
-    [poolX, 3.4],
-    [1928, 2.2],
-    [2218, 1.4],
-  ]
-  g.tour = outward
-    .filter(([x]) => x > g.hero.x + 22)
-    .concat([
-      [cabinX, 2.4],
-      [78, 0],
-    ])
-}
-function guide(g) {
-  if (!g.tour || g.target !== null) return
-  g.waiting -= step
-  if (atCabin(g) && !g.cabin && g.waiting < 1.8 && g.waiting > 0.25) interact(g)
-  if (g.waiting > 0) return
-  if (g.tour.length) [g.target, g.waiting] = g.tour.shift()
-  else cancelTravel(g)
-}
+
 function climb(h, shaft) {
   h.x = shaft.x
   h.climbing = h.ground === shaft.top ? shaft.bottom : shaft.top
@@ -232,15 +166,13 @@ function move(g, input) {
     }
     return
   }
-  const direction =
-    g.target === null ? Number(!!input.right) - Number(!!input.left) : Math.sign(g.target - h.x)
-  const pace = g.tour ? (g.target === cabinX ? 210 : 182) : speed
+  const direction = Number(!!input.right) - Number(!!input.left)
   if (direction) {
     h.dir = direction
     if (h.vx * direction <= 0) h.vx = direction * 104
   }
   const push = (direction ? 2000 : 4800) * step
-  h.vx += clamp(direction * pace - h.vx, -push, push)
+  h.vx += clamp(direction * speed - h.vx, -push, push)
   h.buffer = input.jump ? 0.115 : Math.max(0, h.buffer - step)
   h.landing = Math.max(0, h.landing - step)
   if (h.buffer > 0 && h.ground) {
@@ -250,14 +182,8 @@ function move(g, input) {
   }
   const route = paths.get(g.trail)
   const x = clamp(h.x + h.vx * step, route[0].x, route.at(-1).x)
-  if (g.target !== null && (x - g.target) * (h.x - g.target) <= 0) {
-    h.x = g.target
-    g.target = null
-    h.vx = 0
-  } else {
-    if (h.x === x) h.vx = 0
-    h.x = x
-  }
+  if (h.x === x) h.vx = 0
+  h.x = x
   const floor = floorAt(h.x, g.trail)
   if (!h.ground) {
     h.vy = Math.min(540, h.vy + (h.vy < 0 && !input.held ? 2100 : 960) * step)
@@ -320,13 +246,13 @@ function discover(g) {
 }
 export function advance(g, input) {
   if (g.phase === 'won') return
-  const manual = input.left || input.right || input.jump || input.drop || input.upTap || input.use
-  if (manual) cancelTravel(g)
-  if (!g.started && !manual && !g.tour && g.target === null && !input.up) return
-  g.started = true
+  if (!g.started) {
+    const moving = input.left || input.right || input.jump || input.drop || input.upTap || input.up
+    if (!moving && !(input.use && (action(g) || nearbyLadder(g.hero)))) return
+    g.started = true
+  }
   if (!g.restored) g.elapsed += step
   g.duration = Math.max(0, g.duration - step)
-  guide(g)
   const shaft = nearbyLadder(g.hero)
   if (
     shaft &&

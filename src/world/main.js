@@ -1,8 +1,8 @@
 import { $, all, motion } from '../shared.js'
-import { newGame, advance, action, respawn, step, nearbyLadder, explore } from './game.js'
+import { newGame, advance, action, respawn, step, nearbyLadder } from './game.js'
 import { regions, totalCoins } from './atlas.js'
 import { controls } from './controls.js'
-import { paint, resize, tap } from './render.js'
+import { paint, resize } from './render.js'
 import { chart } from './map.js'
 
 const scene = $('#scene'),
@@ -83,10 +83,10 @@ function update() {
   if (timer.textContent !== time) timer.textContent = time
   const count = game.coins.size + '/' + totalCoins
   if ($('#counter').textContent !== count) $('#counter').textContent = count
-  const use = game.tour || game.target !== null ? 'Stop' : action(game) || 'Explore'
-  const button = $('#travel')
-  button.hidden = !!panel || !!h.climbing
-  if (button.querySelector('b').textContent !== use) button.querySelector('b').textContent = use
+  const use = panel ? null : action(game)
+  const button = $('[data-key="use"]')
+  button.hidden = !use
+  if (use && button.textContent !== use) button.textContent = use
   $('.climb').hidden = !nearbyLadder(h) || !h.ground?.ladder
   const night = $('#night')
   const title = scene.classList.contains('night') ? 'Sunset' : 'Moonlight'
@@ -107,12 +107,7 @@ function loop(ms) {
     let event
     accumulator += dt
     while (accumulator + 1e-9 >= step) {
-      const command = input.read()
-      if (command.use && (game.tour || game.target !== null || !action(game))) {
-        explore(game)
-        command.use = false
-      }
-      event = advance(game, command) ?? event
+      event = advance(game, input.read()) ?? event
       accumulator -= step
     }
     if (!motion.matches || game.started || event) paint(game, dt, event)
@@ -139,16 +134,6 @@ motion.addEventListener('change', () => refresh())
 $('#night').onclick = () => {
   theme = scene.classList.contains('night') ? 0 : 1
   refresh()
-}
-$('#travel').onpointerdown = (e) => e.preventDefault()
-$('#travel').onclick = () => {
-  input.clear()
-  input.interact()
-}
-$('#game').onclick = (e) => {
-  if (panel || game.hero.climbing) return
-  input.clear()
-  tap(game, e.offsetX)
 }
 $('#pause').onclick = pause
 $('#map').onclick = map

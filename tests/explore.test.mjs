@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { newGame, advance, respawn, percent, walkTo, explore } from '../src/world/game.js'
-import { ledges, shafts, mainTrail, camps, start, summit } from '../src/world/atlas.js'
+import { newGame, advance, respawn, percent, action } from '../src/world/game.js'
+import { ledges, shafts, mainTrail, camps, start, summit, cabinX, poolX } from '../src/world/atlas.js'
 
 test('The entire world and both ends of every side trail are connected on foot', () => {
   const g = newGame()
   function walk(x) {
-    walkTo(g, x)
-    for (let j = 0; j < 2600 && g.target !== null; j++) advance(g, {})
-    assert.equal(g.hero.x, x)
+    const input = g.hero.x < x ? { right: true } : { left: true }
+    for (let j = 0; j < 2600 && Math.abs(g.hero.x - x) > 4; j++) advance(g, input)
+    for (let j = 0; j < 6; j++) advance(g, {})
+    assert.ok(Math.abs(g.hero.x - x) <= 4, `Missed ${x} at ${g.hero.x}`)
+    assert.equal(g.hero.vx, 0)
     assert.ok(g.hero.ground)
   }
   function cross(node) {
@@ -21,14 +23,19 @@ test('The entire world and both ends of every side trail are connected on foot',
     assert.equal(g.trail, dest.trail)
     return dest
   }
-  walk(-100)
+  walk(cabinX)
+  assert.equal(action(g), 'Enter')
   assert.equal(advance(g, { use: true }), 'cabin')
   advance(g, {})
   walk(mainTrail[0].x)
   for (const p of mainTrail) {
     walk(p.x)
-    if (p.bell) advance(g, { use: true })
-    if (p.x === 1155) for (let j = 0; j < 270; j++) advance(g, {})
+    if (p.bell) {
+      assert.equal(action(g), 'Ring')
+      advance(g, { use: true })
+      assert.equal(action(g), null)
+    }
+    if (Math.abs(p.x - poolX) < 55) for (let j = 0; j < 270; j++) advance(g, {})
   }
   for (let i = mainTrail.length - 1; i >= 0; i--) {
     const p = mainTrail[i]
@@ -50,23 +57,25 @@ test('The entire world and both ends of every side trail are connected on foot',
   assert.equal(g.carts.size, 5)
   assert.equal(g.fires.size, camps.length)
   for (const p of mainTrail) walk(p.x)
+  assert.equal(action(g), 'Restore')
   assert.equal(advance(g, { use: true }), 'win')
   assert.equal(percent(g), 100)
   assert.ok(g.secret)
 })
-test('Guided walk finds the three lake secrets and returns control at the bridge', () => {
+test('Using an empty stretch of trail never starts a walk', () => {
   const g = newGame()
-  explore(g)
-  for (let j = 0; j < 5000 && g.tour; j++) advance(g, {})
-  assert.equal(g.hero.x, 78)
-  assert.equal(g.tour, null)
-  assert.equal(g.cabin, false)
-  for (const p of mainTrail.slice(25, 28)) assert.ok(g.coins.has(p.id))
-  explore(g)
-  advance(g, {})
-  advance(g, { left: true })
-  assert.equal(g.tour, null)
-  assert.ok(g.hero.vx < 0)
+  const startX = g.hero.x
+  advance(g, { use: true })
+  assert.equal(g.started, false)
+  assert.equal(g.hero.x, startX)
+  for (let i = 0; i < 108; i++) advance(g, { right: true })
+  for (let i = 0; i < 6; i++) advance(g, {})
+  const x = g.hero.x
+  assert.ok(x > startX)
+  assert.equal(action(g), null)
+  advance(g, { use: true })
+  for (let i = 0; i < 600; i++) advance(g, {})
+  assert.equal(g.hero.x, x)
 })
 test('Both sides of each waterfall passage round trip and retain the active camp', () => {
   const g = newGame()
@@ -75,6 +84,7 @@ test('Both sides of each waterfall passage round trip and retain the active camp
   for (const gate of gates) {
     Object.assign(g.hero, { ground: gate, x: gate.x, y: gate.y })
     g.trail = gate.trail
+    assert.equal(action(g), 'Enter')
     assert.equal(advance(g, { use: true }), 'passage')
     assert.equal(g.hero.ground.id, gate.door)
     assert.equal(advance(g, { upTap: true }), 'passage')
