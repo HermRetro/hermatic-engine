@@ -1,8 +1,8 @@
 import { indexBySpan } from './stream.js'
-import { regions } from './regions/index.js'
+import { compose, design } from './design.js'
 import { buildAtlas } from './build-atlas.js'
 
-export { regions }
+export const regions = compose(design)
 export { cartridges } from './build-atlas.js'
 export { ramp, span } from './geometry.js'
 export { lakeFloor, lakeOrigin, lakeStart, lakeEnd, cabinX, poolX } from './regions/sunset-lake.js'
@@ -29,7 +29,7 @@ export const {
   cabinCoin,
   poolCoin,
   bridgeCoin,
-} = buildAtlas(regions)
+} = buildAtlas(regions, design.points)
 
 export const spawnX = start.x + 23
 export const spawnY = floorAt(spawnX)

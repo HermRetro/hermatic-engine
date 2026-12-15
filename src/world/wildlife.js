@@ -8,7 +8,7 @@ const R = Math.round,
 const stags = regions.flatMap((region) => region.stags)
 const kingfishers = regions.flatMap((region) => region.kingfishers)
 // World coordinates also drive the phases so revisiting a clearing never restarts it.
-function stag({ line, disk, d }, x, y, time, visitor) {
+export function stag({ line, disk, d }, x, y, time, visitor) {
   const coat = '#c37859',
     shade = '#8e4d50'
   const bend = clamp((abs(visitor - x) - 54) / 55, 0, 1) * (0.5 + 0.5 * S(time * 0.89))
@@ -35,7 +35,7 @@ function stag({ line, disk, d }, x, y, time, visitor) {
     line('#edb282', u + side * 4, v - 9, u + side * 9, v - 12)
   }
 }
-function kingfisher({ d }, x, y, t, h) {
+export function kingfisher({ d }, x, y, t, h) {
   const alarm = clamp((72 - abs(h.x - x)) / 55, 0, 1)
   const wing = Math.round(S(t * 24) * 5)
   const a = x - alarm * 39,

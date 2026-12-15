@@ -1,3 +1,4 @@
+import { preview } from './design.js'
 import { hollow, chamber } from './regions/lantern-hollow.js'
 import { roomName } from './interiors/visit.js'
 import { $, all, motion } from '../shared.js'
@@ -11,7 +12,8 @@ import { clearProgress, loadProgress, saveProgress } from './progress.js'
 const scene = $('#scene'),
   dialog = $('#journal')
 const input = controls(reset, pause, map)
-let game = loadProgress(),
+const storage = preview?.storage
+let game = preview?.game ?? loadProgress(storage),
   theme = null,
   previous,
   accumulator = 0,
@@ -109,7 +111,7 @@ function loop(ms) {
     accumulator += dt
     while (accumulator + 1e-9 >= step) {
       const result = advance(game, input.read())
-      if (result === 'camp') game.saveAge = saveProgress(game) ? 0 : Infinity
+      if (result === 'camp') game.saveAge = saveProgress(game, storage) ? 0 : Infinity
       event = result ?? event
       accumulator -= step
     }
@@ -127,7 +129,7 @@ function leave() {
 window.addEventListener('blur', leave)
 // History navigation can restore the entire running page from the back/forward cache.
 window.addEventListener('pageshow', (event) => {
-  if (event.persisted) restart(loadProgress())
+  if (event.persisted) restart(loadProgress(storage))
 })
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) leave()
@@ -148,7 +150,7 @@ dialog.oncancel = (e) => {
 }
 $('#again').onclick = () => {
   if (panel !== 'confirm') return show('confirm')
-  clearProgress()
+  clearProgress(storage)
   restart(newGame())
 }
 function restart(next) {

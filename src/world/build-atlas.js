@@ -174,7 +174,7 @@ function linkPassages(regions, trunk, routes, junctions) {
 }
 
 // Numeric indices keep lookups cheap within a visit. Only permanent keys go into saves.
-export function buildAtlas(regions) {
+export function buildAtlas(regions, points = {}) {
   const ledges = [],
     byKey = new Map(),
     sectionRegions = []
@@ -208,6 +208,8 @@ export function buildAtlas(regions) {
       style: '',
       ...props,
     }
+    // A main elevation also changes the base height of branching trails.
+    p.y = points[key]?.y ?? y
     ledges.push(p)
     byKey.set(key, p)
     return p
@@ -220,6 +222,12 @@ export function buildAtlas(regions) {
   const trails = regions.flatMap((region) => region.trails)
   const { shafts, routes, junctions } = buildBranches(trails, trunk, paths, place)
   linkPassages(regions, trunk, routes, junctions)
+  for (const [key, change] of Object.entries(points)) {
+    const p = byKey.get(key)
+    requireMap(p, 'Unknown point ' + key)
+    p.coin = change.coin ?? p.coin
+    p.camp = change.camp ?? p.camp
+  }
 
   const coinPositions = new Map()
   for (const [col, x] of relocated) coinPositions.set(trunk.get(col), x)

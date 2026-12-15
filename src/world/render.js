@@ -1,3 +1,4 @@
+import { decorations } from './scenery.js'
 import { underLake } from './hollow/life.js'
 import { doorway, cutaway } from './engine/doorway.js'
 import { followRoom, paintInterior, trailDoors } from './interiors/render.js'
@@ -80,6 +81,19 @@ export function paint(g, dt, event) {
   if (edge) ctx.restore()
   if (pos) drawHero(h, pos.x, pos.y, dt, moving, event)
 }
+// The development map frame shares the outdoor painter, with a free camera.
+export function paintMap(g, ox, oy, W, H, night) {
+  if (!layout || layout.W !== W || layout.H !== H || layout.night !== night) {
+    layout = { W, H, phone: false, night, map: true }
+    layer.width = W
+    layer.height = H
+    sunset({ phone: false, pad: 0, rise: 0, stage: { width: W, height: H } }, Number(night))
+    background = landscape()
+  }
+  ctx.clearRect(0, 0, W, H)
+  paintOutside(g, { x: ox, y: oy + 239 }, 1.2, null, true)
+}
+
 function paintOutside(g, view, t, event, reduced) {
   const { W, H, phone } = layout
   const h = g.hero
@@ -96,16 +110,20 @@ function paintOutside(g, view, t, event, reduced) {
   if (atBridge) ctx.drawImage(title, offset, 0)
   $('#message').style.left = 50 + (offset * 100) / W + '%'
   // The lake stays under the bridge as the camera descends below the horizon.
-  if (oy > 0 && oy < 304 && ox < 345 && ox + W > 157) {
+  if ((oy > 0 || layout.map) && oy < 304 && ox < 345 && ox + W > 157) {
     ctx.save()
     ctx.beginPath()
     ctx.rect(157 - ox, 239 - oy, 188, 65)
     ctx.clip()
-    ctx.drawImage($('#F canvas'), 0, -oy)
+    if (layout.map) {
+      const waterY = Math.round(H * 0.72)
+      ctx.drawImage($('#F canvas'), 0, waterY, W, H - waterY, 0, 239 - oy, W, 65)
+    } else ctx.drawImage($('#F canvas'), 0, -oy)
     ctx.restore()
   }
   background(ctx, g, t, ox, oy, W, H)
   lakeDepths(ctx, g, t, ox, oy, W, H)
+  decorations(ctx, ox, oy, W, H, t)
   trailDoors(ctx, g, t, ox, oy, W)
   const platforms = []
   for (const s of sceneryLocations(ox - 114, ox + W + 114)) {

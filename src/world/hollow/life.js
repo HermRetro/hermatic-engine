@@ -139,12 +139,13 @@ function cistern(b, g, t) {
     d(ink, x + 2 * dir, y)
   }
   const taken = g.discoveries.has(relic.id)
-  for (let i = -3; i <= 3; i++) line('#b8769d', 3, 803, 3 + i * 5, 800 - Math.abs(i) * 2, 3)
+  const pearlX = (relic.left + relic.right) / 2
+  for (let i = -3; i <= 3; i++) line('#b8769d', pearlX, 803, pearlX + i * 5, 800 - Math.abs(i) * 2, 3)
   if (!taken) {
-    glow(b, 3, 782, 33, true)
-    disk('#50c6da', 3, 782, 9)
-    disk('#b2fbea', 3, 781, 7)
-    star(b, 1, 779, 3)
+    glow(b, pearlX, 782, 33, true)
+    disk('#50c6da', pearlX, 782, 9)
+    disk('#b2fbea', pearlX, 781, 7)
+    star(b, pearlX - 2, 779, 3)
   }
   if (g.hero.swimming)
     for (let i = 0; i < 8; i++) {
@@ -162,10 +163,10 @@ function barrier(b) {
   }
   for (let i = 0; i < 3; i++) {
     const y = 403 + i * 24
-    line(ink, 693, y, 727, y - 8, 9)
-    line(rose, 694, y + 1, 727, y - 7, 6)
-    line(peach, 694, y + 1, 731, y - 7)
-    d(ink, 705, y + 1, 2, 2)
+    line(ink, boards.left - 12, y, boards.right + 6, y - 8, 9)
+    line(rose, boards.left - 11, y + 1, boards.right + 6, y - 7, 6)
+    line(peach, boards.left - 11, y + 1, boards.right + 10, y - 7)
+    d(ink, boards.left, y + 1, 2, 2)
   }
 }
 export function underLake() {
@@ -183,7 +184,7 @@ export function underLake() {
       const state = g.machines[a.id]
       if (visible(state.x - 18, state.y - 36, 36, 36)) crate(b, a, state)
     }
-    if (visible(675, 382, 80, 111) && !g.discoveries.has(boards.id)) barrier(b)
+    if (visible(boards.left - 16, 382, 48, 111) && !g.discoveries.has(boards.id)) barrier(b)
     for (let u = -480; u < 1200; u += 126) {
       const v = roof(u) + 36
       if (!visible(u - 42, v - 42, 84, 90)) continue
@@ -199,7 +200,7 @@ export function underLake() {
     }
     vinesAndFalls(b, g, t, x, x + W, y, y + H)
     if (g.discoveries.has(relic.id)) {
-      for (let x of [-627, -303, 239, 386, 825, 1146]) {
+      for (let x of [-627, -303, ...vines.map((v) => v.x)]) {
         const y = roof(x) + 22
         if (!visible(x - 32, y - 32, 64, 64)) continue
         glow(b, x, y, 26, true)

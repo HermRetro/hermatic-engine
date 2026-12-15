@@ -1,3 +1,5 @@
+import { eastPoints, vinePositions, positions } from './hollow-layout.js'
+import { design } from '../design.js'
 import { floorAt, nearest } from '../atlas.js'
 import { box, contour } from '../engine/collision.js'
 
@@ -23,32 +25,15 @@ export const gallery = contour(
     [-264, 468],
     [-168, 468],
   ],
-  { trail: hollow },
+  { id: 'hollow:gallery', trail: hollow },
 )
-export const east = contour(
-  [
-    [132, 468],
-    [205, 452],
-    [312, 452],
-    [380, 477],
-    [450, 477],
-    [526, 446],
-    [620, 454],
-    [672, 475],
-    [830, 475],
-    [938, 496],
-    [1020, 487],
-    [1110, 501],
-    [1220, 501],
-  ],
-  { trail: hollow },
-)
+export const east = contour(eastPoints(design), { id: 'hollow:east', trail: hollow })
 export const west = contour(
   [
     [-680, 468],
     [-336, 468],
   ],
-  { trail: hollow },
+  { id: 'hollow:west', trail: hollow },
 )
 export const basin = contour(
   [
@@ -64,15 +49,20 @@ export const basin = contour(
     [254, 682],
     [320, 706],
   ],
-  { trail: hollow },
+  { id: 'hollow:basin', trail: hollow },
 )
 export const rock = box(-47, 557, 65, 720, { trail: hollow, id: 'keel' })
-export const boards = box(705, 390, 721, 475, { id: 'hollow:boards', kind: 'breakable', trail: hollow })
+const device = positions(design)
+export const boards = box(device.boards - 8, 390, device.boards + 8, 475, {
+  id: 'hollow:boards',
+  kind: 'breakable',
+  trail: hollow,
+})
 export const plate = {
   id: 'hollow:sluice',
   kind: 'plate',
-  left: -531,
-  right: -497,
+  left: device.plate - 17,
+  right: device.plate + 17,
   top: 463,
   bottom: 469,
   weight: 2,
@@ -86,12 +76,19 @@ export const lamp = {
   top: 413,
   bottom: 468,
 }
-export const relic = { id: 'hollow:pearl', kind: 'relic', left: -16, right: 22, top: 766, bottom: 805 }
+export const relic = {
+  id: 'hollow:pearl',
+  kind: 'relic',
+  left: device.pearl - 19,
+  right: device.pearl + 19,
+  top: 766,
+  bottom: 805,
+}
 export const crates = [
   {
     id: 'counterweight',
     kind: 'crate',
-    x: -411,
+    x: device.counterweight,
     y: 468,
     half: 15,
     height: 30,
@@ -103,7 +100,7 @@ export const crates = [
   {
     id: 'driftwood',
     kind: 'crate',
-    x: 184,
+    x: device.driftwood,
     y: 682,
     half: 13,
     height: 26,
@@ -120,11 +117,12 @@ const end = (x, trail, floor = null) => ({
   ground: floor ?? nearest(x, trail),
 })
 const vine = (id, top, bottom) => ({ id, kind: 'vine', x: top.x, top, bottom })
+const { roots, falls, well, ivy } = vinePositions(design)
 export const vines = [
-  vine('hollow:roots', end(386, ''), end(386, hollow, east)),
-  vine('hollow:falls', end(1146, ''), end(1146, hollow, east)),
-  vine('hollow:well', end(825, hollow, east), end(825, wharf)),
-  vine('hollow:ivy', end(239, hollow, east), end(239, hollow, basin)),
+  vine('hollow:roots', end(roots, ''), end(roots, hollow, east)),
+  vine('hollow:falls', end(falls, ''), end(falls, hollow, east)),
+  vine('hollow:well', end(well, hollow, east), end(well, wharf)),
+  vine('hollow:ivy', end(ivy, hollow, east), end(ivy, hollow, basin)),
 ]
 export const floors = [west, gallery, bridge, east, basin, rock]
 export const objects = [boards, gate, plate, pool, lamp, lift, relic]
