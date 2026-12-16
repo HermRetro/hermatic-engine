@@ -148,6 +148,16 @@ export async function upgrade(root, options = {}) {
         // npm reuses a file: entry by path, even if a local snapshot at that path
         // has been replaced by a different archive built from the same commit.
         const previous = JSON.parse(lock)
+        // npm 10 otherwise preserves the old link target as an extraneous
+        // package. Drop only the engine's local subtree, never unrelated pins.
+        const link = previous.packages?.[installed]
+        const linkedRoot = link?.link && link.resolved
+        if (linkedRoot && previous.packages[linkedRoot]?.name === name) {
+          for (const path of Object.keys(previous.packages)) {
+            if (path === linkedRoot || path.startsWith(linkedRoot + '/node_modules/'))
+              delete previous.packages[path]
+          }
+        }
         delete previous.packages?.[installed]
         delete previous.dependencies?.[name]
         write('package-lock.json', JSON.stringify(previous, null, 2) + '\n')
