@@ -83,3 +83,23 @@ test('A failed export preserves the last good build and refuses linked output di
   await assert.rejects(exportWeb(opts), /regular dist/)
   assert.equal(await readFile(file, 'utf8'), html)
 })
+
+test('Portable HTML keeps explicitly linked icons and no external script or image files', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'hermatic-icon-'))
+  t.after(async () => {
+    assert.deepEqual((await readdir(root)).sort(), ['dist', 'icon.png', 'index.html', 'main.js'])
+    await rm(root, { recursive: true })
+  })
+  await writeFile(join(root, 'icon.png'), Buffer.from([137, 80, 78, 71]))
+  await writeFile(
+    join(root, 'index.html'),
+    '<link rel="icon" href="/icon.png"><script type="module" src="./main.js"></script>',
+  )
+  await writeFile(join(root, 'main.js'), 'document.title="Sky"')
+  const manifest = await exportWeb({ id: 'fixture', root, target: 'portable', logLevel: 'silent' })
+  assert.deepEqual(Object.keys(manifest.files), ['index.html'])
+  assert.match(
+    await readFile(join(root, 'dist/index.html'), 'utf8'),
+    /href="data:image\/png;base64,iVBORw=="/,
+  )
+})
