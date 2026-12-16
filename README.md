@@ -4,7 +4,7 @@ Build open-world pixel-art exploration games with one world document, a determin
 
 ## Get started
 
-Use **macOS or Linux** with Node.js 22.18 or newer and npm. Node 24 is the CI baseline. Clone the dev branch or download and extract it. Run these commands in the engine root.
+Use **macOS or Linux** with Node.js 22.18 or newer and npm. Node 24 is the CI baseline. Clone the main branch or download and extract it. Run these commands in the engine root.
 
 ```sh
 npm ci
@@ -77,6 +77,8 @@ The exporter owns the project's `dist/` directory. A build replaces its contents
 
 ## Distribution
 
-Base ordinary development and pull requests on `dev`. Only an explicitly approved engine version release creates or changes `main`. From World 4-04, run `npm run pin-engine -- <full-engine-commit-id>` and test the project before adopting a revision. The game exports separately from the engine. A website update requires its own review.
+Develop and target pull requests on `main`. Pushes run checks only. With the GitHub CLI signed in, `npm run release` previews the next stable tag. Tags start at `0.0.1` and increment the highest `0.0.x` patch. The source package uses `0.0.0` for development. Only override the tag when requested with `--version 1.0.0`.
+
+When explicitly approved, run `npm run release -- --publish` on clean, current `main`. The release command verifies the exact Linux, macOS and compatibility checks and reruns local tests. It builds `hermatic-engine.tgz` from the committed source, stamping the tag and commit into the package. Publishing leaves games and the website untouched. World 4-04 pins that package during its own release preparation.
 
 This engine originated in HermRetro/hermretro-site at `4e4f7e0e1d085e8b519521a18dc37116e7576e01`. World 4-04 moved to its own repository after `ae5aee2ef6cd22b294f6998369a6b223a22f2cad`.
