@@ -776,3 +776,162 @@ test('Straddling a moderate slope never pins a walker at a fork or crossing', ()
         assert.equal(sim.player.y, 100)
       }
 })
+
+const basin = {
+  regions: [{ ...field, bounds: { left: -100, top: -100, right: 900, bottom: 400 } }],
+  surfaces: [
+    {
+      ...floor,
+      points: [
+        [-100, 100],
+        [300, 100],
+        [350, 200],
+        [550, 200],
+        [600, 100],
+        [900, 100],
+      ],
+    },
+  ],
+}
+const volume = (id, kind, left, top, right, bottom) => ({
+  id,
+  region: 'field',
+  kind,
+  bounds: { left, top, right, bottom },
+})
+
+test('a solid block stops a walker, carries a jumper and bumps a head from below', () => {
+  const events = []
+  const map = scene([], {
+    ...basin,
+    volumes: [volume('crate', 'solid', 100, 60, 160, 100), volume('lintel', 'solid', 680, 40, 800, 62)],
+  })
+  const sim = createSimulation(map, { onEvent: ({ type }) => events.push(type) })
+  const { player } = sim
+  run(sim, 240, { right: true })
+  assert.deepEqual([player.x, player.y, player.ground, player.vx], [92, 100, 'path', 0])
+  sim.step({ right: true, jump: true, held: true })
+  run(sim, 50, { right: true, held: true })
+  run(sim, 30)
+  assert.deepEqual([player.y, player.ground], [60, 'crate'])
+  assert.ok(player.x > 100 && player.x < 160)
+  assert.equal(sim.action(), null)
+
+  // A save taken on the block restores the same footing.
+  const save = JSON.parse(JSON.stringify(sim.save()))
+  const copy = createSimulation(map)
+  copy.load(save)
+  assert.deepEqual(copy.player, player)
+  run(sim, 30, { left: true })
+  run(copy, 30, { left: true })
+  assert.deepEqual(copy.player, player)
+  assert.equal(player.ground, 'crate')
+  run(sim, 60, { left: true })
+  assert.deepEqual([player.y, player.ground], [100, 'path'])
+  // The side of the block is a wall from the west as well.
+  run(sim, 120, { right: true })
+  assert.equal(player.x, 92)
+
+  // Standing 38 pixels under a lintel leaves 4 pixels of headroom.
+  Object.assign(player, { x: 740, y: 100, vx: 0, vy: 0 })
+  sim.step({ jump: true, held: true })
+  let top = player.y
+  for (let i = 0; i < 60; i++) {
+    sim.step({ held: true })
+    top = Math.min(top, player.y)
+  }
+  assert.equal(top, 62 + 34)
+  assert.deepEqual(
+    events.filter((type) => type === 'splash'),
+    [],
+  )
+})
+
+test('water floats a swimmer, lets them dive and hop out, and survives a save', () => {
+  const events = []
+  const map = scene([], { ...basin, volumes: [volume('pool', 'water', 300, 110, 600, 200)] })
+  const sim = createSimulation(map, { onEvent: ({ type }) => events.push(type) })
+  const { player } = sim
+  // Wading in is still walking until the water reaches past the ankles.
+  while (player.x < 304) sim.step({ right: true })
+  assert.deepEqual([player.ground, player.water], ['path', null])
+  run(sim, 200, { right: true })
+  assert.deepEqual([player.ground, player.water], [null, 'pool'])
+  assert.deepEqual(events, ['splash'])
+  run(sim, 240)
+  assert.ok(Math.abs(player.y - 119) < 0.5, 'A resting swimmer floats 9 pixels deep')
+  assert.equal(sim.action(), null)
+
+  const save = JSON.parse(JSON.stringify(sim.save()))
+  const copy = createSimulation(map)
+  copy.load(save)
+  assert.deepEqual(copy.player, player)
+  run(sim, 200, { down: true })
+  run(copy, 200, { down: true })
+  assert.deepEqual(copy.player, player)
+  assert.deepEqual([player.y, player.ground, player.water], [200, 'path', 'pool'])
+  run(sim, 240)
+  assert.equal(player.ground, null)
+
+  // Swimming is slower than walking, and a jump at the surface clears the bank.
+  const from = player.x
+  run(sim, 60, { right: true })
+  assert.ok(player.x - from < 65 && player.x - from > 50)
+  Object.assign(player, { x: 590, vx: 0 })
+  run(sim, 120)
+  sim.step({ right: true, jump: true, held: true })
+  run(sim, 90, { right: true, held: true })
+  run(sim, 60)
+  assert.deepEqual([player.y, player.ground, player.water], [100, 'path', null])
+  assert.ok(player.x > 600)
+  assert.deepEqual(events, ['splash', 'land', 'land'])
+})
+
+test('a drained pool drops its swimmer and volumes stay inside their region', () => {
+  const pool = volume('pool', 'water', 300, 110, 600, 200)
+  const world = { ...basin, volumes: [pool] }
+  const sim = createSimulation(scene([], world))
+  run(sim, 400, { right: true })
+  assert.equal(sim.player.water, 'pool')
+  const save = sim.save()
+  const drained = createSimulation(scene([], { ...basin, volumes: [] }))
+  drained.load(save)
+  assert.deepEqual([drained.tick, drained.player.water, drained.player.ground], [400, null, null])
+  run(drained, 120)
+  assert.deepEqual([drained.player.y, drained.player.ground], [200, 'path'])
+  // A block that replaced the footing sends the body back to the checkpoint.
+  const filled = createSimulation(
+    scene([], { ...basin, volumes: [volume('pool', 'solid', 300, 110, 600, 200)] }),
+  )
+  run(sim, 200, { down: true })
+  assert.equal(sim.player.ground, 'path')
+  filled.load(sim.save())
+  assert.deepEqual([filled.tick, filled.player.x, filled.player.y], [600, 0, 100])
+
+  const codes = (volumes) => {
+    try {
+      scene([], { ...basin, volumes })
+      return []
+    } catch (error) {
+      return error.diagnostics.map((d) => d.path + ' ' + d.code)
+    }
+  }
+  assert.deepEqual(
+    codes([
+      volume('path', 'solid', 0, 0, 10, 10),
+      volume('deep', 'water', 0, 0, 10, 900),
+      volume('thin', 'solid', 5, 0, 5, 10),
+      { ...pool, region: 'missing' },
+      pool,
+      pool,
+    ]),
+    [
+      '$.volumes[4].id duplicate-id',
+      '$.volumes[5].id duplicate-id',
+      '$.volumes[0].id duplicate-id',
+      '$.volumes[1].bounds out-of-bounds',
+      '$.volumes[2].bounds invalid-bounds',
+      '$.volumes[3].region unknown-region',
+    ],
+  )
+})

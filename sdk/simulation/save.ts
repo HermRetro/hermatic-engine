@@ -1,4 +1,4 @@
-import { terminalSpeed } from '../../engine/physics/collision.js'
+import { heroSize, terminalSpeed } from '../../engine/physics/collision.js'
 import { at } from './motion.ts'
 import { heightAt } from '../world/spatial.ts'
 import type { CompiledWorld } from '../world/types.ts'
@@ -19,6 +19,8 @@ export function terrainStamp(map: CompiledWorld) {
   let hash = 2166136261
   for (const { id, bounds } of map.regions.values()) hash = digest(hash, [id, bounds])
   for (const { id, region, points } of map.surfaces.values()) hash = digest(hash, [id, region, points])
+  for (const { id, region, kind, bounds } of map.volumes.values())
+    hash = digest(hash, [id, region, kind, bounds])
   stamps.set(map, hash)
   return hash
 }
@@ -43,6 +45,41 @@ function strings(values: unknown): values is string[] {
   )
 }
 
+function stands(map: CompiledWorld, region: string, x: number, y: number, ground: string) {
+  const surface = map.surfaces.get(ground)
+  if (surface)
+    return (
+      surface.region === region &&
+      x >= surface.points[0][0] &&
+      x <= surface.points.at(-1)![0] &&
+      y === heightAt(surface, x)
+    )
+  const block = map.volumes.get(ground)
+  return (
+    block?.kind === 'solid' &&
+    block.region === region &&
+    x > block.bounds.left - heroSize.half &&
+    x < block.bounds.right + heroSize.half &&
+    y === block.bounds.top
+  )
+}
+
+// A block added by a map revision can enclose a body that stood in the open.
+function buried(map: CompiledWorld, region: string, x: number, y: number) {
+  const { half, height } = heroSize
+  const body = { left: x - half, right: x + half, top: y - height, bottom: y }
+  return map
+    .volumesIn(region, body)
+    .some(
+      ({ kind, bounds }) =>
+        kind === 'solid' &&
+        body.right > bounds.left &&
+        body.left < bounds.right &&
+        body.bottom > bounds.top &&
+        body.top < bounds.bottom,
+    )
+}
+
 function readPlayer(map: CompiledWorld, movement: Movement, data: unknown): Player | null {
   valid(data && typeof data === 'object', 'player')
   const { region, x, y, vx, vy, dir, ground, landing, buffer, coyote = 0, lastFloor } = data as Player
@@ -59,18 +96,12 @@ function readPlayer(map: CompiledWorld, movement: Movement, data: unknown): Play
   const maxRise = movement.jumpSpeed ** 2 / (2 * movement.gravity)
   if (y < bounds.top - maxRise) return null
   if (ground !== null) {
-    const surface = map.surfaces.get(ground)
     valid(vy === 0 && coyote === 0, 'player.ground motion')
-    if (
-      !surface ||
-      surface.region !== region ||
-      x < surface.points[0][0] ||
-      x > surface.points.at(-1)![0] ||
-      y !== heightAt(surface, x)
-    )
-      return null
+    if (!stands(map, region, x, y, ground)) return null
   }
-  return { region, x, y, vx, vy, dir, ground, landing, buffer, coyote, lastFloor }
+  if (buried(map, region, x, y)) return null
+  // The simulation works out the water again from the position.
+  return { region, x, y, vx, vy, dir, ground, water: null, landing, buffer, coyote, lastFloor }
 }
 
 // Project onto known fields before changing the live state. This also keeps

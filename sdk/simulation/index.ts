@@ -15,11 +15,12 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
     options.daySeconds,
     options.climate,
   )
-  const { move, movement } = motion(map, options.movement)
+  const { move, movement, settle } = motion(map, options.movement)
   let tick = 0
   let clock = setHour(options.hour ?? 8)
   let checkpoint = map.world.spawn
   const player = at(map.entities.get(checkpoint)!)
+  settle(player)
   const flags = new Set<string>()
   const inventory = new Set<string>()
   const nearby = population(map, inventory)
@@ -34,6 +35,7 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
 
   function respawn() {
     Object.assign(player, at(map.entities.get(checkpoint)!))
+    settle(player)
   }
 
   return {
@@ -69,19 +71,22 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
         }
         if (map.entities.get(effect.id)!.kind === 'checkpoint') checkpoint = effect.id
       }
-      let event: 'jump' | 'land' | 'respawn' | undefined
+      let event: 'jump' | 'land' | 'respawn' | 'splash' | undefined
       if (effect?.to) {
         checkpoint = effect.to
         respawn()
       } else {
         const grounded = player.ground !== null
         const canJump = grounded || player.coyote > 0
+        const dry = player.water === null
         move(player, input)
         if (player.y > map.regions.get(player.region)!.bounds.bottom) {
           respawn()
           event = 'respawn'
-        } else if (!grounded && player.ground !== null) event = 'land'
-        else if (canJump && !player.ground && player.vy < 0) event = 'jump'
+        } else if (dry && player.water !== null) event = 'splash'
+        else if (!grounded && player.ground !== null) event = 'land'
+        // Buoyancy also lifts a wader off the bed, which is no jump.
+        else if (dry && canJump && !player.ground && player.vy < 0) event = 'jump'
       }
       tick++
       clock += wait + 1
@@ -112,6 +117,7 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
       clock = save.clock
       checkpoint = save.checkpoint
       Object.assign(player, save.player)
+      settle(player)
       flags.clear()
       for (const key of save.flags) flags.add(key)
       inventory.clear()

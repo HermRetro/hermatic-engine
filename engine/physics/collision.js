@@ -160,7 +160,7 @@ export function integrate(h, input, dt, geometry, bounds, water = null, movement
       ? 112
       : input.held || input.up || input.jump
         ? -142
-        : clamp((water.top + 19 - h.y) * 6, -80, 80)
+        : clamp((water.top + (movement.floatDepth ?? 19) - h.y) * 6, -80, 80)
     h.vy += clamp(target - h.vy, -800 * dt, 800 * dt)
     if (input.jump && h.y <= water.top + 23) h.vy = -258
   } else {

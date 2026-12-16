@@ -112,7 +112,7 @@ test('Region index separates stacked floors, deduplicates segments and scales wi
     ids(world.surfaces.filter((s) => s.region === 'valley')),
   )
   assert.deepEqual(ids(map.query('den', bounds).surfaces), ['floor'])
-  assert.deepEqual(map.query('unknown', bounds), { surfaces: [], entities: [] })
+  assert.deepEqual(map.query('unknown', bounds), { surfaces: [], entities: [], volumes: [] })
 })
 
 test('Unknown input produces diagnostics with paths instead of index or interpolation failures', () => {
@@ -258,7 +258,7 @@ test('compile snapshots the editor document and both indexes agree with combined
   const entities = map.entitiesIn('valley', area)
   assert.deepEqual(ids(floors), ['slope'])
   assert.deepEqual(ids(entities), ['start'])
-  assert.deepEqual(map.query('valley', area), { surfaces: floors, entities })
+  assert.deepEqual(map.query('valley', area), { surfaces: floors, entities, volumes: [] })
 })
 
 test('cap shape errors, semantic errors and warnings without obscuring the first failure', () => {
@@ -311,4 +311,28 @@ test('self links are diagnosed and dialogue grants and items can supply a gate',
 test('World IDs are valid asset directory names at every entry point', () => {
   for (const id of ['Two Words', '123', '../game', 'a/b', '_start'])
     assert.ok(validateWorld({ ...fixture(), id }).some((d) => d.code === 'invalid-game-id'))
+})
+
+test('Volumes are indexed by region and returned in authored order', () => {
+  const w = fixture()
+  const block = (id, region, left, right) => ({
+    id,
+    region,
+    kind: 'solid',
+    bounds: { left, top: 0, right, bottom: 20 },
+  })
+  w.volumes = [
+    block('east', 'valley', 100, 120),
+    block('west', 'valley', -120, -100),
+    block('cellar', 'den', 0, 20),
+  ]
+  const map = compileWorld(w)
+  const all = { left: -256, top: -128, right: 256, bottom: 128 }
+  assert.deepEqual(ids(map.volumesIn('valley', all)), ['east', 'west'])
+  assert.deepEqual(ids(map.query('den', all).volumes), ['cellar'])
+  assert.deepEqual(ids(map.volumesIn('valley', point(-110, 20))), ['west'])
+  assert.deepEqual(map.volumesIn('valley', point(0, 10)), [])
+  assert.equal(map.volumes.get('cellar').region, 'den')
+  assert.equal(buildWorld(w).volumes.size, 3)
+  assert.equal(buildWorld(fixture()).volumes.size, 0)
 })

@@ -1,5 +1,5 @@
 import { heightAt } from '../world/spatial.ts'
-import type { CompiledWorld, Region } from '../world/index.ts'
+import type { Bounds, CompiledWorld, Region } from '../world/index.ts'
 import type { Palette } from './palette.ts'
 import { noise, Pixels } from './pixels.ts'
 import { type ArtCache, TILE } from './cache.ts'
@@ -52,6 +52,29 @@ function accents(p: Pixels, c: Palette, seed: number, x: number, y: number) {
   }
 }
 
+// Coursed masonry, anchored to the block so its joints hold still as tiles scroll.
+function masonry(p: Pixels, c: Palette, bounds: Bounds, view: Bounds) {
+  const left = Math.max(Math.ceil(bounds.left), view.left)
+  const right = Math.min(Math.ceil(bounds.right), view.right)
+  const top = Math.max(Math.round(bounds.top), view.top)
+  const bottom = Math.min(Math.round(bounds.bottom), view.bottom)
+  if (left >= right || top >= bottom) return
+  const origin = Math.round(bounds.top)
+  p.rect(c.soil, left, top, right - left, bottom - top)
+  for (let row = Math.floor((top - origin) / 9); origin + row * 9 < bottom; row++) {
+    const y = origin + row * 9
+    p.rect(c.deep, left, y + 8, right - left, 1)
+    const first = Math.ceil(bounds.left) + (row % 2 ? 7 : 0)
+    for (let x = first + Math.ceil((left - first) / 14) * 14; x < right; x += 14)
+      p.rect(c.deep, x, y, 1, 8)
+  }
+  p.rect(c.stone, left, origin, right - left, 3)
+  p.rect('#dcb792', left, origin, right - left, 1)
+  p.rect(c.deep, left, Math.round(bounds.bottom) - 2, right - left, 2)
+  p.rect(c.stone, Math.ceil(bounds.left), top, 1, bottom - top)
+  p.rect(c.deep, Math.ceil(bounds.right) - 1, top, 1, bottom - top)
+}
+
 export function terrain(
   p: Pixels,
   strips: ArtCache,
@@ -74,6 +97,9 @@ export function terrain(
         bottom: bottom + 15,
       })
       const b = new Pixels(strip.ctx, left, strip.originY + top)
+      const tile = { left: left - 1, right: right + 1, top: top - 1, bottom: bottom + 1 }
+      for (const volume of map.volumesIn(region.id, tile))
+        if (volume.kind === 'solid') masonry(b, c, volume.bounds, tile)
       for (const surface of surfaces) {
         const { points, style } = surface
         const start = Math.max(Math.ceil(points[0][0]), left - 15)

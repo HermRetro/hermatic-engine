@@ -51,7 +51,7 @@ export function mount(root: HTMLElement, world: World, options: ShellOptions = {
     onEvent(event) {
       project.simulation.onEvent?.(event)
       if (event.type === 'jump') audio?.play('jump')
-      else if (event.type === 'land') audio?.play('step')
+      else if (event.type === 'land' || event.type === 'splash') audio?.play('step')
     },
   })
   const beginning = sim.save()
@@ -126,6 +126,7 @@ export function mount(root: HTMLElement, world: World, options: ShellOptions = {
     // A line about one prompt ends when the player turns to another.
     show(view.message, sim.tick < until && (!speaker || !prompt || prompt.id === speaker))
     show(view.action, !!prompt)
+    show(view.dive, !!sim.player.water)
     if (prompt) {
       view.action.classList.toggle('hm-locked', prompt.locked)
       write(view.prompt, prompt.label)

@@ -369,10 +369,14 @@ test('every backdrop fits the strip budget and only watered ones draw the tide',
   }
 })
 
-test('the hero tucks in a rise, reaches in a fall and braces on landing', () => {
+test('the hero tucks in a rise, reaches in a fall, braces on landing and kicks in water', () => {
   function pose(player) {
     const canvas = canvas2d(false)
-    hero(new Pixels(canvas.getContext()), { player: { x: 40, y: 90, vx: 0, dir: 1, ...player } }, 0)
+    hero(
+      new Pixels(canvas.getContext()),
+      { player: { x: 40, y: 90, vx: 0, dir: 1, water: null, ...player } },
+      0,
+    )
     return JSON.stringify(canvas.commands)
   }
   const poses = [
@@ -380,8 +384,9 @@ test('the hero tucks in a rise, reaches in a fall and braces on landing', () => 
     pose({ ground: null, vy: -300, landing: 0 }),
     pose({ ground: null, vy: 300, landing: 0 }),
     pose({ ground: 'ground', vy: 0, landing: 0.05 }),
+    pose({ ground: null, vy: -300, landing: 0, water: 'pool' }),
   ]
-  assert.equal(new Set(poses).size, 4)
+  assert.equal(new Set(poses).size, 5)
 })
 
 test('the desert palette defines every color role', () => {

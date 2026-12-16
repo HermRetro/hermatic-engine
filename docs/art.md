@@ -36,6 +36,7 @@ Set a region's `theme` to `coast` (default), `forest`, `dusk`, `alpine` or `dese
 The exported `backdrops` and `interiors` list these names. The `palette` option overrides individual colors across all regions. The world seed controls the mountains, trees, clouds and ground detail. Pass a renderer `seed` to change the scenery independently of simulation weather.
 
 - A `ground` surface fills the space below its contour. Use `deck` or `stone` for narrow platforms that leave a route visible underneath.
+- A `solid` volume is drawn as masonry in the region's theme. A `water` volume tints everything in it down to the first `ground` surface, so the banks of a pool stay dry, and its top ripples. Dig the pool into the terrain and let the water volume span the hollow.
 - In outdoor regions, leave roughly 70 pixels from the ground to the bottom of the region. The near waterline rises from 35 to 59 pixels above the bottom with the tide, and a gap or suspended deck reveals the water. The dry backdrops `peaks` and `dunes` show a darkening chasm there instead. This layer is decorative. Use the `low-tide` condition to gate an action.
 - In an `interior` region set the main floor near 70 pixels above the bottom. A cave hangs its roof 150 pixels above that floor. Rain stays outdoors.
 - Keep every region at least as wide as the widest view, 480 pixels in the default player. A narrower region shows scenery past its bounds.

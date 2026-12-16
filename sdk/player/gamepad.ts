@@ -10,13 +10,17 @@ export interface GamepadOptions {
   rightButton?: number
   jumpButton?: number
   useButton?: number
+  /** Vertical axis and button for diving while swimming. */
+  diveAxis?: number
+  downButton?: number
 }
 
 const left = 1,
   right = 2,
   jump = 4,
-  use = 8
-const all = left | right | jump | use
+  use = 8,
+  down = 16
+const all = left | right | jump | use | down
 
 /** Sample once per frame. Queue short taps until the next fixed simulation tick. */
 export function gamepad(signal: AbortSignal, options: GamepadOptions = {}) {
@@ -28,10 +32,21 @@ export function gamepad(signal: AbortSignal, options: GamepadOptions = {}) {
     rightButton = 15,
     jumpButton = 0,
     useButton = 2,
+    diveAxis = 1,
+    downButton = 13,
   } = options
   if (!(Number.isFinite(deadZone) && deadZone >= 0 && deadZone < 1))
     throw new RangeError('Expected gamepad.deadZone in [0, 1)')
-  for (const n of [index ?? 0, axis, leftButton, rightButton, jumpButton, useButton])
+  for (const n of [
+    index ?? 0,
+    axis,
+    leftButton,
+    rightButton,
+    jumpButton,
+    useButton,
+    diveAxis,
+    downButton,
+  ])
     if (!Number.isSafeInteger(n) || n < 0)
       throw new RangeError('Expected nonnegative gamepad slots, buttons and axes')
 
@@ -94,6 +109,7 @@ export function gamepad(signal: AbortSignal, options: GamepadOptions = {}) {
     if (x > deadZone || pad.buttons[rightButton]?.pressed) next |= right
     if (pad.buttons[jumpButton]?.pressed) next |= jump
     if (pad.buttons[useButton]?.pressed) next |= use
+    if ((pad.axes[diveAxis] ?? 0) > deadZone || pad.buttons[downButton]?.pressed) next |= down
     // Held controls must be released before they can act again after a pause.
     blocked &= next
     next &= ~blocked
@@ -107,6 +123,7 @@ export function gamepad(signal: AbortSignal, options: GamepadOptions = {}) {
     input.held ||= !!(held & jump)
     input.jump ||= !!(taps & jump)
     input.use ||= !!(taps & use)
+    input.down ||= !!((held | taps) & down)
     taps = 0
   }
 

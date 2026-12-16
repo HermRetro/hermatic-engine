@@ -136,6 +136,9 @@ export const css = `
 .hm-pad .hm-jump svg {
   transform: rotate(90deg);
 }
+.hm-pad .hm-down svg {
+  transform: rotate(-90deg);
+}
 .hm-menu {
   max-width: min(28em, 90vw);
   padding: 1.2em 1.6em;
@@ -190,7 +193,10 @@ export const css = `
   min-width: 56px;
   min-height: 56px;
 }
-.hm-touch .hm-pad .hm-jump {
+.hm-touch .hm-pad .hm-down {
+  margin-left: auto;
+}
+.hm-touch .hm-pad .hm-down[hidden] + .hm-jump {
   margin-left: auto;
 }
 .hm-touch .hm-pad svg {

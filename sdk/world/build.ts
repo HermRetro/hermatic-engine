@@ -42,7 +42,8 @@ export function assemble(
     regions,
     surfaces,
     entities,
-    ...spatialIndex(world.surfaces, entities.values()),
+    volumes: new Map(world.volumes?.map((v) => [v.id, v])),
+    ...spatialIndex(world.surfaces, entities.values(), world.volumes),
     connections: (id) => exits.get(id) ?? none,
   }
 }

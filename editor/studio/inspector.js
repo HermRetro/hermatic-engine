@@ -40,13 +40,14 @@ const names = {
   world: 'World',
   regions: 'Region',
   surfaces: 'Surface',
+  volumes: 'Volume',
   entities: 'Entity',
   links: 'Connection',
 }
 
 export function addItem(world, table, region, selected, x) {
   const base = names[table].toLowerCase()
-  const used = new Set(world[table].map((row) => row.id))
+  const used = new Set((world[table] ?? []).map((row) => row.id))
   let n = 1
   while (used.has(base + n)) n++
   const id = base + n
@@ -68,6 +69,16 @@ export function addItem(world, table, region, selected, x) {
         [bounds.right, y],
       ],
     })
+  } else if (table === 'volumes') {
+    const left = Math.max(bounds.left, Math.min(bounds.right - 48, Math.round(x) - 24))
+    const top = Math.round(bounds.top + (bounds.bottom - bounds.top) * 0.75) - 32
+    world.volumes ??= []
+    world.volumes.push({
+      id,
+      region,
+      kind: 'solid',
+      bounds: { left, top, right: left + 48, bottom: top + 32 },
+    })
   } else if (table === 'entities') {
     const floors = world.surfaces.filter((s) => s.region === region)
     const floor = floors.find((s) => selected.table === 'surfaces' && s.id === selected.id) ?? floors[0]
@@ -86,6 +97,7 @@ export function addItem(world, table, region, selected, x) {
 function rename(world, table, id, next) {
   if (table === 'regions') {
     for (const s of world.surfaces) if (s.region === id) s.region = next
+    for (const v of world.volumes ?? []) if (v.region === id) v.region = next
   }
   if (table === 'surfaces') {
     for (const e of world.entities) if (e.surface === id) e.surface = next
@@ -271,6 +283,10 @@ export function inspect(world, selection, change, run, author) {
       (edit) => change((doc) => edit(row(doc).points)),
       same ? pointIndex : 0,
     )
+  } else if (table === 'volumes') {
+    field('Region', 'region', { options: world.regions.map((r) => r.id) })
+    field('Kind', 'kind', { options: ['solid', 'water'] })
+    field('Bounds', 'bounds', { lines: 7 })
   } else if (table === 'regions') {
     field('Name', 'name')
     field('Kind', 'kind', { options: ['outdoor', 'interior'] })

@@ -1,7 +1,7 @@
 import { ProjectError } from '../problem.mjs'
 import { createSimulation, HZ } from '../../lib/simulation/index.js'
 
-const buttons = ['left', 'right', 'use', 'jump', 'held']
+const buttons = ['left', 'right', 'use', 'jump', 'held', 'down']
 const commands = ['walk', 'use', 'locked', 'at', 'has', 'hour', 'input', 'wait', 'rest', 'reload']
 
 export function snapshot(sim) {

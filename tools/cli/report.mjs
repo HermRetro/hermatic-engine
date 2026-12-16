@@ -6,13 +6,18 @@ import { join } from 'node:path'
 import { createSimulation, HZ } from '../../lib/simulation/index.js'
 
 export function inspect(map, id) {
-  const { world, regions, surfaces, entities } = map
+  const { world, regions, surfaces, entities, volumes } = map
   if (!id)
     return {
       id: world.id,
       spawn: world.spawn,
       regions: [...regions.values()],
-      counts: { surfaces: surfaces.size, entities: entities.size, links: world.links.length },
+      counts: {
+        surfaces: surfaces.size,
+        entities: entities.size,
+        links: world.links.length,
+        volumes: volumes.size,
+      },
     }
   if (entities.has(id)) {
     const entity = entities.get(id)
@@ -28,8 +33,9 @@ export function inspect(map, id) {
   }
   if (surfaces.has(id))
     return { surface: surfaces.get(id), entities: world.entities.filter((e) => e.surface === id) }
+  if (volumes.has(id)) return { volume: volumes.get(id) }
   const region = regions.get(id)
-  if (!region) throw new ProjectError('Unknown region, surface or entity ' + id)
+  if (!region) throw new ProjectError('Unknown region, surface, volume or entity ' + id)
   const area = map.query(id, region.bounds)
   return {
     region,

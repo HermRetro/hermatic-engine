@@ -49,15 +49,23 @@ export function hero(p: Pixels, sim: Simulation, tick: number) {
   const x = Math.round(player.x)
   const y = Math.round(player.y)
   const airborne = player.ground === null
-  const rising = airborne && player.vy < 0
+  const swimming = airborne && !!player.water
+  const rising = airborne && !swimming && player.vy < 0
   const landed = !airborne && player.landing > 0
   const moving = Math.abs(player.vx) > 1
-  const stride = airborne ? 2 : moving ? frameAt([0, 1, 2, 3], tick, 7) : 0
+  // A swimmer kicks slowly instead of holding the leap.
+  const stride = swimming
+    ? frameAt([1, 2, 3, 2], tick, 18)
+    : airborne
+      ? 2
+      : moving
+        ? frameAt([0, 1, 2, 3], tick, 7)
+        : 0
   const bob = landed ? 2 : moving ? stride % 2 : Math.floor(tick / 99) % 2
   if (!airborne) p.oval('#211d365b', x, y, landed ? 11 : 9, 2)
   const end = x - player.dir * (moving ? 14 : 10)
   // The scarf trails behind the motion, so it hangs low in a rise and lifts in a fall.
-  const trail = airborne ? Math.max(-6, Math.min(6, Math.round(-player.vy / 40))) : 0
+  const trail = airborne && !swimming ? Math.max(-6, Math.min(6, Math.round(-player.vy / 40))) : 0
   const flutter = Math.round(Math.sin(tick / 12) * 2) + trail
   p.line('#79233a', x, y - 10, end, y - 10 + flutter)
   p.line('#ff463e', x, y - 11, end, y - 11 + flutter)

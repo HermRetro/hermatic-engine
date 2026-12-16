@@ -13,7 +13,7 @@ import { installedPlayer } from '../../tools/native/export.mjs'
 import { compileWorld } from '../../tools/project.mjs'
 import grove from '../../tools/library/templates/grove.json' with { type: 'json' }
 import starter from '../../tools/starter/world.json' with { type: 'json' }
-import { gallery, showcase } from '../support/gallery.mjs'
+import { basin, gallery, showcase } from '../support/gallery.mjs'
 import { comparePixels, decodePng } from '../support/png.mjs'
 
 const lib = (part) =>
@@ -26,6 +26,7 @@ const scenes = {
   'a misty forest at night': { world: showcase('forest', 'woods'), hour: 22 },
   'desert dunes': { world: showcase('desert', 'dunes') },
   'a cave': { world: showcase('coast', 'cave', 'interior') },
+  'blocks and a pool': { world: basin('forest', 'woods') },
 }
 
 // The same renderer runs on both hosts. Only gradient rounding may differ.

@@ -13,7 +13,8 @@
     "regions": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/region" } },
     "surfaces": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/surface" } },
     "entities": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/entity" } },
-    "links": { "type": "array", "items": { "$ref": "#/$defs/link" } }
+    "links": { "type": "array", "items": { "$ref": "#/$defs/link" } },
+    "volumes": { "type": "array", "items": { "$ref": "#/$defs/volume" } }
   },
   "$defs": {
     "text": { "type": "string", "pattern": "\\S" },
@@ -40,6 +41,18 @@
         "kind": { "enum": ["outdoor", "interior"] },
         "theme": { "$ref": "#/$defs/text" },
         "backdrop": { "enum": ["lake", "ocean", "woods", "peaks", "dunes", "cabin", "cave"] },
+        "bounds": { "$ref": "#/$defs/bounds" }
+      }
+    },
+    "volume": {
+      "description": "A rectangle of solid rock or swimmable water.",
+      "type": "object",
+      "required": ["id", "region", "kind", "bounds"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/text" },
+        "region": { "$ref": "#/$defs/text" },
+        "kind": { "enum": ["solid", "water"] },
         "bounds": { "$ref": "#/$defs/bounds" }
       }
     },

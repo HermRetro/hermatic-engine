@@ -58,9 +58,12 @@ function resolve(
   return action
 }
 
+// The player may stand on a block, which joins no surface.
 function joined(map: CompiledWorld, a: string, b: string) {
+  const ground = map.surfaces.get(b)
+  if (!ground) return false
   const first = map.surfaces.get(a)!.points
-  const second = map.surfaces.get(b)!.points
+  const second = ground.points
   const [x, y] = first.at(-1)!
   const [u, v] = second.at(-1)!
   return (x === second[0][0] && y === second[0][1]) || (u === first[0][0] && v === first[0][1])

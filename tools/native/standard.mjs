@@ -46,6 +46,7 @@ export function standard(world, config) {
           right: held.right,
           jump: press.jump,
           held: held.jump,
+          down: held.down,
           use: press.use || press.enter,
         })
         if (remaining > 0) remaining--

@@ -57,7 +57,7 @@ function fixture(t, options) {
   }
 }
 
-const idle = { left: false, right: false, jump: false, held: false, use: false }
+const idle = { left: false, right: false, jump: false, held: false, down: false, use: false }
 
 test('Empty slots and unsupported pads stop polling until a controller connects', (t) => {
   const f = fixture(t)
@@ -77,6 +77,18 @@ test('Empty slots and unsupported pads stop polling until a controller connects'
   pad.axes[0] = 0
   pad.buttons[15].pressed = true
   assert.deepEqual(f.sample(), { ...idle, right: true })
+  // The stick or the directional pad dives, and the S key does as well.
+  pad.buttons[15].pressed = false
+  pad.axes[1] = 0.5
+  assert.deepEqual(f.sample(), { ...idle, down: true })
+  pad.axes[1] = 0
+  pad.buttons[13].pressed = true
+  assert.deepEqual(f.sample(), { ...idle, down: true })
+  pad.buttons[13].pressed = false
+  f.emit('keydown', { code: 'KeyS' })
+  assert.deepEqual(f.sample(), { ...idle, down: true })
+  f.emit('keyup', { code: 'KeyS' })
+  assert.deepEqual(f.sample(), idle)
 })
 
 test('Catch-up ticks and frames with no tick each consume a button press once', (t) => {

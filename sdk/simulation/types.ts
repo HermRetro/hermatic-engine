@@ -9,6 +9,8 @@ export interface Input {
   right?: boolean
   jump?: boolean
   held?: boolean
+  /** Dive while swimming. */
+  down?: boolean
   use?: boolean
   waitHours?: number
 }
@@ -20,7 +22,10 @@ export interface Player {
   vx: number
   vy: number
   dir: 1 | -1
+  /** The surface or solid volume underfoot. */
   ground: string | null
+  /** The water volume the player is swimming in. */
+  water: string | null
   coyote: number
   buffer: number
   landing: number
@@ -62,7 +67,7 @@ export type Behavior = (context: Context) => Effect | null | undefined
 
 export type Climate = Pick<Environment, 'night' | 'weather' | 'rainIntensity' | 'tide'>
 export type SimulationEvent =
-  | { type: 'jump' | 'land' | 'respawn'; tick: number }
+  | { type: 'jump' | 'land' | 'respawn' | 'splash'; tick: number }
   | { type: 'region'; tick: number; from: string; to: string }
   | { type: 'hour'; tick: number; hour: number }
 

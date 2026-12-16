@@ -106,6 +106,63 @@ export function showcase(theme, backdrop, kind = 'outdoor') {
   }
 }
 
+/** A walled pool with a ledge above it, for captures of blocks and water. */
+export function basin(theme, backdrop) {
+  const block = (id, left, top, right, bottom) => ({
+    id,
+    region: 'field',
+    kind: 'solid',
+    bounds: { left, top, right, bottom },
+  })
+  return {
+    version: 1,
+    id: 'basin',
+    seed: 404,
+    spawn: 'arrival',
+    regions: [
+      {
+        id: 'field',
+        name: 'Basin',
+        kind: 'outdoor',
+        theme,
+        backdrop,
+        bounds: { left: 0, top: -120, right: 480, bottom: 270 },
+      },
+    ],
+    surfaces: [
+      {
+        id: 'ground',
+        region: 'field',
+        points: [
+          [0, 170],
+          [150, 170],
+          [190, 236],
+          [360, 236],
+          [392, 170],
+          [480, 170],
+        ],
+      },
+    ],
+    entities: [
+      { id: 'arrival', surface: 'ground', x: 60, kind: 'spawn' },
+      { id: 'shell', surface: 'ground', x: 300, kind: 'pickup' },
+      { id: 'camp', surface: 'ground', x: 440, kind: 'tent' },
+    ],
+    links: [],
+    volumes: [
+      {
+        id: 'pool',
+        region: 'field',
+        kind: 'water',
+        bounds: { left: 150, top: 178, right: 392, bottom: 236 },
+      },
+      block('ledge', 236, 108, 330, 126),
+      block('pillar', 100, 120, 124, 170),
+      block('post', 392, 140, 410, 170),
+    ],
+  }
+}
+
 export function gallery(theme) {
   return {
     version: 1,

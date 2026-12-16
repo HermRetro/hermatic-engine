@@ -73,6 +73,25 @@ function inspect(input: unknown, diagnostics: Diagnostic[], snapshot = false) {
         error(point, 'out-of-bounds', `Move this point inside region "${region}" or extend its bounds.`)
     }
   }
+  index(world.volumes ?? [], 'volumes')
+  for (const [i, { id, region, bounds }] of (world.volumes ?? []).entries()) {
+    const path = `$.volumes[${i}]`
+    const limits = regions.get(region)?.bounds
+    // The simulation names the player's footing by one ID, whether ground or a block.
+    if (surfaces.has(id))
+      error(path + '.id', 'duplicate-id', `Choose a unique ID. "${id}" is already used in surfaces.`)
+    if (!limits) error(path + '.region', 'unknown-region', `Create or correct region "${region}".`)
+    if (bounds.left >= bounds.right || bounds.top >= bounds.bottom)
+      error(path + '.bounds', 'invalid-bounds', 'Set left < right and top < bottom.')
+    else if (
+      limits &&
+      (bounds.left < limits.left ||
+        bounds.right > limits.right ||
+        bounds.top < limits.top ||
+        bounds.bottom > limits.bottom)
+    )
+      error(path + '.bounds', 'out-of-bounds', `Keep this volume inside region "${region}".`)
+  }
   for (const [i, { surface, x }] of world.entities.entries()) {
     const path = `$.entities[${i}]`
     const points = surfaces.get(surface)?.points

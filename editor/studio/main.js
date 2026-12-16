@@ -28,7 +28,8 @@ function explorer(map, region, selected, select, add) {
     plus.className = 'icon'
     plus.setAttribute(
       'aria-label',
-      'Add ' + { surfaces: 'surface', entities: 'entity', links: 'connection' }[table],
+      'Add ' +
+        { surfaces: 'surface', volumes: 'volume', entities: 'entity', links: 'connection' }[table],
     )
     heading.append(plus)
     section.append(heading)
@@ -46,6 +47,12 @@ function explorer(map, region, selected, select, add) {
     'Terrain',
     map.world.surfaces.filter((s) => s.region === region),
     'surface',
+  )
+  group(
+    'volumes',
+    'Blocks and water',
+    (map.world.volumes ?? []).filter((v) => v.region === region),
+    'volume',
   )
   group(
     'entities',
@@ -150,7 +157,7 @@ async function start() {
 
   function render(center, fields = true, tree = true) {
     const { doc, map } = session
-    if (selected.table !== 'world' && !doc[selected.table].some((item) => item.id === selected.id)) {
+    if (selected.table !== 'world' && !doc[selected.table]?.some((item) => item.id === selected.id)) {
       selected = map.regions.has(region)
         ? { table: 'regions', id: region }
         : { table: 'entities', id: doc.spawn }
@@ -160,6 +167,7 @@ async function start() {
     if (selected.table === 'regions') region = selected.id
     if (selected.table === 'entities') region = map.entities.get(selected.id).region
     if (selected.table === 'surfaces') region = map.surfaces.get(selected.id).region
+    if (selected.table === 'volumes') region = map.volumes.get(selected.id).region
     if (selected.table === 'links') {
       const link = doc.links.find((e) => e.id === selected.id)
       region = map.entities.get(link.from).region

@@ -37,7 +37,7 @@ export function registerAuthoring(tool, store, { workspace, readOnly, library })
     'Read a collection page in source order. Use revision to keep pages consistent across concurrent edits.',
     {
       name,
-      collection: z.enum(['regions', 'entities', 'surfaces', 'links']),
+      collection: z.enum(['regions', 'entities', 'surfaces', 'links', 'volumes']),
       offset: z.int().nonnegative().default(0),
       count: z.int().min(1).max(200).default(32),
       revision: revision.optional(),
@@ -46,7 +46,7 @@ export function registerAuthoring(tool, store, { workspace, readOnly, library })
       const current = store.read(name)
       if (revision && current.revision !== revision)
         throw new ProjectError('Reopen the project before requesting the next page.', 'CONFLICT')
-      const items = current.world[collection]
+      const items = current.world[collection] ?? (collection === 'volumes' ? [] : undefined)
       if (!Array.isArray(items)) throw new ProjectError('Invalid collection. Run world_validate.')
       const page = items.slice(offset, offset + count)
       return {

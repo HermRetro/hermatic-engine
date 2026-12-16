@@ -8,6 +8,7 @@ export interface World {
   surfaces: Surface[]
   entities: Entity[]
   links: Link[]
+  volumes?: Volume[]
 }
 
 export interface Bounds {
@@ -32,6 +33,14 @@ export interface Surface {
   region: string
   points: [number, number][]
   style?: 'ground' | 'deck' | 'stone'
+}
+
+/** A solid blocks the body from every side. Water lets it swim. */
+export interface Volume {
+  id: string
+  region: string
+  kind: 'solid' | 'water'
+  bounds: Bounds
 }
 
 export interface Entity {
@@ -72,8 +81,13 @@ export interface CompiledWorld {
   regions: Map<string, Region>
   surfaces: Map<string, Surface>
   entities: Map<string, PlacedEntity>
-  query(region: string, bounds: Bounds): { surfaces: Surface[]; entities: PlacedEntity[] }
+  volumes: Map<string, Volume>
+  query(
+    region: string,
+    bounds: Bounds,
+  ): { surfaces: Surface[]; entities: PlacedEntity[]; volumes: Volume[] }
   surfacesIn(region: string, bounds: Bounds): Surface[]
   entitiesIn(region: string, bounds: Bounds): PlacedEntity[]
+  volumesIn(region: string, bounds: Bounds): Volume[]
   connections(id: string): readonly string[]
 }

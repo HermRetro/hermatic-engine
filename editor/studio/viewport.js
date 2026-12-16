@@ -42,6 +42,15 @@ export function viewport(select, change, commitField) {
       ctx.strokeStyle = '#60efb3'
       ctx.stroke()
       for (const p of points) point(...p)
+    } else if (table === 'volumes') {
+      const { left, top, right, bottom } = sim.map.volumes.get(id).bounds
+      ctx.strokeStyle = '#60efb3'
+      ctx.strokeRect(
+        left - renderer.camera.x + 0.5,
+        top - renderer.camera.y + 0.5,
+        right - left - 1,
+        bottom - top - 1,
+      )
     }
     ctx.restore()
   }
@@ -50,10 +59,9 @@ export function viewport(select, change, commitField) {
     const bounds = sim.map.regions.get(region).bounds
     const target = selection.table === 'entities' && sim.map.entities.get(selection.id)
     const floor = selection.table === 'surfaces' && sim.map.surfaces.get(selection.id)
-    const mid = floor
-      ? (floor.points[0][0] + floor.points.at(-1)[0]) / 2
-      : (bounds.left + bounds.right) / 2
-    const level = floor ? heightAt(floor, mid) : (bounds.top + bounds.bottom) / 2
+    const box = selection.table === 'volumes' ? sim.map.volumes.get(selection.id).bounds : bounds
+    const mid = floor ? (floor.points[0][0] + floor.points.at(-1)[0]) / 2 : (box.left + box.right) / 2
+    const level = floor ? heightAt(floor, mid) : (box.top + box.bottom) / 2
     x = clamp((target ? target.x : mid) - canvas.width / 2, bounds.left, bounds.right - canvas.width)
     y = clamp(
       (target ? target.y : level) - canvas.height * (target || floor ? 0.74 : 0.5),

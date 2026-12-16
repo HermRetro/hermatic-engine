@@ -37,7 +37,7 @@ Run `npm run library -- help` in the engine checkout. The [library guide](librar
 ]
 ```
 
-Each step has one command. Walk moves on foot to a stationary entity and checks its floor. Use requires the named prompt to be available. Locked tries it and expects refusal. At checks a region, has checks a discovery, and reload round-trips a JSON save. Use `{"hour":20}` to set time or `{"wait":120}` for one simulated second. Use `{"rest":3}` to fast-forward the world clock by three hours in one physics tick. For direct controls use `{"input":["right","jump","held"],"ticks":36}`. Available buttons are left, right, jump, held and use. Jump and use fire on the first tick only. Limits are 4,096 commands and one hour of simulation at 120 Hz.
+Each step has one command. Walk moves on foot to a stationary entity and checks its floor. Use requires the named prompt to be available. Locked tries it and expects refusal. At checks a region, has checks a discovery, and reload round-trips a JSON save. Use `{"hour":20}` to set time or `{"wait":120}` for one simulated second. Use `{"rest":3}` to fast-forward the world clock by three hours in one physics tick. For direct controls use `{"input":["right","jump","held"],"ticks":36}`. Available buttons are left, right, jump, held, down and use. Jump and use fire on the first tick only. Limits are 4,096 commands and one hour of simulation at 120 Hz.
 
 For a trusted browser-compatible JavaScript module exporting `simulation` and `art`, pass `--config game.mjs` to simulate, playtest, capture, profile and editor commands. Import the same hooks in the game's own entry point. Web export builds that entry directly. See [authored data](authoring.md) for creative changes that work without JavaScript.
 

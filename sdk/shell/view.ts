@@ -56,7 +56,7 @@ export function createView(root: HTMLElement, title: string) {
   canvas.tabIndex = -1
   canvas.setAttribute(
     'aria-label',
-    title + '. Move with A and D or the arrow keys, Space to jump, E to interact.',
+    title + '. Move with A and D or the arrow keys, Space to jump, S to dive, E to interact.',
   )
 
   const top = make('div', 'hm-top', stage)
@@ -82,9 +82,12 @@ export function createView(root: HTMLElement, title: string) {
   for (const [control, label] of [
     ['left', 'Left'],
     ['right', 'Right'],
+    ['down', 'Dive'],
     ['jump', 'Jump'],
   ])
     button(pad, 'hm-' + control, label, 'arrow').dataset.control = control
+  const dive = pad.querySelector<HTMLElement>('.hm-down')!
+  dive.hidden = true
 
   const start = make('div', 'hm-start', stage)
   make('h1', '', start, title)
@@ -97,7 +100,12 @@ export function createView(root: HTMLElement, title: string) {
   make('h2', '', menu, 'Paused')
   const hint = make('p', 'hm-hint', menu)
   const status = make('p', 'hm-status', menu)
-  make('p', 'hm-keys', menu, 'Move with A and D or the arrow keys. Space jumps. E interacts.')
+  make(
+    'p',
+    'hm-keys',
+    menu,
+    'Move with A and D or the arrow keys. Space jumps and swims up, S dives. E interacts.',
+  )
   const choices = make('div', 'hm-choices', menu)
   const resume = button(choices, 'hm-resume', 'Resume')
   resume.autofocus = true
@@ -128,6 +136,7 @@ export function createView(root: HTMLElement, title: string) {
     prompt,
     sound,
     pause,
+    dive,
     start,
     play,
     fresh,

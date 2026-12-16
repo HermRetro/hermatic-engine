@@ -1,7 +1,14 @@
 import { passageLayer, type Passage } from './transition.ts'
 export type { TransitionStyle, TransitionFrame, Passage } from './transition.ts'
 import type { Action, Simulation } from '../simulation/index.ts'
-import type { CompiledWorld, PlacedEntity, Region } from '../world/index.ts'
+import {
+  heightAt,
+  type Bounds,
+  type CompiledWorld,
+  type PlacedEntity,
+  type Region,
+  type Volume,
+} from '../world/index.ts'
 import { ArtCache, type Canvas } from './cache.ts'
 import { hero } from './actors.ts'
 import { landmark, marker } from './landmarks.ts'
@@ -109,6 +116,41 @@ function tidalWater(p: Pixels, line: number, time: number, c: Palette) {
     const y = line + Math.round(1.5 * Math.sin(x / 13 + time * 2))
     p.rect(c.sea, x, y, 4, 5)
     if (Math.sin(x / 21 - time) > -0.3) p.rect(c.foam, x, y, 4)
+  }
+}
+
+// Standing water tints whatever is in it, the swimmer included. Each column
+// stops at the bed, so the banks of a pool stay dry.
+function pool(p: Pixels, map: CompiledWorld, volume: Volume, view: Bounds, time: number, c: Palette) {
+  const { bounds, region } = volume
+  const left = Math.max(Math.ceil(bounds.left), view.left - 4)
+  const right = Math.min(Math.ceil(bounds.right), view.right + 4)
+  const bottom = Math.min(bounds.bottom, view.bottom)
+  if (left >= right || bounds.top >= bottom) return
+  const beds = map
+    .surfacesIn(region, { left, right, top: bounds.top, bottom: bounds.bottom })
+    .filter(({ style }) => !style || style === 'ground')
+  const depth = (x: number) => {
+    let floor = bottom
+    for (const bed of beds)
+      if (x >= bed.points[0][0] && x < bed.points.at(-1)![0])
+        floor = Math.min(floor, Math.round(heightAt(bed, x)))
+    return floor
+  }
+  for (let x = left; x < right;) {
+    const floor = depth(x)
+    let end = x + 1
+    while (end < right && depth(end) === floor) end++
+    if (floor > bounds.top) p.rect('#15395893', x, bounds.top, end - x, floor - bounds.top)
+    x = end
+  }
+  for (let x = Math.floor(left / 4) * 4; x < right; x += 4) {
+    const start = Math.max(x, left)
+    const width = Math.min(x + 4, right) - start
+    if (depth(start) <= bounds.top + 2) continue
+    const y = bounds.top + Math.round(1.5 * Math.sin(x / 13 + time * 2))
+    p.rect(c.sea, start, y, width, 3)
+    if (Math.sin(x / 21 - time) > -0.3) p.rect(c.foam, start, y, width)
   }
 }
 
@@ -294,6 +336,9 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
         if (options.hero) isolated(p, () => options.hero!(frame))
         else hero(world, sim, reduced ? 0 : sim.tick)
       }
+      const view = { left: x, top: y, right: x + width, bottom: y + height }
+      for (const volume of map.volumesIn(id, view))
+        if (volume.kind === 'water') pool(world, map, volume, view, time, palette)
       if (high && !interior && y + height >= bottom - 36) {
         cache.paint(p, 'plants', Math.round(x * 1.25), bottom - y - 40, 40, (b, l, r) =>
           undergrowth(b, palette, l, r, seed),

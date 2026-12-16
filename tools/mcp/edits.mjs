@@ -4,7 +4,7 @@ import { validateWorld, WorldValidationError } from '../project.mjs'
 import { projectLimit as limit } from '../world-file.mjs'
 
 const target = {
-  collection: z.enum(['regions', 'surfaces', 'entities', 'links']),
+  collection: z.enum(['regions', 'surfaces', 'entities', 'links', 'volumes']),
   id: z.string().regex(/\S/),
 }
 
@@ -53,7 +53,8 @@ export function editWorld(previous, { operations, world }) {
       Object.assign(draft, value)
       continue
     }
-    const items = draft?.[collection]
+    // Volumes are optional, so the first one creates its collection.
+    const items = collection === 'volumes' ? (draft.volumes ??= []) : draft?.[collection]
     if (!Array.isArray(items)) throw new ProjectError('Missing collection. Provide a complete world.')
     const index = items.findIndex((item) => item?.id === id)
     if (value && Object.hasOwn(value, 'id') && value.id !== id)

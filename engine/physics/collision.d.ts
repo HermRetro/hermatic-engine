@@ -4,6 +4,8 @@ export interface Movement {
   gravity: number
   coyoteTime?: number
   maxSlope?: number
+  /** How far below a water surface the feet of a resting swimmer float. Defaults to 19. */
+  floatDepth?: number
 }
 interface Input {
   left?: boolean

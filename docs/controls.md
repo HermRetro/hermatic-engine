@@ -6,13 +6,14 @@ The [game shell](shell.md) mounts these controls for you. A custom page calls `p
 | -------- | -------------- | ------------- | ----------------------------- |
 | Move     | A / D or ← / → | Left / Right  | Left stick or directional pad |
 | Jump     | Space, W or ↑  | Jump          | Bottom face button (0)        |
+| Dive     | S or ↓         | Dive          | Left stick or pad down        |
 | Interact | E or Enter     | Action prompt | Left face button (2)          |
 
-Hold jump for a higher arc. A press starts a single jump or interaction, even if one display frame advances several simulation ticks. Left and right together cancel horizontal input. The player clears held controls when the window loses focus, the game pauses or the tab changes visibility. Release a held control before pressing again after resuming.
+Hold jump for a higher arc, or to rise while swimming. Dive only acts in water. A press starts a single jump or interaction, even if one display frame advances several simulation ticks. Left and right together cancel horizontal input. The player clears held controls when the window loses focus, the game pauses or the tab changes visibility. Release a held control before pressing again after resuming.
 
 ## Customize a game
 
-Use `data-control="left"`, `right`, `jump` and `use` on accessible buttons in the game's control container. Set `touch-action: none` on the buttons to keep browser gestures from interrupting a held press. Pass the container as `root`. The keyboard listener ignores editable fields, focused buttons and modified shortcuts.
+Use `data-control="left"`, `right`, `down`, `jump` and `use` on accessible buttons in the game's control container. Set `touch-action: none` on the buttons to keep browser gestures from interrupting a held press. Pass the container as `root`. The keyboard listener ignores editable fields, focused buttons and modified shortcuts.
 
 ```js
 import { play } from '@hermretro/hermatic-engine/player'
@@ -27,7 +28,7 @@ const player = play(canvas, simulation, {
 })
 ```
 
-A gamepad uses the first connected device with a standard mapping. To choose one controller, set its zero-based `index`. Horizontal movement uses `axis` 0, `leftButton` 14 and `rightButton` 15 by default. The stick must move past `deadZone` in either direction. Choose a value from 0 up to, but excluding, 1. Increase the default of 0.3 for a drifting stick. Axis, slot and button numbers must be nonnegative integers.
+A gamepad uses the first connected device with a standard mapping. To choose one controller, set its zero-based `index`. Horizontal movement uses `axis` 0, `leftButton` 14 and `rightButton` 15 by default. Diving uses `diveAxis` 1 and `downButton` 13. The stick must move past `deadZone` in either direction. Choose a value from 0 up to, but excluding, 1. Increase the default of 0.3 for a drifting stick. Axis, slot and button numbers must be nonnegative integers.
 
 Set `gamepad: false` to disable controller polling. Keyboard and touch remain usable if the browser cannot expose controllers. Test the actual game in its target browser or wrapper to confirm the mapping and device permissions.
 

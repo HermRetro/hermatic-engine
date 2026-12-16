@@ -18,7 +18,7 @@ The shell provides these parts.
 | Plaque     | The current region name and an optional objective line                                                    |
 | Prompt     | The nearest action as a button. A locked action has a dashed border and explains itself when tried        |
 | Message    | One line of text that times out or ends when the player turns to another prompt                           |
-| Touch pad  | Left, right and jump buttons on touch devices. A page taller than the stage keeps them below the scene    |
+| Touch pad  | Left, right and jump buttons on touch devices, and Dive while swimming. A tall page keeps them below      |
 | Pause menu | Escape or the pause button. Shows a hint, the save status, Resume and New game, which asks before erasing |
 | Saves      | Browser storage on each successful action, every 10 seconds, on pause and when the page is hidden         |
 | Sound      | Movement, pickup, door and locked cues with a remembered toggle                                           |

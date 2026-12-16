@@ -1,4 +1,4 @@
-import type { Bounds, PlacedEntity, Surface } from './types.ts'
+import type { Bounds, PlacedEntity, Surface, Volume } from './types.ts'
 
 export const defaultRadius = 16
 
@@ -28,6 +28,10 @@ interface Floor extends Bounds {
 interface Actor extends Bounds {
   order: number
   entity: PlacedEntity
+}
+interface Block extends Bounds {
+  order: number
+  volume: Volume
 }
 type Node<T> = Bounds & ({ items: T[] } | { first: Node<T>; second: Node<T> })
 
@@ -79,7 +83,11 @@ function scan<T extends Bounds>(node: Node<T>, bounds: Bounds, visit: (item: T) 
   } else for (const item of node.items) if (overlaps(item, bounds)) visit(item)
 }
 
-export function spatialIndex(surfaces: Surface[], entities: Iterable<PlacedEntity>) {
+export function spatialIndex(
+  surfaces: Surface[],
+  entities: Iterable<PlacedEntity>,
+  volumes: Volume[] = [],
+) {
   const terrain = index<Floor>()
   const actors = index<Actor>()
   for (const [order, surface] of surfaces.entries()) {
@@ -110,8 +118,12 @@ export function spatialIndex(surfaces: Surface[], entities: Iterable<PlacedEntit
       order: order++,
     })
   }
+  const blocks = index<Block>()
+  for (const [order, volume] of volumes.entries())
+    blocks.add(volume.region, { ...volume.bounds, order, volume })
   const findFloors = terrain.finish()
   const findActors = actors.finish()
+  const findBlocks = blocks.finish()
   function surfacesIn(region: string, bounds: Bounds) {
     const floors = new Map<number, Surface>()
     findFloors(region, bounds, ({ order, surface, segment }) => {
@@ -130,11 +142,21 @@ export function spatialIndex(surfaces: Surface[], entities: Iterable<PlacedEntit
     findActors(region, bounds, (item) => hits.push(item))
     return hits.sort((a, b) => a.order - b.order).map((item) => item.entity)
   }
+  function volumesIn(region: string, bounds: Bounds) {
+    const hits: Block[] = []
+    findBlocks(region, bounds, (item) => hits.push(item))
+    return hits.sort((a, b) => a.order - b.order).map((item) => item.volume)
+  }
   return {
     surfacesIn,
     entitiesIn,
+    volumesIn,
     query(region: string, bounds: Bounds) {
-      return { surfaces: surfacesIn(region, bounds), entities: entitiesIn(region, bounds) }
+      return {
+        surfaces: surfacesIn(region, bounds),
+        entities: entitiesIn(region, bounds),
+        volumes: volumesIn(region, bounds),
+      }
     },
   }
 }

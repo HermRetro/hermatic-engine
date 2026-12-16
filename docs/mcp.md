@@ -69,7 +69,7 @@ Connect a native MCP client to `http://127.0.0.1:8787/mcp` with its Authorizatio
 
 - Call `project_list`, then `project_open`. In workspace mode include `name` on every project call. Use `project_create` with a new simple name to start a game. Single-project mode needs no name.
 - Use `world_inspect` for region, terrain and dependency context. Use `world_query` for a small coordinate range. Get schema and examples through `engine_help` or resources under `hermatic://guide/`.
-- Take a `project_snapshot`. Send `world_edit` with the last saved revision and either a full world or an ordered batch of add, patch, replace and remove operations. Patch changes top-level fields of one item. Set an optional property to null to remove it. A metadata operation such as `{"op":"set","value":{"spawn":"arrival","seed":7}}` updates id, spawn or seed. Include the whole data field when changing nested content. For example, use the following operations with the revision returned by project_open.
+- Take a `project_snapshot`. Send `world_edit` with the last saved revision and either a full world or an ordered batch of add, patch, replace and remove operations on `regions`, `surfaces`, `volumes`, `entities` and `links`. Patch changes top-level fields of one item. Set an optional property to null to remove it. A metadata operation such as `{"op":"set","value":{"spawn":"arrival","seed":7}}` updates id, spawn or seed. Include the whole data field when changing nested content. For example, use the following operations with the revision returned by project_open.
 
 ```json
 [

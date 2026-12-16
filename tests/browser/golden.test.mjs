@@ -12,7 +12,7 @@ import shore from '../../tools/library/templates/shore.json' with { type: 'json'
 import summit from '../../tools/library/templates/summit.json' with { type: 'json' }
 import starter from '../../tools/starter/world.json' with { type: 'json' }
 import route from '../../tools/starter/route.json' with { type: 'json' }
-import { gallery, showcase } from '../support/gallery.mjs'
+import { basin, gallery, showcase } from '../support/gallery.mjs'
 import { comparePixels, decodePng } from '../support/png.mjs'
 
 // Rendered art is part of the engine's contract. Review a changed capture, then
@@ -51,6 +51,15 @@ const scenes = {
   'dunes-low': { world: showcase('desert', 'dunes'), low: true },
   canyon: { world: showcase('desert', 'lake') },
   cave: { world: showcase('coast', 'cave', 'interior') },
+  basin: { world: basin('forest', 'woods') },
+  'basin-swim': {
+    world: basin('desert', 'dunes'),
+    steps: [
+      { input: ['right', 'jump', 'held'], ticks: 50 },
+      { input: ['right'], ticks: 140 },
+      { wait: 240 },
+    ],
+  },
 }
 
 for (const [name, { world, steps, hour, prepare, ...view }] of Object.entries(scenes)) {

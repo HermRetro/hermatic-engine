@@ -9,6 +9,8 @@ const keys = new Map([
   ['Space', 'jump'],
   ['ArrowUp', 'jump'],
   ['KeyW', 'jump'],
+  ['ArrowDown', 'down'],
+  ['KeyS', 'down'],
   ['KeyE', 'use'],
   ['Enter', 'use'],
 ])
@@ -97,6 +99,7 @@ export function controls(root: HTMLElement, signal: AbortSignal, options?: false
     input.right = active('right') || taps.has('right')
     input.jump = taps.has('jump')
     input.held = active('jump')
+    input.down = active('down') || taps.has('down')
     input.use = taps.has('use')
     taps.clear()
     pad?.merge(input)
