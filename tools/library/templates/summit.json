@@ -1,0 +1,75 @@
+{
+  "id": "summit",
+  "title": "Cloudbreak Pass",
+  "description": "Set a checkpoint, jump the ravine, raise the summit flag and take the tunnel home.",
+  "notes": "The west marker is a safe place to launch a running jump. The tunnel connects both ledges so players can also reach the summit on foot. The route jumps east and takes the tunnel west.",
+  "idea": "Add a second checkpoint and a higher ridge for a longer climb.",
+  "world": {
+    "version": 1,
+    "seed": 702,
+    "spawn": "camp",
+    "regions": [
+      {
+        "id": "pass",
+        "name": "Cloudbreak Pass",
+        "kind": "outdoor",
+        "theme": "alpine",
+        "bounds": { "left": 0, "top": -175, "right": 880, "bottom": 300 }
+      }
+    ],
+    "surfaces": [
+      {
+        "id": "west",
+        "region": "pass",
+        "points": [
+          [0, 229],
+          [150, 229],
+          [230, 190],
+          [300, 190]
+        ]
+      },
+      {
+        "id": "east",
+        "region": "pass",
+        "points": [
+          [372, 190],
+          [510, 190],
+          [650, 122],
+          [740, 104],
+          [880, 104]
+        ]
+      }
+    ],
+    "entities": [
+      { "id": "camp", "surface": "west", "x": 62, "kind": "spawn" },
+      { "id": "larch", "surface": "west", "x": 18, "kind": "tree" },
+      { "id": "entrance", "surface": "west", "x": 124, "kind": "portal", "label": "Tunnel to ridge" },
+      { "id": "marker", "surface": "west", "x": 269, "kind": "checkpoint", "label": "Set checkpoint" },
+      { "id": "cairn", "surface": "east", "x": 397, "kind": "rock" },
+      { "id": "exit", "surface": "east", "x": 477, "kind": "portal", "label": "Tunnel to camp" },
+      { "id": "pine", "surface": "east", "x": 574, "kind": "tree" },
+      { "id": "edelweiss", "surface": "east", "x": 710, "kind": "flower" },
+      {
+        "id": "flag",
+        "surface": "east",
+        "x": 802,
+        "kind": "flag",
+        "label": "Raise the flag",
+        "grants": ["summited"]
+      }
+    ],
+    "links": [{ "id": "tunnel", "from": "entrance", "to": "exit", "bidirectional": true }]
+  },
+  "route": [
+    { "walk": "marker" },
+    { "use": "marker" },
+    { "input": ["right", "jump", "held"], "ticks": 94 },
+    { "walk": "flag" },
+    { "use": "flag" },
+    { "walk": "exit" },
+    { "use": "exit" },
+    { "reload": true },
+    { "has": "summited" },
+    { "walk": "camp" }
+  ]
+}

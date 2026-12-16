@@ -2,6 +2,10 @@
 
 Build open-world pixel-art exploration games with one world document, a deterministic simulation and native desktop and browser players. An agent can inspect, change, play and render the game through [MCP](docs/mcp.md) or the [JSON CLI](docs/cli.md). A designer can open the same project in [Studio](docs/editor.md). Neither workflow requires a game repository or a web service.
 
+## Manage several games in one project
+
+Open the engine once in T3 and use the [game library](docs/library.md). After setup, run `npm run library -- init` followed by `npm run library -- studio`. Create a game, register an existing checkout, or give an agent access with `node tools/cli/main.mjs mcp --library ../Hermatic --manage`. Each game keeps its own repository, engine version and release schedule. The single-game quick start below uses a development link instead.
+
 ## Get started
 
 Use **macOS or Linux** with Node.js 22.18 or newer and npm. Node 24 is the CI baseline. Clone the main branch or download and extract it. Run these commands in the engine root.

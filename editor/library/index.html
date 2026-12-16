@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Game library · Hermatic Studio</title>
+    <link rel="stylesheet" href="/library.css" />
+    <script type="module" src="/library.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 12 6" aria-hidden="true">
+          <path
+            id="mountains"
+            d="M0 5h1v1H0zM1 4h1v1H1zM2 3h1v1H2zM3 2h1v1H3zM4 3h1v1H4zM5 2h1v1H5zM6 1h1v1H6zM7 0h1v1H7zM8 1h1v1H8zM9 2h1v1H9zM10 3h1v1h-1zM11 4h1v1h-1z"
+          /></svg
+        >Hermatic Studio
+      </div>
+      <button id="assets" data-icon="assets" aria-label="Shared assets" title="Shared assets" disabled>
+        <span>Shared assets</span>
+      </button>
+      <button id="new" data-icon="plus" disabled>New game</button>
+    </header>
+
+    <aside aria-label="Game library">
+      <div class="row">
+        <h1>Game library</h1>
+        <span id="count" role="status"></span>
+        <button
+          id="refresh"
+          data-icon="refresh"
+          aria-label="Refresh library"
+          title="Refresh library"
+        ></button>
+      </div>
+      <div class="row filters">
+        <label data-icon="search">
+          <input
+            type="search"
+            id="search"
+            aria-label="Search games"
+            placeholder="Search games"
+            aria-keyshortcuts="/"
+          />
+          <kbd>/</kbd>
+        </label>
+        <select id="kind" aria-label="Game type">
+          <option value="">All types</option>
+          <option value="standard">Standard</option>
+          <option value="custom">Custom</option>
+        </select>
+      </div>
+      <div id="games" role="group" aria-label="Games"></div>
+      <p id="notice" role="status">Loading games…</p>
+      <button id="reset" hidden>Clear filters</button>
+    </aside>
+
+    <main>
+      <section id="starters" hidden aria-labelledby="starter-title">
+        <h2 id="starter-title">Choose a starting world</h2>
+        <div id="choices"></div>
+      </section>
+      <article hidden aria-labelledby="title">
+        <button id="back" data-icon="back">Game library</button>
+        <div class="heading">
+          <h2 id="title" tabindex="-1"></h2>
+          <span id="status"></span>
+          <div class="row" id="launch">
+            <button data-action="edit" data-icon="edit">Edit</button>
+            <button data-action="play" data-icon="play">Play</button>
+          </div>
+        </div>
+        <p id="description"></p>
+        <section class="overview" aria-label="Project details">
+          <div id="screen"></div>
+          <div class="info">
+            <dl>
+              <dt>Project</dt>
+              <dd id="name"></dd>
+              <dt>Type</dt>
+              <dd id="type"></dd>
+              <dt>Engine</dt>
+              <dd id="version"></dd>
+              <dt>Source</dt>
+              <dd id="mode"></dd>
+              <dt id="revision-label">Revision</dt>
+              <dd id="revision"></dd>
+              <dt>Last check</dt>
+              <dd id="check"></dd>
+            </dl>
+            <div class="tools">
+              <button data-action="preview" data-icon="refresh">Refresh screenshot</button>
+              <button data-action="test" data-icon="test">Test</button>
+              <button data-action="benchmark" data-icon="benchmark">Benchmark</button>
+              <button
+                data-action="update"
+                data-icon="update"
+                title="Preview the engine update without changing the project"
+              >
+                Preview update
+              </button>
+            </div>
+          </div>
+        </section>
+        <div id="result" role="status"></div>
+        <details id="context">
+          <summary data-icon="book">Instructions &amp; memory</summary>
+          <div id="notes" role="status"></div>
+        </details>
+      </article>
+    </main>
+
+    <dialog id="create" aria-labelledby="create-title">
+      <form>
+        <h2 id="create-title">New game</h2>
+        <label
+          >Game name
+          <input
+            id="game-name"
+            name="name"
+            required
+            maxlength="64"
+            pattern="[a-zA-Z0-9][a-zA-Z0-9_\-]*"
+            aria-describedby="name-format"
+            autofocus
+            autocomplete="off"
+            spellcheck="false"
+          />
+        </label>
+        <p id="name-format">
+          Start with a letter or number. Use up to 64 letters, numbers, hyphens or underscores.
+        </p>
+        <label
+          >Template<select id="template" name="template" aria-describedby="template-description"></select
+        ></label>
+        <p id="template-description"></p>
+        <p id="progress" role="status" hidden>Setting up the project and running its tests…</p>
+        <p id="create-error" role="alert"></p>
+        <footer>
+          <button type="button" id="cancel">Cancel</button>
+          <button id="submit" data-icon="plus">Create game</button>
+        </footer>
+      </form>
+    </dialog>
+    <dialog id="shared" aria-labelledby="shared-title">
+      <h2 id="shared-title">Shared assets</h2>
+      <ul id="files"></ul>
+      <form method="dialog">
+        <footer><button>Close</button></footer>
+      </form>
+    </dialog>
+
+    <template id="cartridge">
+      <svg class="cartridge" viewBox="0 0 36 36" aria-hidden="true" shape-rendering="crispEdges">
+        <path fill="#090f19" d="M3 1h28v2h2v32H3z" />
+        <path fill="#7688a3" d="M4 1h26v2h2v30H4z" />
+        <path fill="#b7c6db" d="M4 1h26v1H5v30H4z" />
+        <path
+          fill="#475774"
+          d="M31 3h1v30H4v-1h27zM5 5h4v1H5zm0 3h4v1H5zm22-3h4v1h-4zm0 3h4v1h-4zM10 3h16v7H10z"
+        />
+        <path fill="#25344a" d="M11 4h14v5H11zM7 12h22v17H7z" />
+        <path fill="currentColor" d="M8 13h20v12H8zM13 6h10v1H13z" />
+        <use href="#mountains" x="12" y="16" fill="#132639" />
+        <path fill="#ced8e9" d="M9 26h8v1H9zm10 0h3v1h-3zm4 0h4v1h-4z" />
+      </svg>
+    </template>
+  </body>
+</html>

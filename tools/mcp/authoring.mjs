@@ -14,7 +14,7 @@ const includeWorld = z
   .optional()
   .describe('Include the entire document. Disable for large projects.')
 
-export function registerAuthoring(tool, store, { workspace, readOnly }) {
+export function registerAuthoring(tool, store, { workspace, readOnly, library }) {
   const name = projectName(workspace)
   tool(
     'project_list',
@@ -73,7 +73,7 @@ export function registerAuthoring(tool, store, { workspace, readOnly }) {
     },
   )
   if (readOnly) return
-  if (workspace)
+  if (workspace && !library)
     tool(
       'project_create',
       'Create a fresh playable game in a new workspace directory.',

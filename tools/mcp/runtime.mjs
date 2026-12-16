@@ -16,7 +16,9 @@ const graphics = { low: z.boolean().optional(), phone: z.boolean().optional() }
 
 // Root and module paths come only from host configuration. No tool accepts a
 // server-side filename, arbitrary command, browser URL, or JavaScript source.
-export function registerRuntime(tool, store, { simulation: hooks, config, readOnly, workspace }) {
+export function registerRuntime(tool, store, options) {
+  const { readOnly, workspace, library } = options
+  const settings = store.settings ?? (() => options)
   const name = projectName(workspace)
   const preview = {
     name,
@@ -30,6 +32,7 @@ export function registerRuntime(tool, store, { simulation: hooks, config, readOn
     return compileWorld(world)
   }
   async function replay(args) {
+    const { simulation: hooks, config } = await settings(args.name)
     const map = args.world ? compileWorld(bounded(args.world)) : await load(args.name)
     const { simulation } = projectOptions(map.world, { simulation: hooks })
     const { sim, events } = args.steps
@@ -37,7 +40,7 @@ export function registerRuntime(tool, store, { simulation: hooks, config, readOn
       : { sim: createSimulation(map, simulation), events: [] }
     if (args.hour !== undefined) sim.setHour(args.hour)
     for (let i = 0; i < (args.ticks ?? 0); i++) sim.step({})
-    return { sim, events }
+    return { sim, events, config }
   }
   async function simulate(args) {
     const { sim, events } = await replay(args)
@@ -69,6 +72,7 @@ export function registerRuntime(tool, store, { simulation: hooks, config, readOn
     'Find a replayable walking route to an entity, including prerequisites and doors. Use game_playtest for jumps or timed gates.',
     { name, world: draft, target: z.string() },
     async ({ name, target, world }) => {
+      const { simulation: hooks } = await settings(name)
       const map = world ? compileWorld(bounded(world)) : await load(name)
       return explore(map, target, projectOptions(map.world, { simulation: hooks }).simulation)
     },
@@ -98,7 +102,8 @@ export function registerRuntime(tool, store, { simulation: hooks, config, readOn
     },
     async (args) => {
       const { renderFrame } = await import('../cli/capture.mjs')
-      return { png: await renderFrame((await replay(args)).sim, { ...args, config }) }
+      const { sim, config } = await replay(args)
+      return { png: await renderFrame(sim, { ...args, config }) }
     },
   )
   tool(
@@ -106,6 +111,7 @@ export function registerRuntime(tool, store, { simulation: hooks, config, readOn
     'Measure CPU simulation time on this host. Rendering excluded.',
     { name, world: draft, seconds: z.number().int().min(1).max(600).optional() },
     async (args) => {
+      const { simulation: hooks } = await settings(args.name)
       const map = args.world ? compileWorld(bounded(args.world)) : await load(args.name)
       return measure(map, projectOptions(map.world, { simulation: hooks }).simulation, args.seconds)
     },
@@ -116,7 +122,8 @@ export function registerRuntime(tool, store, { simulation: hooks, config, readOn
     { ...preview, ...graphics },
     async (args) => {
       const { profile } = await import('../cli/capture.mjs')
-      return profile((await replay(args)).sim, { ...args, config })
+      const { sim, config } = await replay(args)
+      return profile(sim, { ...args, config })
     },
   )
   if (!readOnly)
@@ -131,6 +138,8 @@ export function registerRuntime(tool, store, { simulation: hooks, config, readOn
         target: z.enum(['web', 'portable', 'pwa', 'webview', 'native']).optional(),
       },
       async (args) => {
+        const { config, trusted } = await settings(args.name)
+        if (trusted === false) throw new ProjectError('Register this game locally before building')
         const root = await store.root(args.name)
         return withLock(resolve(root, 'world.json'), async () => {
           const current = await store.read(args.name)
@@ -175,7 +184,7 @@ export function registerRuntime(tool, store, { simulation: hooks, config, readOn
             target: args.target,
             wasm: args.wasm,
             logLevel: 'silent',
-            alias,
+            alias: library ? undefined : alias,
           })
           return {
             files,

@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && npm run build:sdk",
     "test": "npm run build && node --test tests/*.test.mjs",
     "build:sdk": "tsc -p tsconfig.sdk.json",
+    "library": "node tools/cli/main.mjs library",
     "hermatic": "node tools/cli/main.mjs",
     "prepack": "npm run build",
     "test:browser": "npm run build && node --test tests/browser/*.test.mjs",

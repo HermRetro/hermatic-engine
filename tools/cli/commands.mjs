@@ -11,6 +11,7 @@ import { runScenario, snapshot } from './scenario.mjs'
 
 const help = {
   commands: [
+    'library help',
     'create <new-directory>',
     'link <project-directory>',
     'validate [--strict]',
@@ -25,7 +26,7 @@ const help = {
     'benchmark [--seconds N]',
     'profile [--low] [--phone]',
     'edit',
-    'mcp (--project <game-directory> [--config game.mjs | --adapter tools/agent.mjs] | --workspace <directory>) [--read-only] [--http <port>]',
+    'mcp (--project <game-directory> [--config game.mjs | --adapter tools/agent.mjs] | --workspace <directory> | --library <directory> [--manage]) [--read-only] [--http <port>]',
     'export web|portable|pwa|webview|native [--wasm] [--streaming]',
   ],
   options:
@@ -36,6 +37,10 @@ const string = { type: 'string' },
   boolean = { type: 'boolean' }
 const read = async (path) => JSON.parse(await readFile(path, 'utf8'))
 export async function main() {
+  if (process.argv[2] === 'library') {
+    const { libraryCommand } = await import('../library/cli.mjs')
+    return libraryCommand(process.argv.slice(3))
+  }
   const { positionals, values } = parseArgs({
     allowPositionals: true,
     options: {

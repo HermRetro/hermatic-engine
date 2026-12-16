@@ -28,7 +28,7 @@ export function registerNative(tool, store, { workspace, config }) {
       async ({ name, world, route }) =>
         probeNative({
           world: world ? bounded(world) : (await store.read(name)).world,
-          config,
+          config: store.settings ? (await store.settings(name)).config : config,
           route,
           capture,
         }),

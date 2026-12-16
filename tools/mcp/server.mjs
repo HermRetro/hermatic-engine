@@ -1,3 +1,4 @@
+import { registerLibrary } from './library.mjs'
 import { registerLiving } from './living.mjs'
 import { readFileSync } from 'node:fs'
 import { McpServer } from '@modelcontextprotocol/server'
@@ -27,7 +28,9 @@ let rendering = 0
 async function runTool(id, run, args) {
   if (
     id === 'art_capture' ||
-    (id !== 'game_journey' && !id.endsWith('_capture') && !id.endsWith('_profile'))
+    (!['game_journey', 'library_adapter_call', 'library_check', 'project_create'].includes(id) &&
+      !id.endsWith('_capture') &&
+      !id.endsWith('_profile'))
   )
     return run(args)
   if (rendering >= 2) throw new ProjectError('Both processing slots are busy. Retry shortly.')
@@ -43,9 +46,11 @@ export function makeServer(store, options = {}) {
   const server = new McpServer(
     { name: 'hermatic', version: pkg.version },
     {
-      instructions: options.adapter
-        ? 'Use the project-specific tools to inspect the game before editing.'
-        : 'Use project_list first. Inspect scoped areas with world_inspect and world_query. World edits require the revision from project_open. Use game_playtest and game_capture to verify changes.',
+      instructions: options.library
+        ? 'Start with library_list and library_context. For custom games use library_adapter_tools. For standard games use project_open and scoped world tools. Every request targets its own named game.'
+        : options.adapter
+          ? 'Use the project-specific tools to inspect the game before editing.'
+          : 'Use project_list first. Inspect scoped areas with world_inspect and world_query. World edits require the revision from project_open. Use game_playtest and game_capture to verify changes.',
     },
   )
   function tool(id, description, fields, run, mode = 'read') {
@@ -75,6 +80,7 @@ export function makeServer(store, options = {}) {
   }
   if (options.adapter) options.adapter(tool, { z, readOnly: !!options.readOnly })
   else {
+    if (options.library) registerLibrary(tool, options)
     registerAuthoring(tool, store, options)
     registerRuntime(tool, store, options)
     registerAtelier(tool)
@@ -83,6 +89,12 @@ export function makeServer(store, options = {}) {
     registerNative(tool, store, options)
   }
   const sections = [
+    'library',
+    'library-assets',
+    'library-checks',
+    'library-distribution',
+    'library-templates',
+    'library-versions',
     'world',
     'simulation',
     'art',

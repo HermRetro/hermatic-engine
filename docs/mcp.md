@@ -2,6 +2,10 @@
 
 One host holds the engine, projects, optional browser and build tools. Each agent connects to the same host. A client can operate the editor's document, test the game and see screenshots without installing the engine locally. The HTTP process holds no selected-project state. Each workspace request names its own game.
 
+## Multiple independent games
+
+Use the [game library](library.md) for named repositories with different engine pins, configs or custom adapters. After `npm run library -- init`, start `node tools/cli/main.mjs mcp --library ../Hermatic` and call `library_list` followed by `library_context`. Add `--manage` only for trusted operators who may create games, run their npm tests, check performance, and install or roll back engine releases. Use `--read-only` for inspection. For a simple directory of standard world documents, `--workspace` remains available.
+
 ## Start locally
 
 Install Node 24 and npm. From a downloaded or cloned engine checkout, run `npm ci` and `npm run setup`. Run `node tools/cli/main.mjs create ../first-light` for a first project. Select one trusted game or an existing directory dedicated to games.

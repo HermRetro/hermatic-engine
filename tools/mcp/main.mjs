@@ -15,13 +15,19 @@ export async function start(args) {
       adapter: string,
       project: string,
       workspace: string,
+      library: string,
+      manage: { type: 'boolean' },
       http: string,
       config: string,
       'read-only': { type: 'boolean' },
     },
   })
-  if (Boolean(values.project) === Boolean(values.workspace))
-    throw Error('Select one project or one workspace')
+  if ([values.project, values.workspace, values.library].filter(Boolean).length !== 1)
+    throw Error('Select one project or one workspace or one library')
+  if (values.manage && (!values.library || values['read-only']))
+    throw Error('Management requires a writable library')
+  if (values.library && (values.adapter || values.config))
+    throw Error('Library hooks must be registered locally')
   if (values.workspace && (values.config || values.adapter))
     throw Error('A trusted config requires single-project mode')
   if (values.adapter && values.config) throw Error('Select either an adapter or an SDK config')
@@ -35,11 +41,16 @@ export async function start(args) {
   const scope = values.workspace
     ? { workspace: resolve(values.workspace) }
     : { project: resolve(values.project ?? '.') }
-  const store = projects(scope)
+  const library = values.library
+    ? (await import('../library/registry.mjs')).openLibrary(values.library)
+    : undefined
+  const store = library ? (await import('./library.mjs')).libraryStore(library) : projects(scope)
   const factory = () =>
     makeServer(store, {
       readOnly: !!values['read-only'],
-      workspace: !!scope.workspace,
+      workspace: !!scope.workspace || !!library,
+      library,
+      manage: values.manage,
       config,
       simulation,
       adapter,

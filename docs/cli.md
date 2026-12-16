@@ -4,6 +4,10 @@ Use the `hermatic` executable installed by npm in a game or run `node tools/cli/
 
 From a generated game, `npx hermatic inspect` lists regions, the starting entity and counts. Use `npx hermatic inspect tower` for destinations and dependencies, or `npx hermatic query island --x 150 --y 200 --radius 200` for the area around the player.
 
+## Game library
+
+Run `npm run library -- help` in the engine checkout. The [library guide](library.md) covers game creation, registration, running checks across games, managing pins, sharing art and previewing releases.
+
 ## A working loop for agents
 
 1. Run `node tools/cli/main.mjs create ../first-light` from the engine checkout. In the new project, run `npm install` once. For copies made without local state, run `node tools/cli/main.mjs link ../first-light` from the engine, then `npm ci` in the game.

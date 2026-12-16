@@ -6,15 +6,16 @@ import { analyze, journey } from '../cli/expedition.mjs'
 import { compileWorld } from '../project.mjs'
 import { bounded, document, projectName } from './contracts.mjs'
 
-export function registerExpedition(tool, store, { simulation: hooks, workspace } = {}) {
+export function registerExpedition(tool, store, { simulation: defaults, workspace } = {}) {
   const fields = {
     name: projectName(workspace),
     world: document.optional().describe('Candidate world to inspect without saving.'),
   }
   async function load({ name, world }) {
+    const hooks = store.settings ? (await store.settings(name)).simulation : defaults
     const map = compileWorld(world ? bounded(world) : (await store.read(name)).world)
     const { simulation } = projectOptions(map.world, { simulation: hooks })
-    return { map, simulation }
+    return { map, simulation, hooks }
   }
   tool(
     'world_analyze',
@@ -40,7 +41,7 @@ export function registerExpedition(tool, store, { simulation: hooks, workspace }
       attempts: z.int().min(1).max(256).optional(),
     },
     async (args) => {
-      const { map, simulation } = await load(args)
+      const { map, simulation, hooks } = await load(args)
       // Trusted module hooks can contain closures and must stay on this thread.
       if (hooks) return journey(map, simulation, args)
       const { target, ticks, attempts } = args

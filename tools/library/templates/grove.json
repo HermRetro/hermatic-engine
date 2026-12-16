@@ -1,0 +1,154 @@
+{
+  "id": "grove",
+  "title": "Firefly Grove",
+  "description": "Borrow a jar from the keeper, catch a firefly across the brook and bring it back.",
+  "notes": "The keeper gives a jar on the first visit. The firefly needs that jar. On the return trip the keeper checks inventory and grants `lantern-lit`. The keeper’s dialogue lives in `data.hermatic.dialogue` and matches from top to bottom.",
+  "idea": "Write a different final line for visitors who arrive after dusk.",
+  "world": {
+    "version": 1,
+    "seed": 87,
+    "spawn": "path",
+    "regions": [
+      {
+        "id": "grove",
+        "name": "Fern Hollow",
+        "kind": "outdoor",
+        "theme": "forest",
+        "bounds": { "left": 0, "top": -60, "right": 910, "bottom": 270 }
+      }
+    ],
+    "surfaces": [
+      {
+        "id": "clearing",
+        "region": "grove",
+        "points": [
+          [0, 176],
+          [200, 176],
+          [318, 198],
+          [380, 198]
+        ]
+      },
+      {
+        "id": "bridge",
+        "region": "grove",
+        "style": "deck",
+        "points": [
+          [380, 198],
+          [530, 198]
+        ]
+      },
+      {
+        "id": "bank",
+        "region": "grove",
+        "points": [
+          [530, 198],
+          [664, 163],
+          [740, 163],
+          [910, 206]
+        ]
+      }
+    ],
+    "entities": [
+      { "id": "path", "surface": "clearing", "x": 155, "kind": "spawn" },
+      { "id": "cottage", "surface": "clearing", "x": 76, "kind": "house" },
+      {
+        "id": "keeper",
+        "surface": "clearing",
+        "x": 225,
+        "kind": "npc",
+        "data": {
+          "hermatic": {
+            "dialogue": [
+              { "flags": ["lantern-lit"], "label": "Our path is bright!" },
+              { "items": ["firefly"], "label": "Fill the lantern", "grants": ["lantern-lit"] },
+              { "items": ["jar"], "label": "Look past the brook" },
+              { "label": "Borrow a jar", "gives": ["jar"] }
+            ]
+          }
+        }
+      },
+      { "id": "lantern", "surface": "clearing", "x": 260, "kind": "lamp" },
+      { "id": "alder", "surface": "clearing", "x": 333, "kind": "tree" },
+      { "id": "clover", "surface": "bank", "x": 567, "kind": "flower" },
+      { "id": "fir", "surface": "bank", "x": 625, "kind": "tree" },
+      {
+        "id": "firefly",
+        "surface": "bank",
+        "x": 707,
+        "kind": "pickup",
+        "label": "Catch firefly",
+        "requires": ["jar"],
+        "data": {
+          "hermatic": {
+            "light": { "color": "#f7ff70", "radius": 23, "height": 17 },
+            "sprite": {
+              "colors": { "w": "#fffbdf", "s": "#f7ff70", "k": "deep" },
+              "ticks": 20,
+              "frames": [
+                [
+                  "w...w",
+                  ".wkw.",
+                  "..s..",
+                  ".....",
+                  ".....",
+                  ".....",
+                  ".....",
+                  ".....",
+                  ".....",
+                  ".....",
+                  ".....",
+                  ".....",
+                  ".....",
+                  ".....",
+                  ".....",
+                  ".....",
+                  ".....",
+                  ".....",
+                  "....."
+                ],
+                [
+                  ".....",
+                  ".....",
+                  "..k..",
+                  ".wsw.",
+                  ".....",
+                  ".....",
+                  ".....",
+                  ".....",
+                  ".....",
+                  ".....",
+                  ".....",
+                  ".....",
+                  ".....",
+                  ".....",
+                  ".....",
+                  ".....",
+                  ".....",
+                  ".....",
+                  "....."
+                ]
+              ]
+            }
+          }
+        }
+      },
+      { "id": "hare", "surface": "bank", "x": 782, "kind": "wildlife", "data": { "roam": 55 } },
+      { "id": "oak", "surface": "bank", "x": 865, "kind": "tree" }
+    ],
+    "links": []
+  },
+  "route": [
+    { "walk": "firefly" },
+    { "locked": "firefly" },
+    { "walk": "keeper" },
+    { "use": "keeper" },
+    { "has": "jar" },
+    { "walk": "firefly" },
+    { "use": "firefly" },
+    { "reload": true },
+    { "has": "firefly" },
+    { "walk": "keeper" },
+    { "use": "keeper" },
+    { "has": "lantern-lit" }
+  ]
+}
