@@ -112,6 +112,43 @@ export const css = `
   font-weight: normal;
   text-align: center;
 }
+.hm-story {
+  width: min(100%, 30em);
+  padding: 0.6em 0.9em 0.8em;
+  background: var(--hm-ink);
+  border: 2px solid var(--hm-accent);
+  box-shadow: 0 3px var(--hm-shade);
+  text-align: left;
+}
+.hm-speaker {
+  display: block;
+  margin-bottom: 0.2em;
+  color: var(--hm-accent);
+  letter-spacing: 0.06em;
+}
+.hm-speaker:empty {
+  display: none;
+}
+.hm-line {
+  margin: 0 0 0.6em;
+  font-weight: normal;
+}
+.hm-replies {
+  display: grid;
+  gap: 0.4em;
+}
+.hm-replies button {
+  min-height: 0;
+  text-align: left;
+}
+.hm-touch .hm-replies button {
+  min-height: 44px;
+}
+.hm-replies button:disabled {
+  border-style: dashed;
+  opacity: 0.6;
+  cursor: default;
+}
 .hm-action {
   display: flex;
   align-items: center;

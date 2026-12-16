@@ -53,8 +53,12 @@ export function compile(input: unknown) {
   const characters = named(
     'characters' in data ? data.characters : [],
     '$.characters',
-    ['schedule'],
-    ({ schedule }, path) => ({ schedule, path }),
+    ['name', 'schedule'],
+    ({ name, schedule }, path) => ({
+      name: name === undefined ? undefined : text(name, path + '.name'),
+      schedule,
+      path,
+    }),
   )
   const locations = named(
     'locations' in data ? data.locations : [],
@@ -229,7 +233,21 @@ export function compile(input: unknown) {
       }
     },
   )
-  return { id, revision, flags, items, schedules, restorations, quests, dialogues, actions, recipes }
+  const names = new Map<string, string>()
+  for (const [id, { name }] of characters) if (name) names.set(id, name)
+  return {
+    id,
+    revision,
+    flags,
+    items,
+    names,
+    schedules,
+    restorations,
+    quests,
+    dialogues,
+    actions,
+    recipes,
+  }
 }
 
 export type Catalog = ReturnType<typeof compile>

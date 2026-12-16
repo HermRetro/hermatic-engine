@@ -32,8 +32,8 @@ export function libraryStore(library) {
   }
   store.settings = async (name) => {
     const { config, trusted } = standard(library, name)
-    const simulation = config ? (await import(pathToFileURL(config))).simulation : undefined
-    return { config, simulation, trusted }
+    const { simulation, story } = config ? await import(pathToFileURL(config)) : {}
+    return { config, simulation, story, trusted }
   }
   return store
 }

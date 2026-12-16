@@ -37,7 +37,7 @@ export async function start(args) {
     : undefined
   if (values.adapter && typeof adapter !== 'function') throw Error('Adapter must export register')
   const config = values.config ? resolve(project, values.config) : undefined
-  const simulation = config ? (await import(pathToFileURL(config))).simulation : undefined
+  const { simulation, story } = config ? await import(pathToFileURL(config)) : {}
   const scope = values.workspace
     ? { workspace: resolve(values.workspace) }
     : { project: resolve(values.project ?? '.') }
@@ -53,6 +53,7 @@ export async function start(args) {
       manage: values.manage,
       config,
       simulation,
+      story,
       adapter,
     })
   if (values.http === undefined) return serveStdio(factory)

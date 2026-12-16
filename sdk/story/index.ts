@@ -55,7 +55,11 @@ export function createStory(definition: StoryDefinition, { migrateSave }: StoryO
     if (!cursor) return null
     const node = book.dialogues.get(cursor.id)!.nodes.get(cursor.node)!
     const result: StoryLine = { ...cursor, text: node.text, choices: [] }
-    if (node.speaker) result.speaker = node.speaker
+    if (node.speaker) {
+      result.speaker = node.speaker
+      const name = book.names.get(node.speaker)
+      if (name) result.name = name
+    }
     for (const [choice, rule] of node.choices) {
       result.choices.push({
         command: { type: 'choose', ...cursor, choice },
@@ -144,6 +148,11 @@ export function createStory(definition: StoryDefinition, { migrateSave }: StoryO
     quest,
     schedule,
     line,
+    label(command) {
+      if (command.type === 'talk') return book.dialogues.get(command.id)?.label ?? null
+      if (command.type === 'leave' || command.type === 'choose') return null
+      return commands.get(command.type)?.get(command.id)?.label ?? null
+    },
     inspect,
     check: (command, context = {}) => run(command, context, false),
     act: (command, context = {}) => run(command, context, true),

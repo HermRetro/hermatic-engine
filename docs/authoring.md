@@ -45,6 +45,16 @@ A `reason` locks the action. On successful use, `grants` adds flags and `gives` 
 
 Use 1–16 lines, each with a `label` and optional `reason` of up to 160 characters each. Each list takes 1–8 unique names of up to 64 characters. A world can have up to 65,536 dialogue characters, including names, measured in UTF-16 code units. The analyzer counts possible dialogue rewards, including items, unless the line has a locking reason. It cannot prove that a line is reachable. Test dialogue-dependent routes in simulation, especially when a base gate depends on a dialogue reward.
 
+## Story commands
+
+Give a game a [story](story.md) and an entity can offer its conversations, actions, recipes and repairs. List 1–8 commands with a `type` of `talk`, `action`, `craft` or `restore` and the story `id`. The first command the story allows supplies the prompt.
+
+```json
+{ "data": { "hermatic": { "story": [{ "type": "talk", "id": "request" }] } } }
+```
+
+Use either `dialogue` lines or `story` commands on one entity. Without a story the entity is plain scenery. An ID the story does not define stops the game from starting, with the entity named in the error.
+
 ## SDK
 
 ```ts
@@ -61,4 +71,4 @@ createRenderer(canvas, art).draw(sim)
 
 Run `validateWorld` first. If it reports no errors, `validateAuthored(world)` returns extension diagnostics with stable codes and JSON paths, e.g. `sprite-pixel` at `$.entities[1].data.hermatic.sprite.frames[0][2]`. Unknown fields inside the extension are errors. `authoredOptions` throws on the first extension error. For prevalidated exports, `buildAuthoredOptions` skips these checks. Rebuild options when editing the world.
 
-TypeScript types include `AuthoredData`, `PixelSprite`, `Glow` and `DialogueLine`. To combine options with game code, merge the keyed maps. Renderer `entityArtists[id]` takes precedence over `artists[kind]`. Renderer `entityLights[id]` runs after night shading. Use `projectOptions(world, { art, simulation })` to merge trusted hooks with validated authored data. Explicit keyed hooks take precedence. Dialogue uses `entityBehaviors[id]` so other characters of the same kind keep their behavior.
+TypeScript types include `AuthoredData`, `PixelSprite`, `Glow` and `DialogueLine`. Pass a story definition as `projectOptions(world, { story })` to check the bound commands and hand the story to the simulation. To combine options with game code, merge the keyed maps. Renderer `entityArtists[id]` takes precedence over `artists[kind]`. Renderer `entityLights[id]` runs after night shading. Use `projectOptions(world, { art, simulation })` to merge trusted hooks with validated authored data. Explicit keyed hooks take precedence. Dialogue uses `entityBehaviors[id]` so other characters of the same kind keep their behavior.

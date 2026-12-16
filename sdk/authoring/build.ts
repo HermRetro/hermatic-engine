@@ -2,7 +2,9 @@ import { drawBase, placeArt } from '../art/placement.ts'
 import type { Palette } from '../art/palette.ts'
 import { frameAt } from '../art/pixels.ts'
 import type { RendererOptions } from '../art/index.ts'
-import type { Behavior, SimulationOptions } from '../simulation/types.ts'
+import type { Behavior, Effect, SimulationOptions, StoryStart } from '../simulation/types.ts'
+import { createStory } from '../story/index.ts'
+import type { StoryBlock, StoryDefinition } from '../story/types.ts'
 import type { World } from '../world/types.ts'
 
 export interface PixelSprite {
@@ -32,6 +34,8 @@ export interface AuthoredData {
   sprite?: PixelSprite
   light?: Glow
   dialogue?: DialogueLine[]
+  /** Story commands this entity offers. The first one the story allows becomes the prompt. */
+  story?: StoryStart[]
 }
 
 type Artist = NonNullable<RendererOptions['artists']>[string]
@@ -95,12 +99,38 @@ function dialogue(lines: Map<string, DialogueLine[]>): Behavior {
   }
 }
 
+// A missing supply or a closed hour is worth telling the player. Progress they have not made is not.
+function explain(block: StoryBlock) {
+  if (block.code === 'item') return 'Requires ' + block.required + ' ' + block.id
+  if (block.code === 'relationship') return 'Requires more trust'
+  if (block.code === 'hours') return 'Come back at another time'
+  if (block.code === 'weather') return 'Wait for the weather to change'
+}
+
+function storied(offers: Map<string, StoryStart[]>): Behavior {
+  return ({ entity, environment, story }) => {
+    const commands = offers.get(entity.id)
+    if (!commands || !story) return undefined
+    let locked: Effect | null = null
+    for (const command of commands) {
+      const result = story.check(command, environment)
+      if (result.ok) return { label: story.label(command)!, story: command }
+      if (locked) continue
+      const reason = explain(result.reason)
+      if (reason) locked = { label: story.label(command)!, reason }
+    }
+    return locked
+  }
+}
+
 /** Only for worlds already checked with validateWorld and validateAuthored. */
 export function buildAuthoredOptions(world: World) {
   const art: RendererOptions = {}
   const simulation: SimulationOptions = {}
   const lines = new Map<string, DialogueLine[]>()
   const talk = dialogue(lines)
+  const offers = new Map<string, StoryStart[]>()
+  const tell = storied(offers)
   for (const { id, data } of world.entities) {
     const entry = data?.hermatic as AuthoredData | undefined
     if (!entry) continue
@@ -111,6 +141,10 @@ export function buildAuthoredOptions(world: World) {
       lines.set(id, entry.dialogue)
       ;(simulation.entityBehaviors ??= Object.create(null))[id] = talk
     }
+    if (entry.story) {
+      offers.set(id, entry.story)
+      ;(simulation.entityBehaviors ??= Object.create(null))[id] = tell
+    }
   }
   return { art, simulation }
 }
@@ -118,9 +152,17 @@ export function buildAuthoredOptions(world: World) {
 /** Combine authored data with trusted game hooks. Explicit project hooks win on conflicts. */
 export function projectOptions(
   world: World,
-  project: { art?: RendererOptions; simulation?: SimulationOptions } = {},
+  project: { art?: RendererOptions; simulation?: SimulationOptions; story?: StoryDefinition } = {},
 ) {
   const { art, simulation } = buildAuthoredOptions(world)
+  if (project.story) {
+    const story = createStory(project.story)
+    for (const { id, data } of world.entities)
+      for (const command of (data?.hermatic as AuthoredData | undefined)?.story ?? [])
+        if (story.label(command) === null)
+          throw Error(id + ' offers the unknown story ' + command.type + ' ' + command.id)
+    simulation.story = project.story
+  }
   if (!project.art && !project.simulation) return { art, simulation }
   return {
     art: {

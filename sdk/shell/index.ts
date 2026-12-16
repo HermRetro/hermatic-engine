@@ -8,20 +8,24 @@ import {
   type Simulation,
   type SimulationOptions,
 } from '../simulation/index.ts'
+import type { StoryDefinition } from '../story/types.ts'
 import { buildWorld, type World } from '../world/index.ts'
-import { createView } from './view.ts'
+import { menuPad } from './pad.ts'
+import { button, createView } from './view.ts'
 
 export interface ShellOptions {
   /** Shown on the start card. Defaults to the page title. */
   title?: string
   simulation?: SimulationOptions
   art?: RendererOptions
+  /** Quests, conversations and counted items. Entities offer its commands through `data.hermatic.story`. */
+  story?: StoryDefinition
   gamepad?: false | GamepadOptions
   /** Browser storage key, or false to keep progress for this visit only. */
   save?: string | false
   /** Skip the start card, for embeds that begin from their own menu. */
   start?: boolean
-  /** One line under the place name. */
+  /** One line under the place name. Defaults to the current step of the first quest under way. */
   objective?: (simulation: Simulation) => string | undefined
   /** One paragraph in the pause menu. */
   hint?: (simulation: Simulation) => string | undefined
@@ -52,15 +56,20 @@ export function mount(root: HTMLElement, world: World, options: ShellOptions = {
       project.simulation.onEvent?.(event)
       if (event.type === 'jump') audio?.play('jump')
       else if (event.type === 'land' || event.type === 'splash') audio?.play('step')
+      else if (event.type === 'story') told()
     },
   })
   const beginning = sim.save()
+  const { story } = sim
+  const quests = options.story?.quests ?? []
   const slot = options.save === false ? null : (options.save ?? world.id + '.save.v1')
   let saved = 0
   let until = 0
   let speaker: string | undefined
   let asked: HTMLElement | undefined
   let started = options.start === false
+  let talking = false
+  let carried: Record<string, number> = {}
 
   function write(node: HTMLElement, text: string) {
     if (node.textContent !== text) node.textContent = text
@@ -113,15 +122,75 @@ export function mount(root: HTMLElement, world: World, options: ShellOptions = {
       say(action.reason ?? 'Locked', action.id)
     } else {
       audio?.play(action.to ? 'door' : 'pickup')
-      until = 0
+      // Success ends the explanation of why this prompt was locked.
+      if (speaker === action.id) until = 0
       save()
     }
     options.onAction?.(action, shell)
   }
 
+  function quest() {
+    for (const { id, steps } of quests) {
+      const stage = story!.quest(id)
+      const step = steps.find((step) => step.id === stage)
+      if (step) return step.label
+    }
+  }
+  const words = (id: string) => id.replace(/[-_]+/g, ' ')
+  function carrying() {
+    const items = Object.entries(carried).filter(([, count]) => count)
+    if (!items.length) return ''
+    return (
+      'Carrying ' + items.map(([id, count]) => (count > 1 ? count + ' × ' : '') + words(id)).join(', ')
+    )
+  }
+
+  function reply() {
+    view.replies.querySelector<HTMLElement>('button:enabled')?.focus()
+  }
+  // Show the open conversation. A line nobody can answer gets a way on.
+  function converse() {
+    const line = story?.line(sim.environment) ?? null
+    show(view.story, !!line)
+    if (!line) {
+      if (talking && !view.menu.open) view.canvas.focus()
+      talking = false
+      return
+    }
+    talking = true
+    write(view.name, line.name ?? '')
+    write(view.line, line.text)
+    view.replies.replaceChildren()
+    let open = false
+    for (const { label, blocked, command } of line.choices) {
+      const choice = button(view.replies, '', label)
+      choice.disabled = !!blocked
+      open ||= !blocked
+      if (command.type === 'choose') choice.onclick = () => game.send({ choose: command.choice })
+    }
+    if (!open)
+      button(view.replies, '', line.choices.length ? 'Leave' : 'Continue').onclick = () =>
+        game.send({ leave: true })
+    if (!view.menu.open) reply()
+  }
+  // Runs after each story command, and after a load replaces the story's progress.
+  function told(quiet = false) {
+    const { items } = story!.save()
+    const gained = Object.entries(items)
+      .map(([id, count]) => [id, count - (carried[id] ?? 0)] as const)
+      .filter(([, more]) => more > 0)
+    carried = items
+    if (gained.length && !quiet)
+      say(
+        'Received ' + gained.map(([id, more]) => (more > 1 ? more + ' × ' : '') + words(id)).join(', '),
+      )
+    converse()
+    if (!quiet) save()
+  }
+
   function hud() {
     write(view.place, sim.map.regions.get(sim.player.region)!.name)
-    write(view.objective, options.objective?.(sim) ?? '')
+    write(view.objective, options.objective?.(sim) ?? (story && quest()) ?? '')
     const prompt = sim.action()
     // A line about one prompt ends when the player turns to another.
     show(view.message, sim.tick < until && (!speaker || !prompt || prompt.id === speaker))
@@ -141,6 +210,7 @@ export function mount(root: HTMLElement, world: World, options: ShellOptions = {
     onAction: acted,
     onFrame: hud,
   })
+  if (story) told(true)
   if (started) view.canvas.focus()
   else {
     game.pause()
@@ -182,7 +252,8 @@ export function mount(root: HTMLElement, world: World, options: ShellOptions = {
     // The click that starts the game also unlocks audio.
     if (wantsSound()) void setSound(true)
     game.pause(false)
-    view.canvas.focus()
+    if (talking) reply()
+    else view.canvas.focus()
   }
   // Starting over erases progress, so each button asks once before it acts.
   function restart(button: HTMLElement) {
@@ -193,6 +264,7 @@ export function mount(root: HTMLElement, world: World, options: ShellOptions = {
     }
     sim.load(beginning)
     until = 0
+    if (story) told(true)
     save()
     game.render()
     return true
@@ -203,6 +275,7 @@ export function mount(root: HTMLElement, world: World, options: ShellOptions = {
     asked = undefined
     write(view.restart, 'New game')
     write(view.hint, options.hint?.(sim) ?? '')
+    write(view.items, carrying())
     write(
       view.status,
       !slot ? '' : save() ? 'Progress saved on this device.' : 'Saving is unavailable on this device.',
@@ -214,7 +287,8 @@ export function mount(root: HTMLElement, world: World, options: ShellOptions = {
     if (!view.menu.open && !game.paused) return
     view.menu.close()
     game.pause(false)
-    view.canvas.focus()
+    if (talking) reply()
+    else view.canvas.focus()
   }
 
   show(view.start, !started)
@@ -245,12 +319,56 @@ export function mount(root: HTMLElement, world: World, options: ShellOptions = {
   document.addEventListener(
     'keydown',
     (event) => {
-      if (event.key !== 'Escape' || event.repeat || view.menu.open) return
-      event.preventDefault()
-      pause()
+      if (view.menu.open || event.repeat) return
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        if (talking) game.send({ leave: true })
+        else pause()
+      } else if (talking && event.key >= '1' && event.key <= '9')
+        view.replies.querySelectorAll('button')[Number(event.key) - 1]?.click()
     },
     { signal },
   )
+  view.replies.addEventListener(
+    'keydown',
+    (event) => {
+      // The key that started the conversation must not answer it by repeating.
+      if (event.repeat) return event.preventDefault()
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault()
+        focusNext(view.replies, event.key === 'ArrowDown' ? 1 : -1)
+      }
+    },
+    { signal },
+  )
+  function focusNext(card: Element, step: -1 | 1) {
+    const buttons = [...card.querySelectorAll<HTMLElement>('button:enabled:not([hidden])')]
+    const at = buttons.indexOf(document.activeElement as HTMLElement)
+    const next = at < 0 && step < 0 ? buttons.length - 1 : at + step
+    buttons[(next + buttons.length) % buttons.length]?.focus()
+  }
+  if (options.gamepad !== false) {
+    const card = () =>
+      view.menu.open ? view.menu : !started ? view.start : talking ? view.replies : null
+    menuPad(signal, options.gamepad?.index, {
+      move(step) {
+        const open = card()
+        if (open) focusNext(open, step)
+      },
+      confirm() {
+        const focused = document.activeElement
+        if (focused instanceof HTMLElement && card()?.contains(focused)) focused.click()
+      },
+      back() {
+        if (view.menu.open) unpause()
+        else if (talking) game.send({ leave: true })
+      },
+      menu() {
+        if (view.menu.open) unpause()
+        else pause()
+      },
+    })
+  }
   document.addEventListener('visibilitychange', () => document.hidden && started && save(), { signal })
   window.addEventListener('pagehide', () => started && save(), { signal })
 

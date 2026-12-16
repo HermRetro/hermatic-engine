@@ -9,7 +9,9 @@ The [game shell](shell.md) mounts these controls for you. A custom page calls `p
 | Dive     | S or ↓         | Dive          | Left stick or pad down        |
 | Interact | E or Enter     | Action prompt | Left face button (2)          |
 
-Hold jump for a higher arc, or to rise while swimming. Dive only acts in water. A press starts a single jump or interaction, even if one display frame advances several simulation ticks. Left and right together cancel horizontal input. The player clears held controls when the window loses focus, the game pauses or the tab changes visibility. Release a held control before pressing again after resuming.
+Hold jump for a higher arc, or to rise while swimming. Dive only acts in water.
+
+In a [conversation](story.md) under the shell, pick a reply with its number key, the arrow keys and Enter, a tap, or the directional pad and the bottom face button. Escape or the right face button (1) leaves. Start (9) opens and closes the pause menu, and the same controller buttons work the start card and the menu. A press starts a single jump or interaction, even if one display frame advances several simulation ticks. Left and right together cancel horizontal input. The player clears held controls when the window loses focus, the game pauses or the tab changes visibility. Release a held control before pressing again after resuming.
 
 ## Customize a game
 

@@ -272,3 +272,138 @@ mount(document.querySelector('main'), world, {
   assert.equal(await page.evaluate(() => localStorage.length), 0)
   assert.deepEqual(errors, [])
 })
+
+test(`a story plays through the shell by keyboard and controller (${engine})`, async (t) => {
+  const { dist, manifest } = await starter(
+    t,
+    undefined,
+    `import { mount } from '@hermretro/hermatic-engine/shell'
+import world from './world.json'
+
+world.entities.find((entity) => entity.id === 'daisies').data = {
+  hermatic: { story: [{ type: 'talk', id: 'greet' }, { type: 'action', id: 'pick' }] },
+}
+mount(document.querySelector('main'), world, {
+  story: {
+    id: 'meadow',
+    items: ['daisy'],
+    flags: ['met'],
+    characters: [{ id: 'gardener', name: 'Gardener' }],
+    quests: [{ id: 'posy', steps: [{ id: 'pick', label: 'Pick two daisies' }] }],
+    dialogues: [
+      {
+        id: 'greet',
+        label: 'Say hello',
+        when: { unless: ['met'] },
+        nodes: [
+          {
+            id: 'ask',
+            speaker: 'gardener',
+            text: 'Would you pick two daisies?',
+            choices: [
+              { id: 'yes', label: 'Gladly.', set: ['met'], advance: { posy: 'inactive' }, next: 'thanks' },
+              { id: 'paid', label: 'For a price.', when: { items: { daisy: 5 } } },
+            ],
+          },
+          { id: 'thanks', speaker: 'gardener', text: 'Thank you.' },
+        ],
+      },
+    ],
+    actions: [{ id: 'pick', label: 'Pick a daisy', when: { flags: ['met'] }, give: { daisy: 1 } }],
+  },
+})
+`,
+  )
+  const browser = await { chromium, firefox, webkit }[engine].launch({
+    executablePath: process.env.BROWSER_EXECUTABLE_PATH,
+  })
+  t.after(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' })
+  page.setDefaultTimeout(5000)
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  const url = 'https://game.test/'
+  await page.route('**/*', (route) => {
+    const request = new URL(route.request().url())
+    const name = request.href === url ? manifest.entry : request.pathname.slice(1)
+    return Object.hasOwn(manifest.files, name)
+      ? route.fulfill({ path: join(dist, name) })
+      : route.abort()
+  })
+  await page.addInitScript(() => {
+    const pad = {
+      connected: true,
+      mapping: 'standard',
+      index: 0,
+      axes: [0, 0, 0, 0],
+      buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
+    }
+    navigator.getGamepads = () => [pad]
+    window.pad = pad
+  })
+  await page.clock.install({ time: new Date('2025-01-01T00:00:00Z') })
+  await page.clock.pauseAt(new Date('2025-01-01T00:01:00Z'))
+  await page.goto(url)
+  await page.clock.runFor(32)
+  async function button(index) {
+    await page.evaluate((index) => (window.pad.buttons[index].pressed = true), index)
+    await page.clock.runFor(32)
+    await page.evaluate((index) => (window.pad.buttons[index].pressed = false), index)
+    await page.clock.runFor(32)
+  }
+  const story = page.locator('.hm-story')
+  const replies = story.getByRole('button')
+  const focused = () => page.evaluate(() => document.activeElement.textContent)
+
+  // The controller starts the game, opens the pause menu and closes it again.
+  assert.equal(await page.locator('.hm-start').isVisible(), true)
+  await button(0)
+  assert.equal(await page.locator('.hm-start').isVisible(), false)
+  await button(9)
+  assert.equal(await page.getByRole('dialog').isVisible(), true)
+  assert.equal(await focused(), 'Resume')
+  await button(13)
+  assert.equal(await focused(), 'New game')
+  await button(1)
+  assert.equal(await page.getByRole('dialog').isVisible(), false)
+
+  await page.keyboard.down('ArrowLeft')
+  await page.clock.runFor(176)
+  await page.keyboard.up('ArrowLeft')
+  await page.clock.runFor(64)
+  assert.equal(await page.locator('.hm-prompt').textContent(), 'Say hello')
+  assert.equal(await story.isVisible(), false)
+  await page.keyboard.press('KeyE')
+  await page.clock.runFor(32)
+  assert.equal(await story.locator('.hm-speaker').textContent(), 'Gardener')
+  assert.equal(await story.locator('.hm-line').textContent(), 'Would you pick two daisies?')
+  assert.deepEqual(await replies.allTextContents(), ['Gladly.', 'For a price.'])
+  assert.deepEqual([await replies.nth(0).isEnabled(), await replies.nth(1).isEnabled()], [true, false])
+  assert.equal(await focused(), 'Gladly.')
+  assert.equal(await page.locator('.hm-action').isVisible(), false)
+
+  // The open conversation is part of the save.
+  await page.reload()
+  await page.clock.runFor(32)
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await page.clock.runFor(32)
+  assert.equal(await story.locator('.hm-line').textContent(), 'Would you pick two daisies?')
+  await button(0)
+  assert.equal(await story.locator('.hm-line').textContent(), 'Thank you.')
+  assert.deepEqual(await replies.allTextContents(), ['Continue'])
+  assert.equal(await page.locator('.hm-objective').textContent(), 'Pick two daisies')
+  await page.keyboard.press('Escape')
+  await page.clock.runFor(32)
+  assert.equal(await story.isVisible(), false)
+  assert.equal(await page.getByRole('dialog').isVisible(), false)
+
+  assert.equal(await page.locator('.hm-prompt').textContent(), 'Pick a daisy')
+  for (let i = 0; i < 2; i++) {
+    await page.keyboard.press('KeyE')
+    await page.clock.runFor(32)
+  }
+  assert.equal(await page.locator('.hm-message').textContent(), 'Received daisy')
+  await page.keyboard.press('Escape')
+  assert.equal(await page.locator('.hm-items').textContent(), 'Carrying 2 × daisy')
+  assert.deepEqual(errors, [])
+})

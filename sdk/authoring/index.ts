@@ -127,6 +127,18 @@ export function validateAuthored(world: World): Diagnostic[] {
     }
   }
 
+  function story(value: unknown, path: string) {
+    if (!Array.isArray(value) || !integer(value.length, 1, 8))
+      return fail(path, 'story-commands', 'Provide 1–8 story commands.')
+    for (const [i, command] of value.entries()) {
+      const at = path + '[' + i + ']'
+      if (!fields(command, at, ['type', 'id'])) continue
+      if (!['talk', 'action', 'craft', 'restore'].includes(command.type as string))
+        fail(at + '.type', 'story-command', 'Use talk, action, craft or restore.')
+      if (!text(command.id, 64)) fail(at + '.id', 'story-command', 'Name a story ID of 1–64 characters.')
+    }
+  }
+
   for (const [i, entity] of world.entities.entries()) {
     if (truncated(errors)) break
     const entry = entity.data?.hermatic
@@ -136,7 +148,7 @@ export function validateAuthored(world: World): Diagnostic[] {
       fail(path, 'authored-limit', 'Use at most 512 authored entities per world.')
       break
     }
-    if (!fields(entry, path, ['palette', 'sprite', 'light', 'dialogue'])) continue
+    if (!fields(entry, path, ['palette', 'sprite', 'light', 'dialogue', 'story'])) continue
     const { palette, light } = entry
     if (palette !== undefined) {
       if (world.spawn !== entity.id || !object(palette))
@@ -147,6 +159,13 @@ export function validateAuthored(world: World): Diagnostic[] {
     }
     if (entry.sprite !== undefined) sprite(entry.sprite, path + '.sprite')
     if (entry.dialogue !== undefined) dialogue(entry.dialogue, path + '.dialogue')
+    if (entry.story !== undefined) story(entry.story, path + '.story')
+    if (entry.story !== undefined && entry.dialogue !== undefined)
+      fail(
+        path + '.story',
+        'story-dialogue',
+        'Use either dialogue lines or story commands on one entity.',
+      )
     if (light !== undefined && fields(light, path + '.light', ['color', 'radius', 'height'])) {
       lights++
       if (!hex(light.color)) fail(path + '.light.color', 'light-color', 'Use #RRGGBB.')

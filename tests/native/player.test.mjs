@@ -60,6 +60,61 @@ test('Native export starts without Node or browser, never embeds the local check
   assert.deepEqual(Buffer.from(capture.png, 'base64'), readFileSync(png))
 })
 
+test('The native player holds a conversation with up, down and the use key', async (t) => {
+  const root = fixture(t)
+  const spoken = structuredClone(world)
+  spoken.entities.find((entity) => entity.id === 'daisies').data = {
+    hermatic: { story: [{ type: 'talk', id: 'greet' }] },
+  }
+  writeFileSync(
+    join(root, 'test.mjs'),
+    `export const story = {
+      id: 'meadow',
+      flags: ['kind', 'curt'],
+      dialogues: [{ id: 'greet', label: 'Say hello', when: { unless: ['kind', 'curt'] }, nodes: [
+        { id: 'ask', text: 'Lovely day?', choices: [
+          { id: 'yes', label: 'It is.', set: ['kind'], next: 'bye' },
+          { id: 'no', label: 'Hardly.', set: ['curt'], next: 'bye' },
+        ] },
+        { id: 'bye', text: 'Mind the daisies.' },
+      ] }],
+    }`,
+  )
+  const { entry } = await exportNative({ root, id: world.id, world: spoken, config: 'test.mjs' })
+  const input = join(root, 'replay.json')
+  // Walk left to the daisies, talk, move down to the second reply, answer and continue.
+  const segments = [
+    { frames: 11, keys: 1 },
+    { frames: 8 },
+    { frames: 1, keys: 32 },
+    { frames: 1 },
+    { frames: 1, keys: 16 },
+    { frames: 1 },
+    { frames: 1, keys: 32 },
+    { frames: 1 },
+    { frames: 1, keys: 32 },
+    { frames: 1, keys: 2 },
+  ]
+  writeFileSync(input, JSON.stringify(segments))
+  const png = join(root, 'capture.png')
+  const result = JSON.parse(
+    execFileSync(join(root, 'dist', entry), ['--replay', input, '--capture', png], { cwd: root }),
+  )
+  const stories = result.checkpoints.map(({ story }) => [story.conversation?.node ?? null, story.flags])
+  assert.deepEqual(stories.slice(2), [
+    ['ask', []],
+    ['ask', []],
+    ['ask', []],
+    ['ask', []],
+    ['bye', ['curt']],
+    ['bye', ['curt']],
+    [null, ['curt']],
+    [null, ['curt']],
+  ])
+  assert.equal(result.checkpoints[5].player.x, result.checkpoints[2].player.x)
+  assert.ok(result.checkpoints[9].player.x > result.checkpoints[8].player.x)
+})
+
 test('Custom native scripts draw layered art and call the Rust traversal kernel', async (t) => {
   const root = fixture(t)
   writeFileSync(

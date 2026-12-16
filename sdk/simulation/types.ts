@@ -1,6 +1,7 @@
 import type { Movement } from '../../engine/physics/collision.js'
 export type { Movement } from '../../engine/physics/collision.js'
 import type { Bounds, CompiledWorld, PlacedEntity } from '../world/types.ts'
+import type { Story, StoryCommand, StoryDefinition, StorySave } from '../story/types.ts'
 
 export const HZ = 120
 
@@ -13,6 +14,10 @@ export interface Input {
   down?: boolean
   use?: boolean
   waitHours?: number
+  /** Pick a reply in the open conversation by its choice ID. */
+  choose?: string
+  /** Close the open conversation. */
+  leave?: boolean
 }
 
 export interface Player {
@@ -47,6 +52,8 @@ export interface Effect {
   grants?: string[]
   items?: string[]
   to?: string
+  /** A story command that runs when the action succeeds. */
+  story?: StoryStart
 }
 
 export interface Action extends Effect {
@@ -54,12 +61,19 @@ export interface Action extends Effect {
   locked: boolean
 }
 
+/** A command an entity can start. Replies and leaving arrive as input. */
+export type StoryStart = Extract<StoryCommand, { type: 'talk' | 'craft' | 'restore' | 'action' }>
+
+/** Commands reach the story through actions and input, so a replay repeats them exactly. */
+export type StoryView = Omit<Story, 'act' | 'load'>
+
 export interface Context {
   entity: Readonly<PlacedEntity>
   player: Readonly<Player>
   flags: ReadonlySet<string>
   inventory: ReadonlySet<string>
   environment: Readonly<Environment>
+  story?: StoryView
 }
 
 /** Return undefined for the built-in action or null to suppress interaction. */
@@ -70,11 +84,14 @@ export type SimulationEvent =
   | { type: 'jump' | 'land' | 'respawn' | 'splash'; tick: number }
   | { type: 'region'; tick: number; from: string; to: string }
   | { type: 'hour'; tick: number; hour: number }
+  | { type: 'story'; tick: number; command: StoryCommand }
 
 export interface SimulationOptions {
   climate?: (environment: Readonly<Environment>) => Partial<Climate>
   onEvent?: (event: SimulationEvent) => void
   migrateSave?: (data: unknown) => unknown
+  /** Quests, conversations and counted items that the simulation runs and saves. */
+  story?: StoryDefinition
   entityBehaviors?: Record<string, Behavior>
   hour?: number
   daySeconds?: number
@@ -94,6 +111,7 @@ export interface SimulationSave {
   checkpoint: string
   flags: string[]
   inventory: string[]
+  story?: StorySave
 }
 
 export interface Simulation {
@@ -103,6 +121,7 @@ export interface Simulation {
   readonly tick: number
   readonly flags: ReadonlySet<string>
   readonly inventory: ReadonlySet<string>
+  readonly story?: StoryView
   actors(bounds: Bounds, region?: string): PlacedEntity[]
   action(): Action | null
   step(input: Input): Action | null

@@ -1,5 +1,5 @@
 import { ProjectError } from '../problem.mjs'
-import { runScenario, snapshot } from './scenario.mjs'
+import { answer, runScenario, snapshot } from './scenario.mjs'
 
 // Search interaction choices, then prove the selected route with ordinary
 // player inputs. This is intentionally bounded even for cyclic door graphs.
@@ -61,8 +61,11 @@ export function explore(map, target, options) {
           blocked.set(entity.id, action.reason)
           continue
         }
-        if (action?.id === entity.id) steps.push({ use: entity.id })
-        else if (entity.id !== target) continue
+        if (action?.id === entity.id) {
+          steps.push({ use: entity.id })
+          if (action.story?.type === 'talk')
+            steps.push(...answer(runScenario(map, steps, options, budget).sim))
+        } else if (entity.id !== target) continue
         if (entity.id === target) {
           const end = runScenario(map, steps, options, budget)
           return { found: true, steps, attempts, ...snapshot(end.sim) }

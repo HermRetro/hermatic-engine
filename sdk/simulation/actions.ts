@@ -45,6 +45,7 @@ function resolve(
   const action: Action = { id: entity.id, label, locked: !!reason }
   if (reason) action.reason = reason
   if (to) action.to = to
+  if (effect?.story) action.story = effect.story
   if (grants?.length || effect?.grants?.length) {
     const fresh = [...(grants ?? []), ...(effect?.grants ?? [])].filter((key) => !flags.has(key))
     if (fresh.length) action.grants = fresh

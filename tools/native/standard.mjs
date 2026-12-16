@@ -21,6 +21,9 @@ export function standard(world, config) {
     }
     let notice = '',
       remaining = 0
+    let pick = 0
+    // Replies the story allows right now. Up and down move between them.
+    const replies = (line) => line.choices.filter((choice) => !choice.blocked)
     function label(text, x, y) {
       ctx.fillStyle = '#10132bdd'
       ctx.fillRect(x - 4, y - 10, Math.min(canvas.width - x, text.length * 6 + 8), 14)
@@ -40,6 +43,18 @@ export function standard(world, config) {
             notice = 'Incompatible save'
             remaining = 240
           }
+        }
+        const line = sim.story?.line(sim.environment)
+        if (line) {
+          const open = replies(line)
+          if (press.up || press.down)
+            pick = (pick + (press.down ? 1 : open.length - 1)) % Math.max(1, open.length)
+          pick = Math.min(pick, Math.max(0, open.length - 1))
+          if (press.use || press.enter) {
+            sim.step(open.length ? { choose: open[pick].command.choice } : { leave: true })
+            pick = 0
+          } else sim.step({})
+          return
         }
         const action = sim.step({
           left: held.left,
@@ -65,8 +80,20 @@ export function standard(world, config) {
         renderer.draw(sim)
         const action = sim.action()
         label(sim.map.regions.get(sim.player.region).name, 12, 16)
+        const line = sim.story?.line(sim.environment)
         if (paused) label('Paused   Esc to resume', 12, canvas.height - 12)
-        else if (remaining) label(notice, 12, canvas.height - 12)
+        else if (line) {
+          const open = replies(line)
+          const rows = open.length
+            ? open.map((choice, i) => (i === pick ? '> ' : '  ') + choice.label)
+            : ['> Continue']
+          label(
+            (line.name ? line.name + ': ' : '') + line.text,
+            12,
+            canvas.height - 12 - rows.length * 16,
+          )
+          rows.forEach((row, i) => label(row, 12, canvas.height - 12 - (rows.length - 1 - i) * 16))
+        } else if (remaining) label(notice, 12, canvas.height - 12)
         else if (action)
           label(
             action.locked ? (action.reason ?? 'Locked') : 'E  ' + action.label,

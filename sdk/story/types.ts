@@ -79,7 +79,8 @@ export interface StoryDefinition {
   revision?: number
   items?: readonly string[]
   flags?: readonly string[]
-  characters?: readonly { id: string; schedule?: readonly ScheduleEntry[] }[]
+  /** A name is shown beside the character's lines. */
+  characters?: readonly { id: string; name?: string; schedule?: readonly ScheduleEntry[] }[]
   locations?: readonly { id: string; restore?: StoryRule & { label: string } }[]
   quests?: readonly Quest[]
   dialogues?: readonly Dialogue[]
@@ -130,6 +131,8 @@ export interface StoryOption {
 
 export interface StoryLine extends Conversation {
   speaker?: string
+  /** The speaker's display name, when the character has one. */
+  name?: string
   text: string
   choices: StoryOption[]
 }
@@ -156,6 +159,8 @@ export interface Story {
   quest(id: string): string
   schedule(character: string, context?: StoryContext): Appointment | null
   line(context?: StoryContext): StoryLine | null
+  /** The prompt for a talk, action, craft or restore command, or null for an unknown ID. */
+  label(command: StoryCommand): string | null
   inspect(context?: StoryContext): StoryInspection
   check(command: StoryCommand, context?: StoryContext): StoryResult
   act(command: StoryCommand, context?: StoryContext): StoryResult

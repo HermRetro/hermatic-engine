@@ -2,7 +2,20 @@ import { ProjectError } from '../problem.mjs'
 import { createSimulation, HZ } from '../../lib/simulation/index.js'
 
 const buttons = ['left', 'right', 'use', 'jump', 'held', 'down']
-const commands = ['walk', 'use', 'locked', 'at', 'has', 'hour', 'input', 'wait', 'rest', 'reload']
+const commands = [
+  'walk',
+  'use',
+  'locked',
+  'choose',
+  'leave',
+  'at',
+  'has',
+  'hour',
+  'input',
+  'wait',
+  'rest',
+  'reload',
+]
 
 export function snapshot(sim) {
   return {
@@ -12,7 +25,20 @@ export function snapshot(sim) {
     action: sim.action(),
     flags: [...sim.flags],
     inventory: [...sim.inventory],
+    ...(sim.story && { story: sim.story.inspect(sim.environment) }),
   }
+}
+
+/** Answer an open conversation with the first reply the story allows until it ends. Returns the steps taken. */
+export function answer(sim) {
+  const steps = []
+  for (let line; steps.length < 32 && (line = sim.story?.line(sim.environment));) {
+    const reply = steps.length < 31 && line.choices.find((choice) => !choice.blocked)
+    const choice = reply && reply.command.choice
+    steps.push(choice ? { choose: choice } : { leave: true })
+    sim.step(choice ? { choose: choice } : { leave: true })
+  }
+  return steps
 }
 
 /** Drive the production simulation using real inputs. No teleport or state injection. */
@@ -70,6 +96,22 @@ export function runScenario(map, steps, options, budget) {
         const result = advance({ use: true })
         if (result?.id !== value || result.locked !== action.locked)
           throw new ProjectError('Prompt and action disagree at ' + value)
+        break
+      }
+      case 'choose':
+      case 'leave': {
+        const line = sim.story?.line(sim.environment)
+        if (!line) throw new ProjectError('No conversation is open')
+        if (command === 'leave') {
+          if (value !== true) throw new ProjectError('Expected leave to be true')
+          advance({ leave: true })
+          break
+        }
+        const reply = line.choices.find((choice) => choice.command.choice === value)
+        if (!reply) throw new ProjectError('No reply ' + value + ' at ' + line.id + ' ' + line.node)
+        if (reply.blocked)
+          throw new ProjectError('Reply ' + value + ' is blocked by ' + reply.blocked.code)
+        advance({ choose: value })
         break
       }
       case 'at':

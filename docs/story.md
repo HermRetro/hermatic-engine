@@ -1,6 +1,6 @@
 # Story and settlement
 
-Use `createStory` once per playthrough. It reads plain data, indexes each command by ID and owns the resulting progress. There is no clock, storage, rendering or simulation dependency. The same definition, initial save, commands and context produce the same results in a game or an agent test.
+A story is plain data: quests, conversations, counted items, recipes, repairs and schedules. [Connect it to a game](#connect-a-game) and the simulation runs it. `createStory` also runs one on its own, for a custom host or an agent rehearsal. It has no clock, storage, rendering or simulation dependency. The same definition, initial save, commands and context produce the same results everywhere.
 
 ## A complete repair
 
@@ -101,7 +101,7 @@ console.log(story.schedule('maker', day)) // { location: 'stall', activity: 'sel
 
 ## Authoring rules
 
-TypeScript authors can use `satisfies StoryDefinition`. For JSON, `validateStory(data)` returns an empty array or the first diagnostic with a field path. `createStory` checks the definition itself and throws `StoryDataError` on invalid data. Use nonblank IDs, unique within each collection. Declare all items, flags, characters, locations and quests you reference. Authored data is copied at creation. To edit it, create a new instance.
+TypeScript authors can use `satisfies StoryDefinition`. For JSON, `validateStory(data)` returns an empty array or the first diagnostic with a field path. `createStory` checks the definition itself and throws `StoryDataError` on invalid data. Use nonblank IDs, unique within each collection. Declare all items, flags, characters, locations and quests you reference. Give a character a `name` to show beside its lines. Authored data is copied at creation. To edit it, create a new instance.
 
 Choices, actions, recipes and location repairs share these fields.
 
@@ -128,21 +128,44 @@ In `when`, use `flags` for required flags, `unless` for forbidden flags, `restor
 
 ## Connect a game
 
-Keep definitions and entity-to-command bindings in the game. A simulation behavior may run repeatedly, so use only `check` to decide its prompt. After a successful use, dispatch once with the environment that produced the prompt. For example, bind a repeatable entity labeled “Collect a board” to the gathering action.
+Give the definition to the game and name its commands on world entities. The simulation then runs the story, mirrors its progress into the world and saves both together. [The shell](shell.md), Studio's playtest, the native player and the scripted tools all play it.
 
 ```js
-function use(sim, story) {
-  const { hour, weather } = sim.environment
-  const action = sim.step({ use: true })
-  if (action?.id === 'board-stack' && !action.locked) {
-    return story.act({ type: 'action', id: 'gather' }, { hour, weather })
+import { mount } from '@hermretro/hermatic-engine/shell'
+import world from './world.json'
+import story from './story.json'
+
+mount(document.querySelector('main'), world, { story })
+```
+
+An entity offers commands through `data.hermatic.story` in [authored data](authoring.md). List `talk`, `action`, `craft` or `restore` commands in order of preference. The first one the story allows becomes the prompt, with the command's label.
+
+```json
+{
+  "id": "maker",
+  "surface": "street",
+  "x": 90,
+  "kind": "npc",
+  "data": {
+    "hermatic": {
+      "story": [
+        { "type": "talk", "id": "request" },
+        { "type": "talk", "id": "thanks" }
+      ]
+    }
   }
 }
 ```
 
-Use story counts for consumable supplies. The simulation's pickup set tracks unique pickups independently. Resolve appointment locations to game anchors and use `isRestored(id)` to select scenery. Recheck schedules when time, weather or progress changes. No per-tick update is needed.
+- A command blocked by a missing item, a relationship score, the hour or the weather shows a locked prompt with the reason, such as `Requires 2 board`. A command blocked by progress, such as a flag or a quest stage, is skipped. An entity with nothing to offer has no prompt.
+- Using a `talk` prompt opens the conversation. The player stands still until it ends, while time keeps passing. The shell shows the speaker's `name`, the line and its replies. A reply the story blocks is shown but cannot be chosen. A line without open replies gets a Continue button.
+- Story flags and items the player holds also count as [simulation](simulation.md) flags, and held items as inventory. A door with `"requires": ["open"]` opens when the story sets `open`, and closes again if the story clears it. Use different names for story flags and for the world's own `grants`.
+- The entity's own `requires`, `when`, `grants` and links still apply, so a door can also offer a story action that acts as its key.
+- The world's rewards do not reach the story. Count a supply the story needs with a story action on the entity that hands it out.
 
-Store `JSON.stringify({ simulation: sim.save(), story: story.save() })` in the host's save slot. Restore parsed story data with `story.load(data.story)`. A snapshot contains the save format version, story ID, authored revision (default 1), progress and conversation cursor. It excludes the definition and external clock. Loading validates the complete snapshot before replacing state. Bump `revision` for incompatible changes. The optional `migrateSave` hook runs on every load of a snapshot with the same story ID. Return current saves unchanged. A foreign ID, thrown error or invalid migration result leaves live state intact. For an atomic combined load, load both parts into fresh instances before swapping them in.
+Outside the shell, pass the definition as `story` to `projectOptions` or `createSimulation`. Read progress from `sim.story`, which offers every query on this page. Send replies as input with `sim.step({ choose: 'help' })` and `sim.step({ leave: true })`, so a recorded run repeats them. A used prompt carries its command in `action.story`, and each command the story accepts arrives as a `story` event.
+
+The simulation save holds the story's snapshot in `story`. A snapshot contains the save format version, story ID, authored revision (default 1), progress and conversation cursor. Loading checks the whole snapshot before any progress changes. A save from before the game had a story starts the story afresh. Bump `revision` for incompatible changes and translate older saves in the simulation's `migrateSave` hook. A standalone story takes the same hook as `createStory(definition, { migrateSave })`, which runs on every load of a snapshot with the same story ID. Return current saves unchanged.
 
 For example, if revision 2 stored the board count in a separate field and revision 3 uses the inventory, register the conversion when creating the story.
 

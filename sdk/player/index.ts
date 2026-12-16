@@ -42,6 +42,7 @@ export function play(canvas: HTMLCanvasElement, simulation: Simulation, options:
   const overBudget = frameBudget()
   let request = 0
   let paused = false
+  let queued: Input | undefined
   let low = quality === 'low'
   const player = simulation.player
   let previousX = player.x,
@@ -81,7 +82,8 @@ export function play(canvas: HTMLCanvasElement, simulation: Simulation, options:
         previousX = player.x
         previousY = player.y
         const tick = simulation.tick
-        const buttons = read(tick)
+        const buttons = queued ? { ...read(tick), ...queued } : read(tick)
+        queued = undefined
         const action = simulation.step(buttons)
         if (
           action?.to ||
@@ -142,6 +144,10 @@ export function play(canvas: HTMLCanvasElement, simulation: Simulation, options:
     pause(value = true) {
       paused = value
       reschedule()
+    },
+    /** Add to the next tick's input, such as a reply chosen in a conversation. */
+    send(input: Input) {
+      queued = { ...queued, ...input }
     },
     dispose() {
       lifetime.abort()

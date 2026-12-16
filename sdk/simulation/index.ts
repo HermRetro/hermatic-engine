@@ -4,10 +4,14 @@ import { population } from './actors.ts'
 import { calendar } from './environment.ts'
 import { at, motion } from './motion.ts'
 import { readSave, terrainStamp, tuningStamp } from './save.ts'
-import type { Simulation, SimulationOptions } from './types.ts'
+import { createStory } from '../story/index.ts'
+import type { StoryCommand } from '../story/types.ts'
+import type { Input, Simulation, SimulationOptions } from './types.ts'
 
 export { HZ } from './types.ts'
 export type * from './types.ts'
+
+const idle: Input = {}
 
 export function createSimulation(map: CompiledWorld, options: SimulationOptions = {}): Simulation {
   const { environment, setHour, update, waitTicks } = calendar(
@@ -26,10 +30,34 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
   const nearby = population(map, inventory)
   const resolve = resolver(map, options)
   const emit = options.onEvent
-  const context = { player, flags, inventory, environment }
+  const story = options.story && createStory(options.story)
+  const opening = story?.save()
+  const told = new Set<string>()
+  let talking = false
+  const context = { player, flags, inventory, environment, story }
+
+  // Story flags and carried items count as simulation flags, so an entity can require them.
+  function reflect() {
+    const { flags: raised, items, conversation } = story!.save()
+    for (const key of told) {
+      flags.delete(key)
+      inventory.delete(key)
+    }
+    told.clear()
+    for (const [key, count] of Object.entries(items)) {
+      if (!count) continue
+      inventory.add(key)
+      raised.push(key)
+    }
+    for (const key of raised) {
+      flags.add(key)
+      told.add(key)
+    }
+    talking = conversation !== null
+  }
 
   function action() {
-    if (!player.ground) return null
+    if (!player.ground || talking) return null
     return resolve(nearby(player.region, player.x, player.x, tick), context, checkpoint)
   }
 
@@ -44,6 +72,7 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
     flags,
     inventory,
     environment,
+    story,
     action,
     get tick() {
       return tick
@@ -58,10 +87,22 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
     step(input) {
       // Use the prompt at the start of the tick, even at a weather boundary
       // or if movement would take us outside the interaction radius.
+      let command: StoryCommand | undefined
+      if (talking) {
+        // The player stands still while a conversation is open. Time still passes.
+        if (input.choose !== undefined)
+          command = { type: 'choose', ...story!.save().conversation!, choice: input.choose }
+        else if (input.leave) command = { type: 'leave' }
+        input = idle
+      }
       const wait = input.waitHours === undefined ? 0 : waitTicks(input.waitHours)
       const previousRegion = player.region
       const attempt = input.use ? action() : null
       const effect = attempt?.locked ? null : attempt
+      command ??= effect?.story
+      // The story sees the same hour and weather as the prompt.
+      const heard = command && story?.act(command, environment).ok
+      if (heard) reflect()
       update(clock + wait + 1)
       if (effect) {
         for (const key of effect.grants ?? []) flags.add(key)
@@ -93,6 +134,7 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
       if (event) emit?.({ type: event, tick })
       if (previousRegion !== player.region)
         emit?.({ type: 'region', tick, from: previousRegion, to: player.region })
+      if (heard) emit?.({ type: 'story', tick, command: command! })
       return attempt
     },
     save() {
@@ -106,12 +148,15 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
         clock,
         checkpoint,
         player: { ...player },
-        flags: [...flags],
-        inventory: [...inventory],
+        flags: [...flags].filter((key) => !told.has(key)),
+        inventory: [...inventory].filter((key) => !told.has(key)),
+        ...(story && { story: story.save() }),
       }
     },
     load(data) {
       const save = readSave(map, movement, options.migrateSave ? options.migrateSave(data) : data)
+      // The story checks its part before replacing any progress. An older save starts it afresh.
+      story?.load(save.story ?? opening)
       update(save.clock)
       tick = save.tick
       clock = save.clock
@@ -122,6 +167,8 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
       for (const key of save.flags) flags.add(key)
       inventory.clear()
       for (const key of save.inventory) inventory.add(key)
+      told.clear()
+      if (story) reflect()
     },
   }
 }

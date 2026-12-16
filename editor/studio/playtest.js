@@ -36,7 +36,15 @@ export function playtest(doc, start, hour, report) {
         place.textContent = sim.map.regions.get(region).name
       }
       const action = sim.action()
-      const message = action ? (action.reason ?? 'E · ' + action.label) : ''
+      const line = sim.story?.line(sim.environment)
+      const message = line
+        ? (line.name ? line.name + ': ' : '') +
+          line.text +
+          line.choices.map((choice, i) => '  ' + (i + 1) + ' · ' + choice.label).join('') +
+          '  0 · Leave'
+        : action
+          ? (action.reason ?? 'E · ' + action.label)
+          : ''
       if (prompt.value !== message) prompt.value = message
 
       // Measure intervals between actual draws, independent of physics ticks.
@@ -59,9 +67,17 @@ export function playtest(doc, start, hour, report) {
     since = performance.now()
     game.focus()
   }
+  // Number keys answer a conversation.
+  dialog.onkeydown = ({ key }) => {
+    const line = scene.story?.line(scene.environment)
+    if (!line || key < '0' || key > '9') return
+    const choice = line.choices[Number(key) - 1]?.command.choice
+    if (key === '0') player.send({ leave: true })
+    else if (choice) player.send({ choose: choice })
+  }
   dialog.onclose = () => {
     player.dispose()
-    pause.onclick = dialog.onclose = null
+    pause.onclick = dialog.onclose = dialog.onkeydown = null
   }
   find('stop').onclick = () => dialog.close()
   dialog.showModal()

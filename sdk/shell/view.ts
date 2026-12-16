@@ -44,6 +44,7 @@ function button(parent: Element, name: string, label: string, icon?: keyof typeo
 }
 
 export type View = ReturnType<typeof createView>
+export { button }
 
 /** Build the stage, heads-up display, touch pad and menus inside the game's root element. */
 export function createView(root: HTMLElement, title: string) {
@@ -71,6 +72,13 @@ export function createView(root: HTMLElement, title: string) {
   const talk = make('div', 'hm-talk', stage)
   const message = make('output', 'hm-message', talk)
   message.hidden = true
+  const story = make('section', 'hm-story', talk)
+  story.setAttribute('aria-label', 'Conversation')
+  story.setAttribute('aria-live', 'polite')
+  story.hidden = true
+  const name = make('strong', 'hm-speaker', story)
+  const line = make('p', 'hm-line', story)
+  const replies = make('div', 'hm-replies', story)
   const action = button(talk, 'hm-action', '')
   action.dataset.control = 'use'
   action.hidden = true
@@ -99,6 +107,7 @@ export function createView(root: HTMLElement, title: string) {
   const menu = make('dialog', 'hm-menu', root)
   make('h2', '', menu, 'Paused')
   const hint = make('p', 'hm-hint', menu)
+  const items = make('p', 'hm-items', menu)
   const status = make('p', 'hm-status', menu)
   make(
     'p',
@@ -132,6 +141,10 @@ export function createView(root: HTMLElement, title: string) {
     place,
     objective,
     message,
+    story,
+    name,
+    line,
+    replies,
     action,
     prompt,
     sound,
@@ -142,6 +155,7 @@ export function createView(root: HTMLElement, title: string) {
     fresh,
     menu,
     hint,
+    items,
     status,
     resume,
     restart,

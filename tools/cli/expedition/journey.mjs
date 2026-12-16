@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { createSimulation, HZ } from '../../../lib/simulation/index.js'
 import { ProjectError } from '../../problem.mjs'
-import { runScenario } from '../scenario.mjs'
+import { answer, runScenario } from '../scenario.mjs'
 import { interactive, limit, sample } from './shared.mjs'
 
 const tickLimit = Symbol('tick-limit')
@@ -95,6 +95,7 @@ function attempt(map, options, state, entity, budget) {
       const result = advance({ [key]: entity.id }, { use: true })
       if (!isDeepStrictEqual(result, action)) return { trace: trace('prompt-changed') }
       if (action.locked) return { trace: trace('locked', { reason: action.reason }) }
+      if (action.story?.type === 'talk') for (const step of answer(sim)) record(step)
     }
     phase = 'reload'
     record({ reload: true })
@@ -105,7 +106,7 @@ function attempt(map, options, state, entity, budget) {
         ? trace('used', { to: action.to, grants: action.grants, items: action.items })
         : trace('visited'),
       sim,
-      progress: use && (action.to || action.grants?.length || action.items?.length),
+      progress: use && (action.to || action.grants?.length || action.items?.length || action.story),
     }
   } catch (error) {
     if (error === tickLimit || error === stepLimit) return { trace: trace(error.description) }
@@ -123,6 +124,7 @@ function stateKey(sim) {
     [...sim.flags].sort(),
     [...sim.inventory].sort(),
     sim.save().checkpoint,
+    sim.story?.save(),
   ])
 }
 
