@@ -1,6 +1,6 @@
 # Player controls
 
-Call `play(canvas, simulation)` from `@hermretro/hermatic-engine/player` to enable the default controls. Players can switch between keyboard, touch and a standard gamepad during a run. Press a controller button after opening the page if the controller has not appeared yet.
+The [game shell](shell.md) mounts these controls for you. A custom page calls `play(canvas, simulation)` from `@hermretro/hermatic-engine/player` to enable them. Players can switch between keyboard, touch and a standard gamepad during a run. Press a controller button after opening the page if the controller has not appeared yet.
 
 | Action   | Keyboard       | Touch control | Standard gamepad              |
 | -------- | -------------- | ------------- | ----------------------------- |

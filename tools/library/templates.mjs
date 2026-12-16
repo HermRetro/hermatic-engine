@@ -72,9 +72,7 @@ export async function scaffold(root, name, template = 'shore') {
   const world = { ...starter.world, id }
   await writeFile(
     file('index.html'),
-    html
-      .replace('<title>First Light</title>', `<title>${name}</title>`)
-      .replace('Explore the island', `Play ${name}`),
+    html.replace('<title>First Light</title>', `<title>${name}</title>`),
   )
   await writeFile(file('README.md'), readme(name, starter))
   await writeFile(file('AGENTS.md'), instructions(name, starter), { flag: 'wx' })

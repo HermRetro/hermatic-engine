@@ -117,14 +117,15 @@ test(
     for (const path of ['', details.manifest.start_url]) {
       const response = await page.goto(new URL(path, url).href)
       assert.equal(response.fromServiceWorker(), true)
-      assert.equal(await page.locator('#place').textContent(), 'Wren Island')
+      assert.equal(await page.locator('.hm-place').textContent(), 'Wren Island')
     }
+    await page.getByRole('button', { name: 'Play' }).click()
     await page.clock.runFor(32)
     await page.keyboard.down('ArrowRight')
     await page.clock.runFor(416)
     await page.keyboard.up('ArrowRight')
     await page.clock.runFor(64)
-    assert.equal(await page.locator('#action').textContent(), 'E · Take lens')
+    assert.equal(await page.locator('.hm-prompt').textContent(), 'Take lens')
     assert.deepEqual(errors, [])
 
     await context.setOffline(false)
@@ -211,7 +212,7 @@ test(
     for (const path of ['index.html', '', 'index.html?from=home', '#beacon', 'index.html#start']) {
       const response = await page.goto(url + path)
       assert.equal(response.fromServiceWorker(), true)
-      await page.locator('#place').filter({ hasText: 'Wren Island' }).waitFor()
+      await page.locator('.hm-place').filter({ hasText: 'Wren Island' }).waitFor()
     }
   },
 )
@@ -254,6 +255,6 @@ test(
     await context.setOffline(true)
     await page.reload()
     assert.equal(await page.title(), 'First Light')
-    await page.locator('#place').filter({ hasText: 'Wren Island' }).waitFor()
+    await page.locator('.hm-place').filter({ hasText: 'Wren Island' }).waitFor()
   },
 )

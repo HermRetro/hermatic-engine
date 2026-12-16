@@ -136,6 +136,9 @@ export function play(canvas: HTMLCanvasElement, simulation: Simulation, options:
   return {
     renderer,
     render,
+    get paused() {
+      return paused
+    },
     pause(value = true) {
       paused = value
       reschedule()

@@ -45,6 +45,7 @@
     "./simulation": "./lib/simulation/index.js",
     "./art": "./lib/art/index.js",
     "./player": "./lib/player/index.js",
+    "./shell": "./lib/shell/index.js",
     "./schema": "./lib/world/schema.json",
     "./streaming": "./lib/streaming/index.js",
     "./authoring": "./lib/authoring/index.js",

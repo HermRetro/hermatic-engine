@@ -1,0 +1,275 @@
+import { createAudio, type RendererOptions } from '../art/index.ts'
+import { projectOptions } from '../authoring/index.ts'
+import { play, type GamepadOptions } from '../player/index.ts'
+import {
+  createSimulation,
+  HZ,
+  type Action,
+  type Simulation,
+  type SimulationOptions,
+} from '../simulation/index.ts'
+import { buildWorld, type World } from '../world/index.ts'
+import { createView } from './view.ts'
+
+export interface ShellOptions {
+  /** Shown on the start card. Defaults to the page title. */
+  title?: string
+  simulation?: SimulationOptions
+  art?: RendererOptions
+  gamepad?: false | GamepadOptions
+  /** Browser storage key, or false to keep progress for this visit only. */
+  save?: string | false
+  /** Skip the start card, for embeds that begin from their own menu. */
+  start?: boolean
+  /** One line under the place name. */
+  objective?: (simulation: Simulation) => string | undefined
+  /** One paragraph in the pause menu. */
+  hint?: (simulation: Simulation) => string | undefined
+  /** Runs after the built-in sound, message and save for each use of a prompt. */
+  onAction?: (action: Action, shell: Shell) => void
+}
+
+export interface Shell {
+  readonly simulation: Simulation
+  /** Show a line until it times out or the player reaches a different prompt. */
+  say(text: string, about?: string, seconds?: number): void
+  save(): boolean
+  pause(): void
+  dispose(): void
+}
+
+/** Mount a complete game page: scaled stage, prompts, messages, pause menu, saves, sound and touch. */
+export function mount(root: HTMLElement, world: World, options: ShellOptions = {}): Shell {
+  const lifetime = new AbortController()
+  const { signal } = lifetime
+  const view = createView(root, options.title ?? (document.title || world.id))
+  const project = projectOptions(world, options)
+  let audio: ReturnType<typeof createAudio> | undefined
+  let context: AudioContext | undefined
+  const sim = createSimulation(buildWorld(world), {
+    ...project.simulation,
+    onEvent(event) {
+      project.simulation.onEvent?.(event)
+      if (event.type === 'jump') audio?.play('jump')
+      else if (event.type === 'land') audio?.play('step')
+    },
+  })
+  const beginning = sim.save()
+  const slot = options.save === false ? null : (options.save ?? world.id + '.save.v1')
+  let saved = 0
+  let until = 0
+  let speaker: string | undefined
+  let asked: HTMLElement | undefined
+  let started = options.start === false
+
+  function write(node: HTMLElement, text: string) {
+    if (node.textContent !== text) node.textContent = text
+  }
+  function show(node: HTMLElement, visible: boolean) {
+    if (node.hidden === visible) node.hidden = !visible
+  }
+
+  function say(text: string, about?: string, seconds = 6) {
+    speaker = about
+    write(view.message, text)
+    until = sim.tick + seconds * HZ
+  }
+
+  function save() {
+    saved = sim.tick
+    if (!slot) return false
+    try {
+      localStorage.setItem(slot, JSON.stringify({ format: 1, simulation: sim.save() }))
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  function resume() {
+    const text = slot && localStorage.getItem(slot)
+    if (!text) return false
+    try {
+      sim.load(JSON.parse(text).simulation)
+      return true
+    } catch {
+      // Keep the unreadable document. The next save replaces only the live slot.
+      localStorage.setItem(slot + '.unreadable', text)
+      say('Unable to resume. Starting a new game.')
+      return false
+    }
+  }
+
+  let resumed = false
+  try {
+    resumed = resume()
+  } catch {
+    /* Storage is blocked. Play continues without saves. */
+  }
+
+  function acted(action: Action) {
+    if (action.locked) {
+      audio?.play('locked')
+      say(action.reason ?? 'Locked', action.id)
+    } else {
+      audio?.play(action.to ? 'door' : 'pickup')
+      until = 0
+      save()
+    }
+    options.onAction?.(action, shell)
+  }
+
+  function hud() {
+    write(view.place, sim.map.regions.get(sim.player.region)!.name)
+    write(view.objective, options.objective?.(sim) ?? '')
+    const prompt = sim.action()
+    // A line about one prompt ends when the player turns to another.
+    show(view.message, sim.tick < until && (!speaker || !prompt || prompt.id === speaker))
+    show(view.action, !!prompt)
+    if (prompt) {
+      view.action.classList.toggle('hm-locked', prompt.locked)
+      write(view.prompt, prompt.label)
+    }
+    if (sim.tick - saved >= 10 * HZ) save()
+  }
+
+  const game = play(view.canvas, sim, {
+    root,
+    art: project.art,
+    gamepad: options.gamepad,
+    onAction: acted,
+    onFrame: hud,
+  })
+  if (started) view.canvas.focus()
+  else {
+    game.pause()
+    view.play.focus()
+  }
+
+  async function setSound(on: boolean) {
+    try {
+      if (on) {
+        context ??= new AudioContext()
+        await context.resume()
+        audio ??= createAudio(context)
+      } else {
+        audio?.dispose()
+        audio = undefined
+        await context?.suspend()
+      }
+    } catch {
+      say('Sound is unavailable in this browser.')
+    }
+    view.sound.setAttribute('aria-pressed', String(!!audio))
+    try {
+      if (slot) localStorage.setItem(slot + '.sound', audio ? 'on' : 'off')
+    } catch {
+      /* The preference lasts for this visit. */
+    }
+  }
+  function wantsSound() {
+    try {
+      return !slot || localStorage.getItem(slot + '.sound') !== 'off'
+    } catch {
+      return true
+    }
+  }
+
+  function begin() {
+    started = true
+    show(view.start, false)
+    // The click that starts the game also unlocks audio.
+    if (wantsSound()) void setSound(true)
+    game.pause(false)
+    view.canvas.focus()
+  }
+  // Starting over erases progress, so each button asks once before it acts.
+  function restart(button: HTMLElement) {
+    if (asked !== button) {
+      asked = button
+      write(button, 'Erase progress?')
+      return false
+    }
+    sim.load(beginning)
+    until = 0
+    save()
+    game.render()
+    return true
+  }
+  function pause() {
+    if (!started || view.menu.open) return
+    game.pause()
+    asked = undefined
+    write(view.restart, 'New game')
+    write(view.hint, options.hint?.(sim) ?? '')
+    write(
+      view.status,
+      !slot ? '' : save() ? 'Progress saved on this device.' : 'Saving is unavailable on this device.',
+    )
+    view.menu.showModal()
+  }
+  // The dialog reports its close in a later task, after play may have resumed.
+  function unpause() {
+    if (!view.menu.open && !game.paused) return
+    view.menu.close()
+    game.pause(false)
+    view.canvas.focus()
+  }
+
+  show(view.start, !started)
+  if (resumed) {
+    write(view.play, 'Continue')
+    show(view.fresh, true)
+  }
+  view.play.addEventListener('click', begin, { signal })
+  view.fresh.addEventListener('click', () => restart(view.fresh) && begin(), { signal })
+  // A touch on a laptop or tablet with a mouse attached still needs the pad.
+  root.addEventListener(
+    'pointerdown',
+    (event) => event.pointerType === 'touch' && root.classList.add('hm-touch'),
+    { signal, capture: true },
+  )
+  view.pause.addEventListener('click', pause, { signal })
+  view.resume.addEventListener('click', unpause, { signal })
+  view.restart.addEventListener('click', () => restart(view.restart) && unpause(), { signal })
+  view.menu.addEventListener('close', unpause, { signal })
+  view.sound.addEventListener(
+    'click',
+    () => {
+      void setSound(!audio)
+      view.canvas.focus()
+    },
+    { signal },
+  )
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.key !== 'Escape' || event.repeat || view.menu.open) return
+      event.preventDefault()
+      pause()
+    },
+    { signal },
+  )
+  document.addEventListener('visibilitychange', () => document.hidden && started && save(), { signal })
+  window.addEventListener('pagehide', () => started && save(), { signal })
+
+  const resize = new ResizeObserver(() => view.layout() && game.render())
+  resize.observe(root)
+  window.addEventListener('resize', () => view.layout() && game.render(), { signal })
+
+  const shell: Shell = {
+    simulation: sim,
+    say,
+    save,
+    pause,
+    dispose() {
+      lifetime.abort()
+      resize.disconnect()
+      game.dispose()
+      audio?.dispose()
+      void context?.close()
+      view.remove()
+    },
+  }
+  return shell
+}

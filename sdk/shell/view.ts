@@ -1,0 +1,148 @@
+import { css } from './style.ts'
+
+const WIDE = 480
+const NARROW = 280
+const HEIGHT = 270
+// Chunky 12 by 12 pixel icons. The arrow points left and turns for right and jump.
+const icons = {
+  arrow: ['M8 2v8H7V9H6V8H5V7H4V5h1V4h1V3h1V2z'],
+  pause: ['M3 2h2v8H3zM7 2h2v8H7z'],
+  sound: ['M1 5h2V4h1V3h1V2h1v8H5V9H4V8H3V7H1z', 'M8 4h1v4H8zM10 3h1v6h-1z'],
+}
+
+let sheet: CSSStyleSheet | undefined
+function adopt() {
+  if (sheet) return
+  sheet = new CSSStyleSheet()
+  sheet.replaceSync(css)
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
+}
+
+function make<K extends keyof HTMLElementTagNameMap>(tag: K, name: string, parent: Element, text = '') {
+  const node = document.createElement(tag)
+  if (name) node.className = name
+  if (text) node.textContent = text
+  parent.append(node)
+  return node
+}
+
+function button(parent: Element, name: string, label: string, icon?: keyof typeof icons) {
+  const node = make('button', name, parent, icon ? '' : label)
+  node.type = 'button'
+  if (!icon) return node
+  node.setAttribute('aria-label', label)
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('viewBox', '0 0 12 12')
+  svg.setAttribute('aria-hidden', 'true')
+  for (const d of icons[icon]) {
+    const path = document.createElementNS(svg.namespaceURI, 'path')
+    path.setAttribute('d', d)
+    svg.append(path)
+  }
+  node.append(svg)
+  return node
+}
+
+export type View = ReturnType<typeof createView>
+
+/** Build the stage, heads-up display, touch pad and menus inside the game's root element. */
+export function createView(root: HTMLElement, title: string) {
+  adopt()
+  root.classList.add('hermatic')
+  root.classList.toggle('hm-touch', matchMedia('(any-pointer: coarse)').matches)
+  const stage = make('div', 'hm-stage', root)
+  const canvas = make('canvas', '', stage)
+  canvas.height = HEIGHT
+  canvas.tabIndex = -1
+  canvas.setAttribute(
+    'aria-label',
+    title + '. Move with A and D or the arrow keys, Space to jump, E to interact.',
+  )
+
+  const top = make('div', 'hm-top', stage)
+  const plaque = make('div', 'hm-plaque', top)
+  const place = make('strong', 'hm-place', plaque)
+  const objective = make('span', 'hm-objective', plaque)
+  const tools = make('div', 'hm-tools', top)
+  const sound = button(tools, 'hm-sound', 'Sound', 'sound')
+  sound.setAttribute('aria-pressed', 'false')
+  const pause = button(tools, 'hm-pause', 'Pause', 'pause')
+
+  const talk = make('div', 'hm-talk', stage)
+  const message = make('output', 'hm-message', talk)
+  message.hidden = true
+  const action = button(talk, 'hm-action', '')
+  action.dataset.control = 'use'
+  action.hidden = true
+  make('kbd', '', action, 'E')
+  const prompt = make('span', 'hm-prompt', action)
+
+  const pad = make('nav', 'hm-pad', root)
+  pad.setAttribute('aria-label', 'Movement')
+  for (const [control, label] of [
+    ['left', 'Left'],
+    ['right', 'Right'],
+    ['jump', 'Jump'],
+  ])
+    button(pad, 'hm-' + control, label, 'arrow').dataset.control = control
+
+  const start = make('div', 'hm-start', stage)
+  make('h1', '', start, title)
+  const begin = make('div', 'hm-choices', start)
+  const play = button(begin, 'hm-play', 'Play')
+  const fresh = button(begin, 'hm-fresh', 'New game')
+  fresh.hidden = true
+
+  const menu = make('dialog', 'hm-menu', root)
+  make('h2', '', menu, 'Paused')
+  const hint = make('p', 'hm-hint', menu)
+  const status = make('p', 'hm-status', menu)
+  make('p', 'hm-keys', menu, 'Move with A and D or the arrow keys. Space jumps. E interacts.')
+  const choices = make('div', 'hm-choices', menu)
+  const resume = button(choices, 'hm-resume', 'Resume')
+  resume.autofocus = true
+  const restart = button(choices, 'hm-restart', 'New game')
+
+  // Whole device pixels per game pixel keep every pixel the same size. A narrow page shows less of the scene.
+  function layout() {
+    const { clientWidth, clientHeight } = root
+    const fit = Math.min(clientWidth / NARROW, clientHeight / HEIGHT)
+    const ratio = window.devicePixelRatio || 1
+    const scale = fit * ratio >= 1 ? Math.floor(fit * ratio) / ratio : fit
+    const width = Math.max(NARROW, Math.min(WIDE, Math.floor(clientWidth / scale)))
+    stage.style.width = width * scale + 'px'
+    stage.style.height = HEIGHT * scale + 'px'
+    root.style.setProperty('--hm-scale', String(scale))
+    if (canvas.width === width) return false
+    canvas.width = width
+    return true
+  }
+  layout()
+
+  return {
+    canvas,
+    place,
+    objective,
+    message,
+    action,
+    prompt,
+    sound,
+    pause,
+    start,
+    play,
+    fresh,
+    menu,
+    hint,
+    status,
+    resume,
+    restart,
+    layout,
+    remove() {
+      stage.remove()
+      pad.remove()
+      menu.remove()
+      root.classList.remove('hermatic', 'hm-touch')
+      root.style.removeProperty('--hm-scale')
+    },
+  }
+}

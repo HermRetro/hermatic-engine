@@ -52,6 +52,7 @@ Each command replaces the game's `dist/`. Portable builds inline bundled assets.
 ## Extend the engine
 
 - [World model](docs/world.md) covers regions, terrain, actors, links, gates and validation. [Streaming](docs/streaming.md) handles region assets with a resident memory budget.
+- [Game shell](docs/shell.md) mounts the start card, prompts, messages, pause menu, saves, sound and touch controls around a world.
 - [Simulation](docs/simulation.md) covers fixed ticks, movement, interactions, climate and saves. [Authored data](docs/authoring.md) adds animated pixel sprites, lights, palettes and conditional dialogue with no code execution.
 - [Art and audio](docs/art.md) covers procedural scenery, custom artists, music and effects. [Performance](docs/performance.md) gives reproducible stress workloads and device profiling guidance.
 - `sdk/` contains strict TypeScript modules. `lib/` contains generated JavaScript and declarations. Use the Vite exporter to bundle the SDK and its JSON schema imports. `tools/cli/` and `tools/mcp/` use the same validators, route runner and exporter. `editor/studio/` contains the visual tools.

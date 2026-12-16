@@ -166,6 +166,7 @@ export function registerRuntime(tool, store, options) {
           const alias = [
             'world',
             'player',
+            'shell',
             'art',
             'authoring',
             'streaming',
