@@ -2,13 +2,13 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { mkdirSync, readFileSync, writeFileSync, readdirSync, renameSync, rmSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync, readdirSync, rmSync } from 'node:fs'
 import { verifiedRelease } from './versions/release.mjs'
 import { archive, name as engineName } from './versions/package.mjs'
 import { withLock } from '../world-file.mjs'
 import { ProjectError } from '../problem.mjs'
 import { checkName, stat } from './registry.mjs'
-import { engineInfo, planUpgrade, upgrade, rollback } from './versions.mjs'
+import { engineInfo, planUpgrade, upgrade, rollback, batchVersion } from './versions.mjs'
 import { lastCheck, checkGame, history } from './checks.mjs'
 import { listAssets, shareAsset, useAsset } from './assets.mjs'
 import { readContext, writeMemory } from './context.mjs'
@@ -86,6 +86,7 @@ export async function createGame(library, name, { template = 'shore', version, t
     const destination = join(library.games, name)
     if (library.discover().has(name) || stat(destination)) throw new ProjectError('Game already exists')
     const stage = join(library.games, '.creating-' + randomUUID())
+    let game
     try {
       await scaffold(stage, name, template)
       if (version) {
@@ -108,22 +109,36 @@ export async function createGame(library, name, { template = 'shore', version, t
       await run('npm', ['test'], { cwd: stage, timeout: 120000 })
       if (stat(destination) || library.discover().has(name))
         throw new ProjectError('Game already exists')
-      renameSync(stage, destination)
+      game = library.adopt(name, stage, { title: title || name, description: starter.description })
     } catch (error) {
       if (stat(stage)?.isDirectory()) {
         const files = readdirSync(stage)
-        if (files.every((f) => !f.startsWith('.git') || ['.git', '.github', '.gitignore'].includes(f)))
-          rmSync(stage, { recursive: true })
+        const generated = [
+          '.git',
+          '.github',
+          '.gitignore',
+          '.hermatic',
+          'README.md',
+          'AGENTS.md',
+          'MEMORY.md',
+          'game.css',
+          'index.html',
+          'main.js',
+          'node_modules',
+          'package-lock.json',
+          'package.json',
+          'route.json',
+          'scripts',
+          'vendor',
+          'world.json',
+        ]
+        if (files.every((f) => generated.includes(f))) rmSync(stage, { recursive: true })
       }
       if (error instanceof ProjectError) throw error
       throw new ProjectError(
         'Game setup failed. Check Git, npm connectivity, the engine build and the starter tests.',
       )
     }
-    const game = library.add(name, destination, {
-      title: title || name,
-      description: starter.description,
-    })
     try {
       await savePreview(library, game)
     } catch {
@@ -163,8 +178,14 @@ export async function operate(library, action, name, options = {}) {
 export async function batch(library, action, names, options = {}) {
   if (!['test', 'benchmark', 'update', 'upgrade', 'preview'].includes(action))
     throw new ProjectError('Unsupported batch operation')
-  const targets = names ?? [...library.discover().keys()].sort()
+  const targets =
+    names ??
+    [...library.discover().values()]
+      .filter((record) => !record.discovered)
+      .map((record) => record.name)
+      .sort()
   if (!targets.length) throw new ProjectError('No games selected')
+  if (action === 'update' || action === 'upgrade') options = batchVersion(options.version)
   const results = []
   for (const name of new Set(targets)) {
     try {

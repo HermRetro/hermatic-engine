@@ -12,8 +12,9 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { fileURLToPath } from 'node:url'
 
 const run = (command, ...args) => execFileSync(command, args, { encoding: 'utf8' }).trim()
 const git = (...args) => run('git', ...args)
@@ -144,7 +145,20 @@ function release() {
   if (!repo) throw Error('Expected a GitHub origin')
   const api = (path) =>
     JSON.parse(run('gh', 'api', '--hostname', 'github.com', 'repos/' + repo + '/' + path))
-  const tags = () => api('git/matching-refs/tags/').map(({ ref }) => ref.slice('refs/tags/'.length))
+  const tags = () =>
+    JSON.parse(
+      run(
+        'gh',
+        'api',
+        '--hostname',
+        'github.com',
+        '--paginate',
+        '--slurp',
+        'repos/' + repo + '/tags?per_page=100',
+      ),
+    )
+      .flat()
+      .map(({ name }) => name)
   const main = () => api('git/ref/heads/main').object.sha
   const version = nextVersion(tags(), values.version)
   const revision = main()
@@ -208,4 +222,4 @@ function release() {
   }
 }
 
-if (import.meta.main) release()
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) release()

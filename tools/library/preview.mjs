@@ -1,3 +1,4 @@
+import { freshHooks } from './hooks.mjs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { renameSync, writeFileSync } from 'node:fs'
@@ -11,7 +12,7 @@ export async function adapterTools(game, readOnly) {
   const { register } = await import(pathToFileURL(game.adapter))
   const { z } = await import('zod')
   const tools = new Map()
-  register(
+  await register(
     (id, description, fields, run, mode = 'read') => {
       if (!readOnly || mode === 'read')
         tools.set(id, { id, description, schema: z.strictObject(fields), run, mode })
@@ -38,7 +39,7 @@ export function readPreview(library, name) {
   return png(readRegular(previewFile(library, name), 8 * 1024 * 1024))
 }
 
-async function capture(game) {
+export async function capture(game) {
   if (game.adapter) {
     const tools = await adapterTools(game, true)
     const tool = [...tools.values()].find(
@@ -58,7 +59,11 @@ async function capture(game) {
 }
 
 export async function savePreview(library, game) {
-  const bytes = png(Buffer.from(await capture(game), 'base64'))
+  const source =
+    game.config || game.adapter
+      ? await freshHooks(library, 'preview', { name: game.name })
+      : await capture(game)
+  const bytes = png(Buffer.from(source, 'base64'))
   const file = previewFile(library, game.name)
   withLock(file, (ticket) => {
     const tmp = join(ticket, 'document.tmp')

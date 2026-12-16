@@ -1,10 +1,9 @@
-import { execFile } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
 import { ProjectError } from '../problem.mjs'
-import { change, checkDirectories, restore } from './versions/history.mjs'
+import { change, checkDirectories, ensureReady, restore } from './versions/history.mjs'
 import {
   archive,
   digest,
@@ -20,8 +19,6 @@ import {
 import { verifiedRelease } from './versions/release.mjs'
 
 export { engineInfo }
-
-const run = promisify(execFile)
 
 async function protect(operation) {
   try {
@@ -65,8 +62,16 @@ function isInstalled(root, lock, release) {
   )
 }
 
-async function prepare(root, version) {
-  const release = await verifiedRelease(version)
+// Resolve "latest" exactly once for each batch. Keep the verified bytes only
+// until the batch ends so different games cannot receive different releases.
+export function batchVersion(version) {
+  let release
+  return { version, resolveRelease: () => (release ??= verifiedRelease(version)) }
+}
+
+async function prepare(root, { version, resolveRelease = verifiedRelease }) {
+  ensureReady(root)
+  const release = await resolveRelease(version)
   const game = project(root)
   const { to, bytes } = release
   const from = engineInfo(root)
@@ -96,24 +101,39 @@ async function prepare(root, version) {
   return { game, release, target, plan }
 }
 
-export async function planUpgrade(root, { version } = {}) {
-  return protect(async () => (await prepare(root, version)).plan)
+export async function planUpgrade(root, options = {}) {
+  return protect(async () => (await prepare(root, options)).plan)
 }
 
 async function npm(root, command, ...args) {
-  try {
-    await run('npm', [command, '--prefix', '.', '--workspaces=false', ...args], {
+  const ok = await new Promise((resolve) => {
+    const child = spawn('npm', [command, '--prefix', '.', '--workspaces=false', ...args], {
       cwd: root,
-      maxBuffer: 8 * 1024 * 1024,
+      detached: true,
+      stdio: 'ignore',
     })
-  } catch {
-    fail('Engine upgrade failed during npm ' + command)
-  }
+    const deadline = setTimeout(() => {
+      try {
+        process.kill(-child.pid, 'SIGKILL')
+      } catch {
+        child.kill('SIGKILL')
+      }
+    }, 300000)
+    child.once('error', () => {
+      clearTimeout(deadline)
+      resolve(false)
+    })
+    child.once('close', (code) => {
+      clearTimeout(deadline)
+      resolve(code === 0)
+    })
+  })
+  if (!ok) fail('Engine upgrade failed during npm ' + command)
 }
 
-export async function upgrade(root, { version } = {}) {
+export async function upgrade(root, options = {}) {
   return protect(async () => {
-    const { game, release, target, plan } = await prepare(root, version)
+    const { game, release, target, plan } = await prepare(root, options)
     const { bytes } = release
     if (!plan.changed) return { ...plan, tested: false }
     const { pkg, lock, dependencies, revision } = game

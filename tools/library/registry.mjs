@@ -2,13 +2,14 @@ import {
   constants,
   lstatSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   readdirSync,
   realpathSync,
   renameSync,
   writeFileSync,
 } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
+import { join, relative, resolve, sep } from 'node:path'
 import { ProjectError } from '../problem.mjs'
 import { withLock } from '../world-file.mjs'
 
@@ -99,12 +100,29 @@ export function openLibrary(path) {
   const games = join(base, 'games'),
     workspace = join(base, 'workspace')
   const file = join(workspace, 'registry.json')
-  function records() {
+  function records(writable = false) {
     for (const dir of [base, games, workspace])
       if (directory(dir) !== dir) throw new ProjectError('Library directory changed')
     const data = JSON.parse(readRegular(file))
     if (data.format !== 1 || !Array.isArray(data.games)) throw new ProjectError('Unknown library format')
-    return data.games
+    const seen = new Set(),
+      invalid = new Set()
+    for (const item of data.games) {
+      if (
+        typeof item?.name !== 'string' ||
+        !validName.test(item.name) ||
+        typeof item.path !== 'string' ||
+        !item.path ||
+        seen.has(item.name)
+      )
+        invalid.add(item?.name)
+      seen.add(item?.name)
+    }
+    if (writable && invalid.size)
+      throw new ProjectError(
+        'Repair invalid or duplicate names in the local registry before changing it',
+      )
+    return data.games.filter((item) => !invalid.has(item?.name))
   }
   function save(list, ticket) {
     const text = JSON.stringify({ format: 1, games: list }, null, 2) + '\n'
@@ -131,40 +149,92 @@ export function openLibrary(path) {
     if (!record) throw new ProjectError('Unknown library game')
     return { ...details(base, record), trusted: !record.discovered }
   }
-  function add(name, root, { title, description, config, adapter, entry, editor } = {}) {
+  function register(name, target, options = {}, stage) {
     checkName(name)
     return withLock(file, (ticket) => {
-      const list = records()
-      const path = relative(base, directory(resolve(root)))
-      if (!path || ['games', 'shared', 'workspace'].includes(path) || /^(shared|workspace)\//.test(path))
+      const list = records(true)
+      const root = stage ? target : directory(resolve(target))
+      const path = relative(base, root)
+      const inside = (parent, child) => {
+        const path = relative(parent, child)
+        return path !== '..' && !path.startsWith('..' + sep)
+      }
+      if (
+        inside(root, base) ||
+        ['games', 'shared', 'workspace'].includes(path) ||
+        /^(shared|workspace)\//.test(path) ||
+        (inside(games, root) && relative(games, root).includes('/'))
+      )
         throw new ProjectError('Select a dedicated game directory')
       const existing = list.find((r) => r.name === name)
       const sameName = join(games, name)
       if (
-        (existing && existing.path !== path) ||
-        (stat(sameName) && sameName !== resolve(base, path)) ||
-        list.some((r) => r.name !== name && resolve(base, r.path) === resolve(base, path))
+        (existing && (stage || existing.path !== path)) ||
+        (stat(sameName) && (stage || sameName !== root)) ||
+        list.some(
+          (r) =>
+            r.name !== name &&
+            (inside(resolve(base, r.path), root) || inside(root, resolve(base, r.path))),
+        )
       )
-        throw new ProjectError('Game name or directory already registered')
-      const record = { name, path, title, description, config, adapter, entry, editor }
-      const game = details(base, record)
-      save([...list.filter((r) => r.name !== name), record], ticket)
-      return { ...game, trusted: true }
+        throw new ProjectError('Game name or directory already registered or nested')
+      const record = { ...existing, name, path }
+      for (const key of ['title', 'description', 'config', 'adapter', 'entry', 'editor']) {
+        if (options[key] !== undefined) record[key] = options[key]
+      }
+      if (stage) renameSync(stage, root)
+      try {
+        const game = details(base, record)
+        save([...list.filter((r) => r.name !== name), record], ticket)
+        return { ...game, trusted: true }
+      } catch (error) {
+        if (stage) renameSync(root, stage)
+        throw error
+      }
     })
   }
+  function add(name, root, options) {
+    return register(name, root, options)
+  }
+  function adopt(name, stage, options) {
+    if (!/^\.creating-[a-f0-9-]+$/.test(relative(games, stage)) || directory(stage) !== stage)
+      throw new ProjectError('Expected a staged game')
+    return register(checkName(name), join(games, name), options, stage)
+  }
+  // Keep retired checks for manual recovery without applying them to a future game.
   function remove(name) {
     checkName(name)
-    return withLock(file, (ticket) => {
-      const list = records()
-      if (!list.some((r) => r.name === name))
-        throw new ProjectError('No explicit registration for this game')
-      save(
-        list.filter((r) => r.name !== name),
-        ticket,
-      )
-      return { removed: name }
-    })
+    records(true)
+    return withLock(join(workspace, 'game-' + name), () =>
+      withLock(file, (ticket) => {
+        const list = records(true)
+        if (!list.some((r) => r.name === name))
+          throw new ProjectError('No explicit registration for this game')
+        const moved = []
+        try {
+          for (const [folder, suffix] of [
+            ['previews', '.png'],
+            ['checks', '.json'],
+          ]) {
+            const dir = join(workspace, folder)
+            const current = join(dir, name + suffix)
+            if (!stat(dir)?.isDirectory() || !stat(current)?.isFile()) continue
+            const archived = join(mkdtempSync(join(workspace, 'retired-')), name + suffix)
+            renameSync(current, archived)
+            moved.push([current, archived])
+          }
+          save(
+            list.filter((r) => r.name !== name),
+            ticket,
+          )
+        } catch (error) {
+          for (const [current, archived] of moved) renameSync(archived, current)
+          throw error
+        }
+        return { removed: name }
+      }),
+    )
   }
   records()
-  return { base, games, workspace, discover, resolveGame, add, remove }
+  return { base, games, workspace, discover, resolveGame, add, adopt, remove }
 }

@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 import { platformJobs, release } from './publish.mjs'
 
@@ -31,7 +32,7 @@ export function packEngine(out, version, revision) {
   }
 }
 
-if (import.meta.main)
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
   release({
     repo: 'hermatic-engine',
     title: 'Hermatic Engine',

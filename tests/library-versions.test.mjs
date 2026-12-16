@@ -16,7 +16,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { engineInfo, planUpgrade, rollback, upgrade } from '../tools/library/versions.mjs'
+import { engineInfo, planUpgrade, rollback, upgrade, batchVersion } from '../tools/library/versions.mjs'
 
 const name = '@hermretro/hermatic-engine'
 const revision = 'a'.repeat(40)
@@ -275,4 +275,38 @@ test('Refuse linked project directories, conflicting archives and tampered rollb
   await assert.rejects(rollback(root), /Invalid engine rollback/)
   assert.equal(engineInfo(root).version, '0.0.1')
   assert.deepEqual(readdirSync(target), [])
+})
+
+test('An interrupted install can be rolled back offline without losing a changed manifest', async (t) => {
+  const { root, file } = fixture(t)
+  const original = { name: 'demo', scripts: { test: 'true' }, description: 'uncommitted' }
+  json(file('package.json'), original)
+  mkdirSync(file('node_modules'))
+  json(file('node_modules/original.json'), { ok: true })
+  const history = new URL('../tools/library/versions/history.mjs', import.meta.url)
+  const script = `
+    import {change} from '${history}'
+    import {writeFileSync} from 'node:fs'
+    await change(process.cwd(),['${revision}'],async()=>{
+      writeFileSync('package.json','{}')
+      process.exit(0)
+    })`
+  execFileSync(process.execPath, ['--input-type=module', '-e', script], { cwd: root })
+  assert.equal(existsSync(file('node_modules')), false)
+  await assert.rejects(planUpgrade(root), /interrupted/)
+  await rollback(root)
+  assert.deepEqual(read(file('package.json')), original)
+  assert.ok(read(file('node_modules/original.json')).ok)
+  assert.equal(existsSync(file('.hermatic/engine-pending')), false)
+  const displaced = readdirSync(file('.hermatic')).find((f) => f.startsWith('engine-displaced-'))
+  assert.deepEqual(read(file('.hermatic/' + displaced + '/package.json')), {})
+})
+
+test('A batch retains the same verified release if latest changes halfway through', async (t) => {
+  const { root, release } = fixture(t)
+  const batch = batchVersion()
+  const first = await planUpgrade(root, batch)
+  release('0.0.2', second)
+  assert.deepEqual(await planUpgrade(root, batch), first)
+  assert.equal((await planUpgrade(root)).to.version, '0.0.2')
 })

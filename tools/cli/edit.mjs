@@ -41,7 +41,7 @@ function checkFile(file) {
   if (info.size > limit) throw Error('Map too large')
 }
 
-async function save(request, file) {
+async function save(request, file, authorized) {
   const chunks = []
   let bytes = 0
   for await (const chunk of request) {
@@ -50,11 +50,15 @@ async function save(request, file) {
   }
   if (bytes > limit * 2 + 128) throw Error('Map too large')
   const { doc, previous } = JSON.parse(Buffer.concat(chunks).toString())
+  if (authorized && !authorized()) throw Error('Game registration changed')
   checkFile(file)
   writeMap(file, doc, previous, compileWorld, limit)
 }
 
-export async function startEditor({ world = 'world.json', config } = {}, root = process.cwd()) {
+export async function startEditor(
+  { world = 'world.json', config, authorized } = {},
+  root = process.cwd(),
+) {
   const file = resolve(root, 'world.json')
   if (resolve(root, world) !== file) throw Error('Edit only the project root world.json')
   checkFile(file)
@@ -78,7 +82,7 @@ export async function startEditor({ world = 'world.json', config } = {}, root = 
       if (req.url === '/__world/save') {
         if (req.method !== 'POST' || !localRequest(req))
           return send(403, 'Project saves require localhost')
-        await save(req, file)
+        await save(req, file, authorized)
         return send(200, 'Saved')
       }
       if (req.method !== 'GET') return send(405, 'GET required')

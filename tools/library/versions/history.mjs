@@ -11,6 +11,7 @@ import { basename, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { archive, commit, digest, fail, read, stat } from './package.mjs'
 
+const pending = '.hermatic/engine-pending'
 const history = '.hermatic/engine-rollback'
 const files = (revisions) => [
   'package.json',
@@ -20,7 +21,7 @@ const files = (revisions) => [
 ]
 
 export function checkDirectories(root) {
-  for (const dir of ['', '.hermatic', history, 'vendor', 'node_modules']) {
+  for (const dir of ['', '.hermatic', history, pending, 'vendor', 'node_modules']) {
     const info = stat(join(root, dir))
     if (info && !info.isDirectory()) fail('Expected regular engine project directories')
   }
@@ -40,9 +41,7 @@ function fingerprint(root, paths, saved = false) {
   })
 }
 
-function previous(root) {
-  const dir = join(root, history)
-  if (!stat(dir)) return
+function state(dir) {
   const data = JSON.parse(read(join(dir, 'state.json'), 4096))
   if (
     !Array.isArray(data?.revisions) ||
@@ -53,9 +52,18 @@ function previous(root) {
     !data.revisions.every((id) => typeof id === 'string' && commit.test(id))
   )
     fail('Invalid engine rollback state')
-  const paths = files(data.revisions)
+  return { ...data, paths: files(data.revisions) }
+}
+
+function previous(root) {
+  const dir = join(root, history)
+  if (!stat(dir)) return
+  const data = state(dir)
+  const { paths } = data
   if (!knownFiles(dir, paths) || !isDeepStrictEqual(fingerprint(dir, paths, true), data.before))
-    fail('Engine rollback files have changed')
+    fail(
+      'Engine rollback files have changed. Inspect .hermatic/engine-rollback and move it aside to start a new history.',
+    )
   return { ...data, paths }
 }
 
@@ -79,7 +87,7 @@ function move(root, dir, paths, restoring = false) {
 }
 
 function knownFiles(dir, paths) {
-  const allowed = ['state.json', ...paths.map((path) => basename(path))]
+  const allowed = ['state.json', 'complete.tmp', ...paths.map((path) => basename(path))]
   return readdirSync(dir).every((file) => allowed.includes(file))
 }
 
@@ -92,7 +100,37 @@ function removeEmptyVendor(root, created) {
   if (created && stat(dir)?.isDirectory() && !readdirSync(dir).length) rmdirSync(dir)
 }
 
+export function ensureReady(root) {
+  checkDirectories(root)
+  if (stat(join(root, pending)))
+    fail('An upgrade was interrupted. Run library rollback for this game before retrying.')
+}
+
+// The journal exists before the first rename. A crash can leave each old file
+// on either side. Verify every original before moving any replacements aside.
+function recover(root, dir) {
+  const { paths, created, before } = state(dir)
+  const stored = fingerprint(dir, paths, true)
+  const current = fingerprint(root, paths)
+  const saved = paths.filter((path, i) => {
+    const original = stored[i] || current[i]
+    if ((stored[i] || before[i]) && original !== before[i])
+      fail('Cannot verify the interrupted upgrade. Inspect .hermatic/engine-pending.')
+    return !!stored[i]
+  })
+  const replaced = paths.filter((path, i) => current[i] && (stored[i] || !before[i]))
+  if (!created && !stat(join(root, 'vendor'))) mkdirSync(join(root, 'vendor'))
+  if (replaced.length) {
+    const displaced = mkdtempSync(join(root, '.hermatic/engine-displaced-'))
+    move(root, displaced, replaced)
+  }
+  move(root, dir, saved, true)
+  removeEmptyVendor(root, created)
+  discard(dir, paths)
+}
+
 export async function change(root, revisions, install) {
+  ensureReady(root)
   const old = previous(root)
   const backup = join(root, history)
   const paths = files(revisions)
@@ -103,17 +141,30 @@ export async function change(root, revisions, install) {
   const newLocal = !stat(local)
   if (newLocal) mkdirSync(local, { mode: 0o700 })
   const temp = () => mkdtempSync(join(local, 'engine-change-'))
-  const saved = temp()
-  move(root, saved, paths)
+  const saved = join(root, pending)
+  mkdirSync(saved, { mode: 0o700 })
+  try {
+    writeFileSync(join(saved, 'state.json'), JSON.stringify({ revisions, created, before }), {
+      flag: 'wx',
+      flush: true,
+    })
+    move(root, saved, paths)
+  } catch (error) {
+    if (readdirSync(saved).every((file) => file === 'state.json')) discard(saved, paths)
+    throw error
+  }
   let retired
   try {
     if (created) mkdirSync(vendor)
     await install()
     checkDirectories(root)
     const after = fingerprint(root, paths)
-    writeFileSync(join(saved, 'state.json'), JSON.stringify({ revisions, created, before, after }), {
+    const complete = join(saved, 'complete.tmp')
+    writeFileSync(complete, JSON.stringify({ revisions, created, before, after }), {
       flag: 'wx',
+      flush: true,
     })
+    renameSync(complete, join(saved, 'state.json'))
     if (old) {
       retired = temp()
       renameSync(backup, retired)
@@ -141,6 +192,8 @@ export async function change(root, revisions, install) {
 
 export function restore(root) {
   checkDirectories(root)
+  const interrupted = join(root, pending)
+  if (stat(interrupted)) return recover(root, interrupted)
   const saved = previous(root)
   if (!saved) fail('No engine rollback is available')
   const { paths, after, created } = saved

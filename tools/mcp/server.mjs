@@ -1,3 +1,4 @@
+import { freshHooks } from '../library/hooks.mjs'
 import { registerLibrary } from './library.mjs'
 import { registerLiving } from './living.mjs'
 import { readFileSync } from 'node:fs'
@@ -25,18 +26,23 @@ function failure(error) {
 
 // Limit costly concurrent calls across all sessions of a shared HTTP process.
 let rendering = 0
-async function runTool(id, run, args) {
-  if (
-    id === 'art_capture' ||
-    (!['game_journey', 'library_adapter_call', 'library_check', 'project_create'].includes(id) &&
-      !id.endsWith('_capture') &&
-      !id.endsWith('_profile'))
-  )
-    return run(args)
+async function runTool(id, run, args, options) {
+  const { library, readOnly } = options
+  const withHooks =
+    library &&
+    (id.startsWith('library_adapter_') ||
+      ((id.startsWith('game_') || id.startsWith('native_') || id === 'world_analyze') &&
+        library.resolveGame(args.name).config))
+  const expensive =
+    withHooks ||
+    ['game_journey', 'library_check', 'library_upgrade', 'project_create'].includes(id) ||
+    (id.endsWith('_capture') && id !== 'art_capture') ||
+    id.endsWith('_profile')
+  if (!expensive) return run(args)
   if (rendering >= 2) throw new ProjectError('Both processing slots are busy. Retry shortly.')
   rendering++
   try {
-    return await run(args)
+    return withHooks ? await freshHooks(library, id, args, !!readOnly) : await run(args)
   } finally {
     rendering--
   }
@@ -68,7 +74,7 @@ export function makeServer(store, options = {}) {
       },
       async (args) => {
         try {
-          const result = (await runTool(id, run, args)) ?? {}
+          const result = (await runTool(id, run, args, options)) ?? {}
           if (result.png)
             return { content: [{ type: 'image', mimeType: 'image/png', data: result.png }] }
           return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result }

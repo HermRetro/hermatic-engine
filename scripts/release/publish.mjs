@@ -48,7 +48,12 @@ export function release({ repo, title, jobs, prepare, build }) {
     },
   })
   const api = (path) => JSON.parse(run('gh', 'api', 'repos/HermRetro/' + repo + '/' + path))
-  const tags = () => api('git/matching-refs/tags/').map(({ ref }) => ref.slice('refs/tags/'.length))
+  const tags = () =>
+    JSON.parse(
+      run('gh', 'api', '--paginate', '--slurp', 'repos/HermRetro/' + repo + '/tags?per_page=100'),
+    )
+      .flat()
+      .map(({ name }) => name)
   const main = () => api('git/ref/heads/main').object.sha
   const version = nextVersion(tags(), values.version)
   const revision = main()

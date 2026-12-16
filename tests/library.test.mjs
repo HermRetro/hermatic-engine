@@ -20,7 +20,7 @@ import { libraryCommand } from '../tools/library/cli.mjs'
 import { batch, catalog, createGame, operate } from '../tools/library/index.mjs'
 import { initLibrary, openLibrary } from '../tools/library/registry.mjs'
 import { seedAssets } from '../tools/library/assets.mjs'
-import { startLibrary } from '../tools/library/studio.mjs'
+import { startLibrary, launchers } from '../tools/library/studio.mjs'
 
 function fixture(t) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'hermatic-shelf-')))
@@ -136,13 +136,16 @@ test('Per-request MCP names isolate hooks, snapshots, memory, assets and adapter
   assert.equal((await call('project_open', { name: 'custom' })).isError, true)
   assert.equal((await call('project_snapshot', { name: 'shore' })).isError, true)
   library.add('shore', join(library.games, 'shore'), { config: 'game.mjs' })
-  const reports = await Promise.all(
-    ['shore', 'summit', 'shore'].map((name) => run('game_simulate', { name })),
-  )
+  const reports = await Promise.all(['shore', 'summit'].map((name) => run('game_simulate', { name })))
   assert.deepEqual(
     reports.map((r) => r.environment.hour),
-    [6, 17, 6],
+    [6, 17],
   )
+  writeFileSync(
+    join(library.resolveGame('summit').root, 'game.mjs'),
+    'export const simulation={hour:20}',
+  )
+  assert.equal((await run('game_simulate', { name: 'summit' })).environment.hour, 20)
   const ref = { name: 'summit' }
   const { revision } = await run('project_open', ref)
   await run('project_snapshot', ref)
@@ -216,4 +219,70 @@ test('Studio accepts scoped local actions only and never offers a release or an 
   assert.equal((await request('use', { asset: 'firefly.json' })).status, 400)
   assert.equal((await request('test', { name: 'shore' })).status, 400)
   assert.equal((await request('test')).status, 200)
+})
+
+test('Registration preserves hooks, blocks overlapping roots and retires per-game state', async (t) => {
+  const library = fixture(t)
+  const root = library.resolveGame('summit').root
+  const updated = library.add('summit', root, { title: 'Highlands' })
+  assert.equal(updated.config, join(root, 'game.mjs'))
+  const child = join(root, 'nested')
+  mkdirSync(child)
+  copyFileSync(join(root, 'world.json'), join(child, 'world.json'))
+  assert.throws(() => library.add('nested', child), /nested/)
+  const png = join(library.workspace, 'previews/summit.png')
+  writeFileSync(png, 'saved')
+  await operate(library, 'test', 'summit')
+  assert.equal((await operate(library, 'history', 'summit')).history.length, 1)
+  library.remove('summit')
+  assert.ok(!existsSync(png))
+  library.add('summit', root)
+  assert.equal((await operate(library, 'history', 'summit')).history.length, 0)
+  const batchResult = await batch(library, 'test')
+  assert.deepEqual(
+    batchResult.results.map((r) => r.name),
+    ['custom', 'summit'],
+  )
+})
+
+test('Malformed registration rows do not shadow unrelated games or allow partial registry writes', (t) => {
+  const library = fixture(t)
+  const file = join(library.workspace, 'registry.json')
+  const records = JSON.parse(readFileSync(file))
+  records.games.push(null, records.games[0])
+  writeFileSync(file, JSON.stringify(records))
+  assert.deepEqual(
+    catalog(library).games.map((game) => game.name),
+    ['custom', 'shore'],
+  )
+  assert.throws(() => library.resolveGame('summit'))
+  assert.throws(() => library.remove('custom'), /Repair/)
+})
+
+test('A failed registration returns a staged game to its original place', (t) => {
+  const library = fixture(t)
+  const stage = join(library.games, '.creating-123abc')
+  mkdirSync(stage)
+  copyFileSync('tools/starter/world.json', join(stage, 'world.json'))
+  assert.throws(() => library.adopt('new', stage, { title: 't'.repeat(101) }), /title/)
+  assert.ok(existsSync(join(stage, 'world.json')))
+  assert.ok(!existsSync(join(library.games, 'new')))
+  assert.ok(library.adopt('new', stage, {}).trusted)
+})
+
+test('A removed game cannot save through an open Studio session', async (t) => {
+  const library = fixture(t)
+  const sessions = launchers(library)
+  t.after(() => sessions.close())
+  const game = library.resolveGame('summit')
+  const { url } = await sessions.open('edit', game.name)
+  const before = await (await fetch(url + '/world.json')).json()
+  library.remove(game.name)
+  const response = await fetch(url + '/__world/save', {
+    method: 'POST',
+    headers: { origin: url, 'content-type': 'application/json' },
+    body: JSON.stringify({ previous: before, doc: { ...before, seed: 947 } }),
+  }).catch(() => null)
+  assert.ok(!response || !response.ok)
+  assert.deepEqual(JSON.parse(readFileSync(join(game.root, 'world.json'))), before)
 })

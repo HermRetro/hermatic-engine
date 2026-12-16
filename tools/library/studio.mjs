@@ -1,18 +1,19 @@
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { readFileSync } from 'node:fs'
+import { readFileSync, watch } from 'node:fs'
+import { join } from 'node:path'
 import { localRequest } from '../world-file.mjs'
 import { ProjectError } from '../problem.mjs'
 import { startEditor } from '../cli/edit.mjs'
 import { catalog, createGame, operate, trustedGame } from './index.mjs'
 import { readPreview } from './preview.mjs'
-import { checkName } from './registry.mjs'
+import { checkName, stat } from './registry.mjs'
 
-async function launch(game, editor) {
+async function launch(game, editor, authorized) {
   if (editor && !game.editor) {
     if (game.kind !== 'standard') throw new ProjectError('No editor registered')
-    const { url, server } = await startEditor({ config: game.config }, game.root)
-    return { url, close: () => server.close() }
+    const { url, server } = await startEditor({ config: game.config, authorized }, game.root)
+    return { url, server, close: () => server.close() }
   }
   const { createServer } = await import('vite')
   const vite = await createServer({
@@ -31,35 +32,95 @@ async function launch(game, editor) {
   try {
     await vite.listen()
     const port = vite.httpServer.address().port
-    return { url: 'http://127.0.0.1:' + port, close: () => vite.close() }
+    return { url: 'http://127.0.0.1:' + port, server: vite.httpServer, close: () => vite.close() }
   } catch (error) {
     await vite.close()
     throw error
   }
 }
 
-// Retain at most one live game and one editor per game. Coalesce double clicks.
+// Each Vite server holds a watcher tree. Bound the number kept alive while
+// browsing a large catalog. Standard editors have their own tiny HTTP server.
+function stamp(game) {
+  const files = [
+    join(game.root, 'package.json'),
+    join(game.root, 'package-lock.json'),
+    game.config,
+  ].filter(Boolean)
+  return JSON.stringify([
+    game.root,
+    game.adapter,
+    game.editor,
+    game.entry,
+    game.config,
+    ...files.map((file) => stat(file)?.ctimeMs),
+  ])
+}
+
 export function launchers(library) {
   const running = new Map()
+  function retire(key) {
+    const item = running.get(key)
+    running.delete(key)
+    return item?.pending.then(
+      (session) => session.close(),
+      () => {},
+    )
+  }
+  function prune() {
+    for (const [key, item] of running) if (!item.authorized()) void retire(key)
+  }
+  const watcher =
+    library.workspace &&
+    watch(library.workspace, { persistent: false }, (_, file) => {
+      if (!file || file === 'registry.json') prune()
+    })
+  watcher?.on('error', () => watcher.close())
   async function open(action, name) {
     const game = trustedGame(library, name)
     const edit = action === 'edit',
       studio = edit && !game.editor
-    const key = game.root + (studio ? '/studio' : '/dev')
-    if (!running.has(key)) {
-      const pending = launch(game, edit).catch((error) => {
-        running.delete(key)
-        throw error
-      })
-      running.set(key, pending)
+    const key = name + (studio ? '/studio' : '/dev')
+    const version = stamp(game)
+    const authorized = () => {
+      try {
+        const current = trustedGame(library, name)
+        return (
+          current.root === game.root &&
+          current.adapter === game.adapter &&
+          current.editor === game.editor &&
+          current.config === game.config
+        )
+      } catch {
+        return false
+      }
     }
-    const session = await running.get(key)
+    if (running.has(key) && running.get(key).version !== version) await retire(key)
+    let item = running.get(key)
+    if (!item) {
+      if (!studio) {
+        const active = [...running.keys()].filter((k) => k.endsWith('/dev'))
+        if (active.length >= 6) void retire(active[0])
+      }
+      const pending = launch(game, edit, authorized)
+      item = { pending, version, authorized }
+      const forget = () => {
+        if (running.get(key) === item) running.delete(key)
+      }
+      pending.then(({ server }) => server.once('close', forget), forget)
+    }
+    running.delete(key)
+    running.set(key, item)
+    const session = await item.pending
+    if (!authorized() || !session.server.listening) {
+      if (running.get(key) === item) await retire(key)
+      throw new ProjectError('The game session changed. Reopen it from the library.')
+    }
     return { url: session.url + (studio ? '' : edit ? game.editor : game.entry) }
   }
   async function close() {
-    const all = [...running.values()]
-    running.clear()
-    await Promise.allSettled(all.map(async (session) => (await session).close()))
+    watcher?.close()
+    await Promise.allSettled([...running.keys()].map(retire))
   }
   return { open, close }
 }

@@ -154,7 +154,7 @@ test('Generated games have independent Git history, checks and a read-only relea
     `echo "$*" >> "${calls}"
 case "$*" in
   'repo create Example/coast --private --source=. --remote=origin') ;;
-  'api --hostname github.com repos/Example/coast/git/matching-refs/tags/') echo '[{"ref":"refs/tags/0.0.9"}]' ;;
+  'api --hostname github.com --paginate --slurp repos/Example/coast/tags?per_page=100') echo '[[{"name":"0.0.3"}],[{"name":"0.0.9"}]]' ;;
   'api --hostname github.com repos/Example/coast/git/ref/heads/main') echo '{"object":{"sha":"${revision}"}}' ;;
   *) exit 1 ;;
 esac`,
