@@ -14,6 +14,8 @@ const help = {
     'create <new-directory>',
     'link <project-directory>',
     'validate [--strict]',
+    'analyze [baseline.json] [--gap N]',
+    'journey [entity] [--ticks N] [--attempts N]',
     'inspect [region|surface|entity]',
     'query <region> --x N --y N [--radius N]',
     'simulate [--ticks N]',
@@ -24,7 +26,7 @@ const help = {
     'profile [--low] [--phone]',
     'edit',
     'mcp (--project <game-directory> [--config game.mjs | --adapter tools/agent.mjs] | --workspace <directory>) [--read-only] [--http <port>]',
-    'export web|portable|pwa|webview',
+    'export web|portable|pwa|webview|native [--wasm]',
   ],
   options:
     'Read ./world.json by default. Pass --world <file> or --config <trusted.mjs> for simulation and art hooks.',
@@ -38,6 +40,8 @@ export async function main() {
     allowPositionals: true,
     options: {
       world: string,
+      gap: string,
+      attempts: string,
       config: string,
       route: string,
       strict: boolean,
@@ -46,6 +50,7 @@ export async function main() {
       y: string,
       radius: string,
       low: boolean,
+      wasm: boolean,
       hour: string,
       phone: boolean,
       panorama: boolean,
@@ -78,12 +83,25 @@ export async function main() {
   if (command === 'export') {
     if (!target || values.world)
       throw Error('Select an export target from the project root with world.json')
+    if (target === 'native') {
+      const { exportNative } = await import('../native/export.mjs')
+      return exportNative({ wasm: values.wasm, id: world.id, world, config: values.config })
+    }
     const { exportWeb } = await import('../web.mjs')
-    const { files } = await exportWeb({ id: world.id, target, logLevel: 'error' })
-    return { files, ...payload(files, '.', target) }
+    const { files, wasm } = await exportWeb({
+      id: world.id,
+      target,
+      wasm: values.wasm,
+      logLevel: 'error',
+    })
+    return { files, ...(values.wasm ? { wasm } : {}), ...payload(files, '.', target) }
   }
   const hooks = values.config ? await import(pathToFileURL(resolve(values.config))) : undefined
   const options = projectOptions(world, hooks).simulation
+  if (command === 'analyze' || command === 'journey') {
+    const { expedition } = await import('./expedition.mjs')
+    return expedition(command, map, options, target, values)
+  }
   if (command === 'explore') {
     const { explore } = await import('./explore.mjs')
     return explore(map, target, options)

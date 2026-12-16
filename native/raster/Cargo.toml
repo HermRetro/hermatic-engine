@@ -1,0 +1,10 @@
+[package]
+name = "hermatic-raster"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+publish = false
+description = "Bounded CPU surfaces and pixel-art compositing for Hermatic"
+
+[lib]
+path = "src/lib.rs"

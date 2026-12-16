@@ -1,5 +1,5 @@
 import { cp, mkdir, writeFile, lstat, realpath, symlink, readFile, readdir, rm } from 'node:fs/promises'
-import { resolve } from 'node:path'
+import { basename, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import engine from '../../package.json' with { type: 'json' }
 
@@ -30,12 +30,12 @@ export async function createProject(directory, gameName) {
   if (!directory) throw Error('Expected create <new-directory>')
   const target = resolve(directory)
   await mkdir(target)
-  const name = gameName
-    ? gameName
-        .toLowerCase()
-        .replaceAll('_', '-')
-        .replace(/^(?=\d)/, 'game-')
-    : 'first-light'
+  const slug = (gameName || basename(target))
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .slice(0, 90)
+    .replace(/^-+|-+$/g, '')
+  const name = (slug || 'first-light').replace(/^(?=\d)/, 'game-')
   const project = {
     name,
     type: 'module',
@@ -45,6 +45,7 @@ export async function createProject(directory, gameName) {
       edit: 'hermatic edit',
       test: 'hermatic validate --strict && hermatic playtest route.json',
       build: 'hermatic export web',
+      'export:native': 'hermatic export native',
       'build:portable': 'hermatic export portable',
       'build:pwa': 'hermatic export pwa',
       'build:webview': 'hermatic export webview',

@@ -1,0 +1,209 @@
+import { defaultRadius } from '../../../lib/world/index.js'
+import { potentialRewards, rewards } from '../../../lib/world/traits.js'
+import { terrainStamp } from '../../../lib/simulation/save.js'
+import { validateWorld } from '../../project.mjs'
+import { interactive, limit, sample } from './shared.mjs'
+
+// Strong components of the directed travel graph. Connect opposite ends
+// through a shared seam without forming a quadratic clique at a busy fork.
+function components(map) {
+  const forward = new Map(),
+    reverse = new Map(),
+    seams = new Map()
+  function connect(a, b) {
+    forward.get(a).push(b)
+    reverse.get(b).push(a)
+  }
+  for (const { id, region, points } of map.surfaces.values()) {
+    forward.set(id, [])
+    reverse.set(id, [])
+    for (const side of [0, 1]) {
+      const key = JSON.stringify([region, side === 0 ? points[0] : points.at(-1)])
+      if (!seams.has(key)) seams.set(key, [[], []])
+      seams.get(key)[side].push(id)
+    }
+  }
+  for (const [starts, ends] of seams.values()) {
+    if (!starts.length || !ends.length) continue
+    for (const id of [...starts, ...ends]) {
+      connect(starts[0], id)
+      connect(id, starts[0])
+    }
+  }
+  for (const e of map.entities.values())
+    for (const to of map.connections(e.id)) connect(e.surface, map.entities.get(to).surface)
+
+  // Iterative Kosaraju traversal, including disconnected islands.
+  const seen = new Set(),
+    order = []
+  for (const id of forward.keys()) {
+    if (seen.has(id)) continue
+    const stack = [id]
+    seen.add(id)
+    while (stack.length) {
+      const next = forward.get(stack.at(-1)).pop()
+      if (next === undefined) order.push(stack.pop())
+      else if (!seen.has(next)) {
+        seen.add(next)
+        stack.push(next)
+      }
+    }
+  }
+  const group = new Map()
+  for (const id of order.reverse()) {
+    if (group.has(id)) continue
+    const queue = [id]
+    group.set(id, id)
+    for (const current of queue) {
+      for (const next of reverse.get(current)) {
+        if (group.has(next)) continue
+        group.set(next, id)
+        queue.push(next)
+      }
+    }
+  }
+  return group
+}
+
+function checkLinks(map, report) {
+  const groups = components(map)
+  const pairs = new Map()
+  function check(id, from, to) {
+    const key = JSON.stringify([from, to])
+    const first = pairs.get(key)
+    if (first) {
+      if (first !== id) report('duplicate-link', { id, from, to, first }, 'authored')
+      return
+    }
+    pairs.set(key, id)
+    const preferred = map.connections(from)[0]
+    if (preferred !== to) report('nondefault-link', { id, from, to, preferred }, 'authored')
+    if (groups.get(map.entities.get(from).surface) !== groups.get(map.entities.get(to).surface))
+      report('one-way-trap', { id, from, to })
+  }
+  for (const { id, from, to, bidirectional } of map.world.links) {
+    check(id, from, to)
+    if (bidirectional) check(id, to, from)
+  }
+}
+
+function checkSaves(map, baseline, report) {
+  for (const key of ['id', 'seed']) {
+    if (baseline.world[key] !== map.world[key])
+      report(
+        'save-family-changed',
+        { key, before: baseline.world[key], after: map.world[key] },
+        'authored',
+      )
+  }
+  if (terrainStamp(baseline) !== terrainStamp(map)) report('save-terrain-changed', {}, 'authored')
+  const checkpoints = new Set([baseline.world.spawn])
+  const grants = new Set()
+  for (const e of map.entities.values()) for (const flag of potentialRewards(e) ?? []) grants.add(flag)
+  for (const e of baseline.entities.values()) {
+    if (e.kind === 'checkpoint') checkpoints.add(e.id)
+    for (const id of baseline.connections(e.id)) checkpoints.add(id)
+    for (const flag of potentialRewards(e) ?? [])
+      if (!grants.has(flag)) report('save-grant-removed', { id: e.id, flag })
+  }
+  for (const id of checkpoints) {
+    const before = baseline.entities.get(id),
+      after = map.entities.get(id)
+    if (!after) report('save-checkpoint-removed', { id }, 'authored')
+    else if (
+      before.surface !== after.surface ||
+      before.region !== after.region ||
+      before.x !== after.x ||
+      before.y !== after.y
+    )
+      report('save-checkpoint-moved', { id }, 'authored')
+  }
+}
+
+function checkDialogue(map, report) {
+  const items = new Set(),
+    flags = new Set()
+  for (const e of map.entities.values()) {
+    for (const key of potentialRewards(e) ?? []) flags.add(key)
+    if (e.kind === 'pickup') {
+      for (const key of rewards(e)) items.add(key)
+    }
+    for (const line of e.data?.hermatic?.dialogue ?? []) {
+      if (!line.reason) for (const key of line.gives ?? []) items.add(key)
+    }
+  }
+  for (const e of map.entities.values()) {
+    const lines = e.data?.hermatic?.dialogue ?? []
+    for (const [index, line] of lines.entries()) {
+      for (const flag of line.flags ?? [])
+        if (!flags.has(flag)) report('missing-dialogue-flag', { id: e.id, index, flag })
+      for (const item of line.items ?? [])
+        if (!items.has(item)) report('missing-dialogue-item', { id: e.id, index, item })
+    }
+  }
+}
+
+function checkContent(map, options, gap, report) {
+  const actions = new Map(),
+    scenery = new Map(),
+    gaps = []
+  const endpoints = new Set(map.world.links.map((link) => link.to))
+  let interactions = 0
+  for (const e of map.entities.values()) {
+    if (interactive(map, options, e)) {
+      interactions++
+      if (!actions.has(e.surface)) actions.set(e.surface, [])
+      const radius = e.radius ?? defaultRadius
+      actions.get(e.surface).push([e.x - radius, e.x + radius])
+      continue
+    }
+    if (e.requires?.length || e.when) report('gate-without-action', { id: e.id })
+    if (e.id === map.world.spawn || endpoints.has(e.id)) continue
+    if (!scenery.has(e.region)) scenery.set(e.region, new Map())
+    const local = scenery.get(e.region)
+    const key = JSON.stringify([e.kind, e.x, e.y])
+    if (local.has(key)) report('duplicate-scenery', { id: e.id, first: local.get(key) })
+    else local.set(key, e.id)
+  }
+  for (const { id, region, points } of map.surfaces.values()) {
+    let x = points[0][0]
+    const ranges = actions.get(id) ?? []
+    ranges.sort((a, b) => a[0] - b[0])
+    ranges.push([points.at(-1)[0], points.at(-1)[0]])
+    for (const [left, right] of ranges) {
+      if (left - x >= gap) gaps.push({ surface: id, region, from: x, to: left, width: left - x })
+      x = Math.max(x, right)
+    }
+  }
+  gaps.sort((a, b) => b.width - a.width)
+  return { interactions, gaps: sample(gaps, 12, 8192) }
+}
+
+export function analyze(map, options = {}, { baseline, gap = 480 } = {}) {
+  gap = limit(gap, 'gap', 2_000_000_000)
+  const findings = [],
+    counts = {}
+  function report(code, details, evidence = 'heuristic') {
+    counts[code] = (counts[code] ?? 0) + 1
+    findings.push({ code, evidence, ...details })
+  }
+  if (baseline) checkSaves(map, baseline, report)
+  for (const { code, path, message } of validateWorld(map.world)) {
+    const match = /^\$\.(entities|surfaces|regions|links)\[(\d+)\]/.exec(path)
+    const id = match && map.world[match[1]][match[2]].id
+    report(code, { id, path, message }, 'validator')
+  }
+  checkLinks(map, report)
+  checkDialogue(map, report)
+  const { interactions, gaps } = checkContent(map, options, gap, report)
+  return {
+    model: 'Static estimates. Verify jumps, drops, time, choices and hooks in simulation.',
+    links: map.world.links.length,
+    interactions,
+    comparedSaves: !!baseline,
+    counts,
+    findings: sample(findings, 64, 32768),
+    gap,
+    gaps,
+  }
+}

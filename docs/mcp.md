@@ -98,3 +98,15 @@ Connect a native MCP client to `http://127.0.0.1:8787/mcp` with its Authorizatio
 Choose only host-owned projects with trusted source, build inputs and dependencies. The map is editable data. The host builds HTML and module graphs from existing game code. This is a development tool for trusted collaborators. It is unsuitable for public hosting or serving untrusted game checkouts. Keep credentials outside the workspace and never put sensitive material in project data. SDK map files are limited to 4 MiB formatted. The legacy editor uses 256 KiB. For large projects use `project_open` with `includeWorld: false` and page through `world_slice` with the same revision, collection, offset and count. Saved edits return a compact summary unless you request `includeWorld: true`. Keep all writers on one host with a local filesystem. A retry reclaims the ticket of a process that exited. A live writer or a reused process ID blocks reclamation. For a persistent BUSY response, inspect the tickets in `world.json.hermatic-lock/` and the owner processes. After confirming no writer is active, move the stale lock directory outside the project and retry.
 
 For a trusted game's own hooks, use `--project ../first-light --config game.mjs`. For a different game format use `--project ../game --adapter tools/agent.mjs`. Paths resolve relative to the selected game. An adapter exports `register(tool, { z, readOnly })` and registers its own tools via `tool(name, description, zodFields, handler, mode)`. Return a JSON object or a base64 PNG as `{png}`. Mode defaults to `read`. Mark writers `create` or `replace`. The host omits writers in read-only mode. Adapters run with host privileges and are responsible for enforcing their own document scope. Workspace mode never auto-loads adapters or hooks.
+
+## Creative and native tools
+
+The standard project server also exposes the following operations. All except export are available in read-only sessions.
+
+- Request art_examples, edit a recipe and use art_capture to inspect the transparent PNG. art_compile returns pixel rows. Use world_edit to apply compatible sprites (up to 32 × 32 per frame) to an entity's data.hermatic.sprite, preserving other fields.
+- story_rehearse accepts a [story](story.md) definition, optional save and a list of steps. Each step has a command and optional context with hour and weather. It stops at the first blocked choice and returns the reason.
+- climate_forecast takes a seed, optional seasonDays and a list of day and hour pairs under times.
+- world_analyze and game_journey inspect content and test discovery routes. See [expeditions](expedition.md).
+- After [native setup](native.md), native_capture and native_profile drive the same packaged runtime with a fresh save. game_export accepts native as well as the browser targets. Set wasm to true on web exports to embed Rust traversal in games that import it.
+
+A project-specific adapter defines its own tool list. Call engine_help to see the formats supported by the host.

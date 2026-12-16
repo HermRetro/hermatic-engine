@@ -89,7 +89,7 @@ function rename(world, table, id, next) {
   }
 }
 
-export function inspect(world, selection, change, run) {
+export function inspect(world, selection, change, run, author) {
   const container = find('fields')
   const { table, id } = selection
   const row = (doc) => (table === 'world' ? doc : doc[table].find((item) => item.id === id))
@@ -210,6 +210,18 @@ export function inspect(world, selection, change, run) {
   }
   if (table === 'entities') {
     field('Kind', 'kind', { suggestions: kinds })
+    const tools = element('div')
+    tools.className = 'entity-tools'
+    for (const [key, label, glyph] of [
+      ['sprite', 'Pixel art', 'pixels'],
+      ['light', 'Light', 'sun'],
+      ['dialogue', 'Dialogue', 'talk'],
+    ]) {
+      const action = button(label, () => author(key), glyph)
+      action.dataset.author = key
+      tools.append(action)
+    }
+    container.append(tools)
     field('Surface', 'surface', { options: world.surfaces.map((s) => s.id) })
     field('X', 'x', { type: 'number' })
     field('Label', 'label')

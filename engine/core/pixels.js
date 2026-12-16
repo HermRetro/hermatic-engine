@@ -1,4 +1,5 @@
 function canvas(w, h) {
+  if (typeof document === 'undefined') return new OffscreenCanvas(w, h)
   const c = document.createElement('canvas')
   c.width = w
   c.height = h

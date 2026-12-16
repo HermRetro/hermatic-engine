@@ -168,5 +168,181 @@
         </div>
       </form>
     </dialog>
+    <dialog id="author" aria-labelledby="author-title">
+      <div class="author-bar">
+        <h2 id="author-title"></h2>
+        <span id="author-entity"></span>
+        <button id="author-undo" data-icon="undo" aria-label="Undo edit" title="Undo edit"></button>
+        <button id="author-redo" data-icon="redo" aria-label="Redo edit" title="Redo edit"></button>
+      </div>
+      <div id="author-body"></div>
+      <div class="author-bar">
+        <div id="author-error" role="alert" data-error></div>
+        <button id="author-remove"></button>
+        <button id="author-cancel">Cancel</button>
+        <button id="author-apply">Apply</button>
+      </div>
+    </dialog>
+    <dialog id="author-discard" aria-labelledby="discard-title">
+      <form method="dialog">
+        <h2 id="discard-title">Discard unapplied changes?</h2>
+        <button autofocus>Keep editing</button>
+        <button value="discard">Discard changes</button>
+      </form>
+    </dialog>
+    <template id="sprite-editor">
+      <div class="drawing">
+        <div id="brushes" class="tools">
+          <button data-brush="draw" data-icon="edit" title="Pencil (B)">Pencil</button>
+          <button data-brush="erase" data-icon="erase" title="Eraser (E)">Eraser</button>
+          <button data-brush="fill" data-icon="fill" title="Fill (F)">Fill</button>
+          <button data-brush="sample" data-icon="sample" title="Pick color (I)">Pick</button>
+        </div>
+        <div class="paper">
+          <canvas
+            id="pixels"
+            aria-label="Pixel canvas"
+            tabindex="0"
+            aria-describedby="pixel-help pixel-position"
+          ></canvas>
+        </div>
+        <div class="tools">
+          <output id="pixel-position"></output>
+          <label><input type="checkbox" id="grid" checked />Grid</label>
+          <label><input type="checkbox" id="onion" />Onion skin</label>
+          <button id="flip">Flip</button>
+          <button id="clear">Clear</button>
+        </div>
+        <div id="frames" aria-label="Animation frames" role="group"></div>
+        <div class="tools">
+          <button
+            id="earlier"
+            data-icon="left"
+            aria-label="Move frame earlier"
+            title="Move frame earlier"
+          ></button>
+          <button
+            id="later"
+            data-icon="right"
+            aria-label="Move frame later"
+            title="Move frame later"
+          ></button>
+          <button id="duplicate">Duplicate</button>
+          <button id="blank" data-icon="plus" aria-label="Add frame">Frame</button>
+          <button id="delete-frame">Delete frame</button>
+        </div>
+      </div>
+      <div class="art-options">
+        <div class="tools">
+          <h3>Preview</h3>
+          <button id="animate">Play animation</button>
+        </div>
+        <canvas id="art-preview" width="96" height="54" aria-label="Animation preview"></canvas>
+        <div class="tools">
+          <label>Ticks per frame<input id="ticks" type="number" min="1" max="1200" required /></label>
+          <span id="speed"></span>
+        </div>
+        <div class="tools">
+          <h3>Palette</h3>
+          <span id="color-key"></span>
+          <input
+            id="rgb"
+            aria-label="RGB hex"
+            pattern="#[a-fA-F0-9]{6}"
+            maxlength="7"
+            title="Use #RRGGBB"
+            required
+            spellcheck="false"
+          />
+        </div>
+        <div id="swatches"></div>
+        <div class="tools">
+          <input type="color" id="ink" aria-label="Paint color" />
+          <select id="theme-color" aria-label="Palette color"></select>
+          <button
+            id="remove-color"
+            aria-label="Remove unused color"
+            title="Remove unused color"
+            data-icon="minus"
+          ></button>
+        </div>
+        <h3>Canvas size</h3>
+        <div class="pair">
+          <label>Width<input type="number" id="pixel-width" min="1" max="32" required /></label>
+          <label>Height<input type="number" id="pixel-height" min="1" max="32" required /></label>
+        </div>
+        <p>Resizing crops or pads every frame from the feet up.</p>
+        <p id="pixel-help">
+          Arrow keys move. Space uses the tool. Delete erases. Right-click to erase while drawing.
+        </p>
+      </div>
+    </template>
+    <template id="light-editor">
+      <div>
+        <canvas id="art-preview" width="160" height="100" aria-label="Light preview"></canvas>
+        <div class="tools">
+          <label>Preview time<input id="light-hour" type="range" min="0" max="23" /></label>
+          <output id="light-time"></output>
+        </div>
+      </div>
+      <div class="art-options">
+        <label>Light color<input type="color" id="light-color" /></label>
+        <label
+          >Light radius (1–48 px)<input type="number" id="light-radius" min="1" max="48" required
+        /></label>
+        <label
+          >Height above feet (0–120 px)<input type="number" id="light-height" min="0" max="120" required
+        /></label>
+        <p>The glow follows the entity, even when it moves.</p>
+      </div>
+    </template>
+    <template id="dialogue-editor">
+      <div class="conversation">
+        <h3>Line order</h3>
+        <p>The first matching line wins. Keep a line without conditions last.</p>
+        <div id="lines"></div>
+        <div class="tools">
+          <button id="line-add" data-icon="plus">Add line</button>
+          <button id="line-up">Up</button>
+          <button id="line-down">Down</button>
+          <button id="line-delete">Delete line</button>
+        </div>
+        <h3>Try the dialogue</h3>
+        <div class="tools">
+          <label>Test hour<input id="test-hour" type="range" min="0" max="23" /></label>
+          <output id="test-time"></output>
+        </div>
+        <div id="conditions"></div>
+        <output id="line-preview"></output>
+        <p>Use Play here to test entity requirements and travel.</p>
+      </div>
+      <div class="art-options">
+        <h3 id="line-number"></h3>
+        <label>Prompt<textarea id="line-label" rows="2" maxlength="160" required></textarea></label>
+        <label
+          >Locked reason<textarea
+            id="line-reason"
+            rows="2"
+            maxlength="160"
+            placeholder="Leave empty to allow use"
+          ></textarea>
+        </label>
+        <h3>Conditions</h3>
+        <div class="pair">
+          <label
+            >Start hour<input id="line-start" type="number" min="0" max="23" placeholder="Any"
+          /></label>
+          <label>End hour<input id="line-end" type="number" min="0" max="24" placeholder="Any" /></label>
+          <label>Required flags<textarea id="line-flags" rows="2"></textarea></label>
+          <label>Required items<textarea id="line-items" rows="2"></textarea></label>
+        </div>
+        <p>One name per line, up to eight per list. Hours can cross midnight.</p>
+        <h3>Rewards</h3>
+        <div class="pair">
+          <label>Grant flags<textarea id="line-grants" rows="2"></textarea></label>
+          <label>Give items<textarea id="line-gives" rows="2"></textarea></label>
+        </div>
+      </div>
+    </template>
   </body>
 </html>

@@ -4,19 +4,22 @@ import { webgl } from './webgl.js'
 
 export function surface(layer, redraw) {
   const create = () => {
-    const node = canvas(1, 1)
-    node.className = 'optics'
-    node.setAttribute('aria-hidden', 'true')
-    node.hidden = true
-    layer.after(node)
+    const node = Object.assign(canvas(1, 1), { className: 'optics', hidden: true })
+    if ('setAttribute' in node) {
+      node.setAttribute('aria-hidden', 'true')
+      layer.after(node)
+    }
     return node
   }
   const fallback = create()
   const draw2d = software(fallback)
   const near = create()
   near.className = 'foreground'
-  layer.parentNode.append(near)
-  const foreground = near.getContext('2d')
+  if (layer.parentNode) layer.parentNode.append(near)
+  else layer.overlays = [fallback, near]
+  const context = near.getContext('2d')
+  if (!context || !('save' in context)) throw Error('A 2D foreground surface is required')
+  const foreground = context
   let gpu,
     draw,
     active = fallback
@@ -35,7 +38,7 @@ export function surface(layer, redraw) {
     }
   }
   function init(map) {
-    if (map) return select(null)
+    if (map || !layer.parentNode) return select(null)
     gpu = create()
     gpu.addEventListener('webglcontextlost', (e) => {
       e.preventDefault()

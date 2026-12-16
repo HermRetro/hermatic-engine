@@ -16,6 +16,7 @@ export async function exportWeb({
   engineRevision,
   logLevel,
   alias,
+  wasm = false,
   target = 'web',
 }) {
   if (typeof id !== 'string' || !/^[a-z][a-z0-9-]*$/.test(id) || !/^[a-zA-Z0-9_-]+\.html$/.test(entry))
@@ -23,13 +24,23 @@ export async function exportWeb({
   if (!['web', 'portable', 'pwa', 'webview'].includes(target))
     throw new ProjectError('Unknown web export target')
   const portable = target === 'portable'
+  const plugins = portable ? [portablePage(entry)] : []
+  let embedded = false
+  if (wasm) {
+    const { traversalPlugin } = await import('./native/wasm.mjs')
+    plugins.push(
+      await traversalPlugin(() => {
+        embedded = true
+      }),
+    )
+  }
   const assetsDir = 'assets/' + id
   return replaceBuild(root, async (stage) => {
     const dist = resolve(stage, 'dist')
     const { output } = await build({
       root,
       base: target === 'web' ? '/' : './',
-      plugins: portable ? [portablePage(entry)] : [],
+      plugins,
       configFile: false,
       logLevel,
       resolve: { alias },
@@ -56,7 +67,15 @@ export async function exportWeb({
       const bytes = item.type === 'chunk' ? item.code : item.source
       files[name] = createHash('sha256').update(bytes).digest('hex')
     }
-    const manifest = { format: 1, id, entry, revision, engineRevision, files }
+    const manifest = {
+      format: 1,
+      id,
+      entry,
+      revision,
+      engineRevision,
+      files,
+      ...(wasm ? { wasm: embedded } : {}),
+    }
     if (target === 'pwa') {
       const { addPwa } = await import('./pwa.mjs')
       return addPwa({ root: stage, manifest })

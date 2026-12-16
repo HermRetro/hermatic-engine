@@ -1,6 +1,11 @@
 export const find = (id) => document.getElementById(id)
 
 const paths = {
+  pixels: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  talk: 'M3 4h18v13H9l-5 4v-4H3zM7 9h10M7 13h6',
+  erase: 'M3 14 14 3l7 7-11 11H8zM8 9l7 7M9 21h12',
+  fill: 'M3 12 13 2l9 9-10 10zM3 2l9 9M5 14h14M21 17v4',
+  sample: 'm4 16 10-10 4 4L8 20H4zM12 4l8 8M16 6l4-4 2 2-4 4',
   undo: 'M9 4 3 10l6 6M3 10h12a5 5 0 0 1 0 10',
   redo: 'm15 4 6 6-6 6m6-6H9a5 5 0 0 0 0 10',
   save: 'M4 2h13l5 5v15H2V2zM7 2v7h9V2M7 22v-8h10v8',

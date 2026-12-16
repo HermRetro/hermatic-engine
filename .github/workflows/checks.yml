@@ -38,3 +38,23 @@ jobs:
       - run: npx --no-install playwright-core install --with-deps firefox webkit
       - run: BROWSER=firefox node --test tests/browser/player.test.mjs
       - run: BROWSER=webkit node --test tests/browser/player.test.mjs
+
+  desktop:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev
+      - run: rustup target add wasm32-unknown-unknown
+      - run: npm ci
+      - run: npx --no-install playwright-core install --with-deps chromium --only-shell
+      - run: npm run test:native
+      - run: node --test tests/traverse.test.mjs

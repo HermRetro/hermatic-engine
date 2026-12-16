@@ -13,8 +13,8 @@ export async function listen(factory, port, token) {
     throw Error('HTTP requires HERMATIC_MCP_TOKEN with at least 32 non-whitespace characters')
   const expected = digest('Bearer ' + token)
   const checkHost = localhostHostValidation()
-  // Allow room for JSON-RPC metadata around a full-size world draft.
-  const bounds = { maxRequestBodySize: projectLimit + 1024 * 1024 }
+  // Allow room for JSON-RPC metadata around a full-size world draft and baseline.
+  const bounds = { maxRequestBodySize: 2 * projectLimit + 1024 * 1024 }
   const handle = toNodeHandler(createMcpHandler(factory, bounds), bounds)
   const server = createServer(async (req, res) => {
     if (!checkHost(req, res)) return

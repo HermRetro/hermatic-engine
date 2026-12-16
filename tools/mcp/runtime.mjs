@@ -122,8 +122,13 @@ export function registerRuntime(tool, store, { simulation: hooks, config, readOn
   if (!readOnly)
     tool(
       'game_export',
-      'Validate and rebuild the selected game’s local dist/ web export. Replaces existing build files. Never deploys.',
-      { name, revision, target: z.enum(['web', 'portable', 'pwa', 'webview']).optional() },
+      'Validate and rebuild the selected game’s local dist/ export. Replaces existing build files. Never deploys.',
+      {
+        name,
+        revision,
+        wasm: z.boolean().optional(),
+        target: z.enum(['web', 'portable', 'pwa', 'webview', 'native']).optional(),
+      },
       async (args) => {
         const root = await store.root(args.name)
         return withLock(resolve(root, 'world.json'), async () => {
@@ -133,21 +138,48 @@ export function registerRuntime(tool, store, { simulation: hooks, config, readOn
           compileWorld(current.world)
           const dist = lstatSync(resolve(root, 'dist'), { throwIfNoEntry: false })
           if (dist && !dist.isDirectory()) throw new ProjectError('Expected a regular build directory')
+          if (args.target === 'native') {
+            const { exportNative } = await import('../native/export.mjs')
+            return {
+              ...(await exportNative({
+                wasm: args.wasm,
+                root,
+                id: current.world.id,
+                world: current.world,
+                config,
+              })),
+              revision: current.revision,
+            }
+          }
           const { exportWeb } = await import('../web.mjs')
-          const alias = ['world', 'player', 'art', 'authoring', 'streaming', 'simulation'].map(
-            (part) => ({
-              find: '@hermretro/hermatic-engine/' + part,
-              replacement: fileURLToPath(new URL('../../lib/' + part + '/index.js', import.meta.url)),
-            }),
-          )
-          const { files } = await exportWeb({
+          const alias = [
+            'world',
+            'player',
+            'art',
+            'authoring',
+            'streaming',
+            'simulation',
+            'story',
+            'ecology',
+            'atelier',
+          ].map((part) => ({
+            find: '@hermretro/hermatic-engine/' + part,
+            replacement: fileURLToPath(new URL('../../lib/' + part + '/index.js', import.meta.url)),
+          }))
+          const { files, wasm } = await exportWeb({
             root,
             id: current.world.id,
             target: args.target,
+            wasm: args.wasm,
             logLevel: 'silent',
             alias,
           })
-          return { files, ...payload(files, root, args.target), revision: current.revision }
+          return {
+            files,
+            ...(args.wasm ? { wasm } : {}),
+            ...payload(files, root, args.target),
+            revision: current.revision,
+          }
         })
       },
       'replace',

@@ -1,6 +1,6 @@
 # Hermatic Engine
 
-Build open-world pixel-art exploration games with one world document, a deterministic simulation and a small browser player. An agent can inspect, change, play and render the game through [MCP](docs/mcp.md) or the [JSON CLI](docs/cli.md). A designer can open the same project in [Studio](docs/editor.md). Neither workflow requires a game repository or a web service.
+Build open-world pixel-art exploration games with one world document, a deterministic simulation and native desktop and browser players. An agent can inspect, change, play and render the game through [MCP](docs/mcp.md) or the [JSON CLI](docs/cli.md). A designer can open the same project in [Studio](docs/editor.md). Neither workflow requires a game repository or a web service.
 
 ## Get started
 
@@ -25,16 +25,25 @@ After moving or cloning a generated game, run `node tools/cli/main.mjs link ../f
 
 ## Choose an output
 
-Engine tools run on macOS and Linux. Players need only the exported game and a compatible browser or web view. No Node.js, editor or MCP server runs on their device.
+Engine tools run on macOS and Linux. Players need only the exported application or a compatible browser. No Node.js, editor or MCP server runs on their device. For desktop games, follow the [native setup](docs/native.md) before exporting.
 
 | Game command             | Output                                     | Distribution                                                          |
 | ------------------------ | ------------------------------------------ | --------------------------------------------------------------------- |
+| `npm run export:native`  | Native desktop game                        | Linux executable and game.hpk or macOS application bundle             |
 | `npm run build`          | Web page and hashed assets                 | Host at a web root, including nested missing-page URLs                |
 | `npm run build:pwa`      | [Installable offline web app](docs/pwa.md) | Serve at a dedicated HTTPS directory on desktop and mobile            |
 | `npm run build:portable` | Single local HTML file                     | Share the exported HTML with desktop browser users, including Windows |
 | `npm run build:webview`  | HTML and relative assets                   | Bundle the dist directory in a platform-specific shell                |
 
 Each command replaces the game's `dist/`. Portable builds inline bundled assets. Keep runtime fetches, external fonts and remote services out of a truly offline game. Use game-specific save keys. Local HTML storage can be shared or lost when moving the file. A hosted game or PWA is preferable for persistent saves. Webview output needs a shell that serves modules over an app origin such as an embedded HTTPS handler. Opening its HTML with a file URL can block module loading. Platform SDKs, signing, store submission and console certification are separate. [Keyboard, touch, gamepad and input recording](docs/controls.md) work through the same player.
+
+## Creative tools
+
+- [Hand-authored pixel brushes](docs/atelier.md) and [Studio pixel animation](docs/studio-art.md) share editable indexed frames.
+- [Seasons and habitats](docs/ecology.md), [lighting and climate](docs/climate.md) and [adaptive sound](docs/soundscape.md) bring regions to life.
+- [Story and settlement](docs/story.md) handles dialogue, quests, crafting, relationships and repairs.
+- [Traversal](docs/traverse.md) shares boat, rail, glider and rope motion across Rust, WebAssembly and JavaScript.
+- [Expeditions](docs/expedition.md) inspect the map, look for progression issues and return replayable routes.
 
 ## Extend the engine
 

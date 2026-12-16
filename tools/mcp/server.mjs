@@ -1,8 +1,12 @@
+import { registerLiving } from './living.mjs'
 import { readFileSync } from 'node:fs'
 import { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import pkg from '../../package.json' with { type: 'json' }
 import { registerAuthoring } from './authoring.mjs'
+import { registerAtelier } from './atelier.mjs'
+import { registerNative } from './native.mjs'
+import { registerExpedition } from './expedition.mjs'
 import { registerRuntime } from './runtime.mjs'
 
 import { ProjectError } from '../problem.mjs'
@@ -21,8 +25,12 @@ function failure(error) {
 // Limit costly concurrent calls across all sessions of a shared HTTP process.
 let rendering = 0
 async function runTool(id, run, args) {
-  if (!id.endsWith('_capture') && !id.endsWith('_profile')) return run(args)
-  if (rendering >= 2) throw new ProjectError('Both rendering slots are busy. Retry shortly.')
+  if (
+    id === 'art_capture' ||
+    (id !== 'game_journey' && !id.endsWith('_capture') && !id.endsWith('_profile'))
+  )
+    return run(args)
+  if (rendering >= 2) throw new ProjectError('Both processing slots are busy. Retry shortly.')
   rendering++
   try {
     return await run(args)
@@ -69,6 +77,10 @@ export function makeServer(store, options = {}) {
   else {
     registerAuthoring(tool, store, options)
     registerRuntime(tool, store, options)
+    registerAtelier(tool)
+    registerLiving(tool)
+    registerExpedition(tool, store, options)
+    registerNative(tool, store, options)
   }
   const sections = [
     'world',
@@ -83,6 +95,15 @@ export function makeServer(store, options = {}) {
     'performance',
     'pwa',
     'schema',
+    'native',
+    'expedition',
+    'atelier',
+    'story',
+    'ecology',
+    'studio-art',
+    'traverse',
+    'climate',
+    'soundscape',
   ]
   function guide(section) {
     const path = section === 'schema' ? '../../lib/world/schema.json' : '../../docs/' + section + '.md'

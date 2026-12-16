@@ -1,0 +1,18 @@
+[package]
+name = "hermatic-player"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+publish = false
+
+[dependencies]
+rquickjs = { version="0.15", features=["array-buffer"] }
+png = "0.18"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+directories = "6"
+tempfile = "3"
+hermatic-raster = { path = "../raster" }
+hermatic-audio = { path = "../audio" }
+hermatic-display = { path = "../display" }
+hermatic-traverse = { path = "../traverse" }

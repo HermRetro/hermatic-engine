@@ -5,6 +5,7 @@ import { button, element, find, icon } from './ui.js'
 import { viewport } from './viewport.js'
 import { openPlacement } from './placement.js'
 import { playtest } from './playtest.js'
+import { openAuthor } from './author.js'
 
 function status(message, error = false) {
   find('status').textContent = message
@@ -144,7 +145,16 @@ async function start() {
       region = map.entities.get(link.from).region
     }
     if (tree) explorer(map, region, selected, select, add)
-    if (fields) inspect(doc, selected, change, run)
+    if (fields)
+      inspect(doc, selected, change, run, (key) => {
+        if (commitField())
+          openAuthor(session.map, selected.id, key, (edit) => change(edit, undefined, true))
+      })
+    if (selected.table === 'entities') {
+      const authored = map.entities.get(selected.id).data?.hermatic
+      for (const tool of find('fields').querySelectorAll('[data-author]'))
+        tool.toggleAttribute('data-authored', !!authored?.[tool.dataset.author])
+    }
     view.show(map, region, selected, center)
     controls()
   }
