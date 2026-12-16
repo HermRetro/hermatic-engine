@@ -66,7 +66,7 @@ For completion in a JSON editor, set the optional root field `"$schema"` to `"./
 ```
 
 - Use a lowercase game ID starting with a letter and containing only letters, digits or hyphens. Keep IDs stable and unique within each collection. Use an unsigned 32-bit integer seed from 0 to 4,294,967,295. Spawn names an entity.
-- Each outdoor or interior region has its own coordinates. Positive x runs right and positive y runs down. Negative coordinates and fractions are allowed. Keep positions within ±1,000,000,000.
+- Each outdoor or interior region has its own coordinates. An optional `theme` and `backdrop` choose its [colors and scenery](art.md). An interior takes the backdrop `cabin` or `cave`, an outdoor region one of the others. A mismatch is the error `backdrop-kind`. Positive x runs right and positive y runs down. Negative coordinates and fractions are allowed. Keep positions within ±1,000,000,000.
 - Define a surface with at least two `[x, y]` points inside its region, strictly increasing in x. Join two surfaces by matching the end of one to the start of the next. Stack separate surfaces for bridges. Optional styles are `ground`, `deck` and `stone`.
 - Anchor every entity to a surface and set x between its endpoints. Height follows the slope. Use a custom `kind` and a `data` object for project-specific properties. Data must be acyclic JSON, at most 64 containers deep.
 - Use `label` for a prompt, `requires` for flags the player needs, and `grants` for flags awarded by the action. An unconfigured pickup grants its own ID. Time and weather gates use `when` with `day`, `night`, `rain` or `low-tide`.

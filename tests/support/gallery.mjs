@@ -21,6 +21,19 @@ const kinds = [
   ['door', 1700],
   ['beacon', 1830],
 ]
+// A second row for a 480 pixel capture of the props added later.
+export const props = [
+  ['windmill', 40],
+  ['well', 95],
+  ['ruin', 160],
+  ['tent', 232],
+  ['campfire', 275],
+  ['cactus', 305],
+  ['statue', 340],
+  ['mushroom', 372],
+  ['barrel', 398],
+  ['fence', 440],
+]
 const surfaces = [
   [
     'meadow',
@@ -48,6 +61,50 @@ const surfaces = [
     ],
   ],
 ]
+
+/** A single screen with one of each later prop in front of the chosen backdrop. */
+export function showcase(theme, backdrop, kind = 'outdoor') {
+  const interior = kind === 'interior'
+  return {
+    version: 1,
+    id: 'showcase',
+    seed: 404,
+    spawn: 'arrival',
+    regions: [
+      {
+        id: 'field',
+        name: 'Showcase',
+        kind,
+        theme,
+        backdrop,
+        bounds: { left: 0, top: interior ? 0 : -120, right: 480, bottom: 270 },
+      },
+    ],
+    surfaces: [
+      {
+        id: 'ground',
+        region: 'field',
+        style: interior ? 'stone' : 'ground',
+        points: interior
+          ? [
+              [0, 200],
+              [480, 200],
+            ]
+          : [
+              [0, 204],
+              [200, 196],
+              [330, 208],
+              [480, 200],
+            ],
+      },
+    ],
+    entities: [
+      { id: 'arrival', surface: 'ground', x: 250, kind: 'spawn' },
+      ...props.map(([kind, x], index) => ({ id: kind + '-' + index, surface: 'ground', x, kind })),
+    ],
+    links: [],
+  }
+}
 
 export function gallery(theme) {
   return {

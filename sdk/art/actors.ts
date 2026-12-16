@@ -40,21 +40,31 @@ const hood = {
 }
 const sailor = { ...hood, h: '#6c91af', w: '#bad0cb', b: '#8e495d', r: '#335172', o: '#57aeac' }
 
+// Feet tuck on the way up, reach on the way down and spread to absorb a landing.
+const tucked = ['...kddkddk...', '...ksskssk...', '...kkkkkkk...']
+const braced = ['..kddk.kddk..', '.kssk...kssk.', '.kkkk...kkkk.']
+
 export function hero(p: Pixels, sim: Simulation, tick: number) {
   const player = sim.player
   const x = Math.round(player.x)
   const y = Math.round(player.y)
   const airborne = player.ground === null
+  const rising = airborne && player.vy < 0
+  const landed = !airborne && player.landing > 0
   const moving = Math.abs(player.vx) > 1
   const stride = airborne ? 2 : moving ? frameAt([0, 1, 2, 3], tick, 7) : 0
-  const bob = moving ? stride % 2 : Math.floor(tick / 99) % 2
-  if (!airborne) p.oval('#211d365b', x, y, 9, 2)
+  const bob = landed ? 2 : moving ? stride % 2 : Math.floor(tick / 99) % 2
+  if (!airborne) p.oval('#211d365b', x, y, landed ? 11 : 9, 2)
   const end = x - player.dir * (moving ? 14 : 10)
-  const flutter = Math.round(Math.sin(tick / 12) * 2)
+  // The scarf trails behind the motion, so it hangs low in a rise and lifts in a fall.
+  const trail = airborne ? Math.max(-6, Math.min(6, Math.round(-player.vy / 40))) : 0
+  const flutter = Math.round(Math.sin(tick / 12) * 2) + trail
   p.line('#79233a', x, y - 10, end, y - 10 + flutter)
   p.line('#ff463e', x, y - 11, end, y - 11 + flutter)
   p.line('#ff7641', x, y - 12, end, y - 12 + flutter)
-  p.sprite(boots[stride], hood, x - 6, y - 4, player.dir < 0)
+  if (rising) p.sprite(tucked, hood, x - 6, y - 5, player.dir < 0)
+  else if (landed) p.sprite(braced, hood, x - 6, y - 3, player.dir < 0)
+  else p.sprite(boots[stride], hood, x - 6, y - 4, player.dir < 0)
   p.sprite(coat, hood, x - 6, y - 20 + bob, player.dir < 0)
 }
 

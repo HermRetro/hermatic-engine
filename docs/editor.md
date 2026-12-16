@@ -19,7 +19,7 @@ Drag a new marker to adjust placement. If a surface has no free space, move exis
 
 ## Make a route
 
-1. Choose a **Region**, or use its plus button to add one. The pencil opens the region name, kind, theme and bounds. A new region starts empty.
+1. Choose a **Region**, or use its plus button to add one. The pencil opens the region name, kind, theme, backdrop and bounds. A new region starts empty.
 2. Use the plus beside **Terrain** to create a floor. Select it and drag a point, or double-click between endpoints to insert a point. For touch or keyboard editing, select a **Point** and choose **Insert after** or **Remove point**. Only interior points can be removed. Edit the JSON array for exact coordinates. Keep x increasing. Choose ground, deck or stone for its appearance.
 3. Select the intended floor and add an **Entity**. The editor places it near the center of the view. Drag the entity at its feet along the floor, or enter x directly. Change the Surface field to move between floors or regions. Select **Set spawn** to start here.
 4. Set Kind and Label. Kind suggests built-in and configured behaviors and artists, and also accepts new names. Use JSON arrays like `["key"]` in Requires and Grants. Leave optional fields empty to clear them. Custom data accepts a JSON object. The inspector commits when you leave a field and shows validation errors next to it. If JSON is invalid, correct the text or press Escape in the field to restore its previous value before saving or playing.

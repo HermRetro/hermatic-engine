@@ -49,9 +49,17 @@ function inspect(input: unknown, diagnostics: Diagnostic[], snapshot = false) {
   if (!entities.has(world.spawn))
     error('$.spawn', 'unknown-spawn', `Set spawn to an entity ID. "${world.spawn}" does not exist.`)
 
-  for (const [i, { bounds }] of world.regions.entries()) {
+  for (const [i, { bounds, kind, backdrop }] of world.regions.entries()) {
     if (bounds.left >= bounds.right || bounds.top >= bounds.bottom)
       error(`$.regions[${i}].bounds`, 'invalid-bounds', 'Set left < right and top < bottom.')
+    if (backdrop && (backdrop === 'cabin' || backdrop === 'cave') !== (kind === 'interior'))
+      error(
+        `$.regions[${i}].backdrop`,
+        'backdrop-kind',
+        kind === 'interior'
+          ? 'Use cabin or cave for an interior region.'
+          : 'Use lake, ocean, woods, peaks or dunes for an outdoor region.',
+      )
   }
   for (const [i, { region, points }] of world.surfaces.entries()) {
     const path = `$.surfaces[${i}]`

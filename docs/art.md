@@ -21,11 +21,24 @@ Keep the canvas at game resolution. Scale its CSS box while preserving the aspec
 
 ## Art direction in world data
 
-Set an outdoor region's `theme` to `coast` (default), `forest`, `dusk` or `alpine`. The renderer exports these colors as `palettes`. The `palette` option overrides individual colors across all regions. The world seed controls the mountains, trees, clouds and ground detail. Pass a renderer `seed` to change the scenery independently of simulation weather.
+Set a region's `theme` to `coast` (default), `forest`, `dusk`, `alpine` or `desert`. The renderer exports these colors as `palettes`. Set its `backdrop` to choose the scenery behind the terrain. Any theme works with any backdrop, so a `desert` theme over a `lake` gives a canyon reservoir.
+
+| Backdrop | Region   | Scenery                                                               |
+| -------- | -------- | --------------------------------------------------------------------- |
+| `lake`   | Outdoor  | Default. Two mountain ranges across the water and a wooded far shore  |
+| `ocean`  | Outdoor  | Open sea to the horizon, low islands and sea stacks in the near water |
+| `woods`  | Outdoor  | Three ranks of conifers with mist between them                        |
+| `peaks`  | Outdoor  | Snow summits over a darker spur, valley mist and a conifer slope      |
+| `dunes`  | Outdoor  | Stepped buttes behind two ranks of wind-shaped dunes                  |
+| `cabin`  | Interior | Default. Timber walls, bookshelves, windows and lamps                 |
+| `cave`   | Interior | Boulder walls, pillars, dripstone and glowing crystal seams           |
+
+The exported `backdrops` and `interiors` list these names. The `palette` option overrides individual colors across all regions. The world seed controls the mountains, trees, clouds and ground detail. Pass a renderer `seed` to change the scenery independently of simulation weather.
 
 - A `ground` surface fills the space below its contour. Use `deck` or `stone` for narrow platforms that leave a route visible underneath.
-- In outdoor regions, leave roughly 70 pixels from the ground to the bottom of the region. The near waterline rises from 35 to 59 pixels above the bottom with the tide. A gap or suspended deck reveals the water. This layer is decorative. Use the `low-tide` condition to gate an action.
-- An `interior` region gets timber walls, bookshelves, windows and lamps. Set the main floor near 70 pixels above the bottom. Rain stays outdoors.
+- In outdoor regions, leave roughly 70 pixels from the ground to the bottom of the region. The near waterline rises from 35 to 59 pixels above the bottom with the tide, and a gap or suspended deck reveals the water. The dry backdrops `peaks` and `dunes` show a darkening chasm there instead. This layer is decorative. Use the `low-tide` condition to gate an action.
+- In an `interior` region set the main floor near 70 pixels above the bottom. A cave hangs its roof 150 pixels above that floor. Rain stays outdoors.
+- Keep every region at least as wide as the widest view, 480 pixels in the default player. A narrower region shows scenery past its bounds.
 
 | Entity kind                                         | Default drawing                                        |
 | --------------------------------------------------- | ------------------------------------------------------ |
@@ -37,6 +50,11 @@ Set an outdoor region's `theme` to `coast` (default), `forest`, `dusk` or `alpin
 | `checkpoint`, `flag`                                | Waving pennant                                         |
 | `portal`, `sign`, `lamp`, `chest`, `boat`, `bridge` | Landmark or prop                                       |
 | `tree`, `flower`, `rock`                            | Vegetation or stone                                    |
+| `cactus`, `mushroom`                                | Saguaro and a pair of toadstools                       |
+| `windmill`                                          | Stone mill with turning sails, about 90 pixels tall    |
+| `well`, `ruin`, `statue`, `tent`                    | Roofed well, broken colonnade, robed figure, camp tent |
+| `campfire`                                          | Flickering fire that lights its surroundings at night  |
+| `barrel`, `fence`                                   | Small props for yards and docks                        |
 
 Drawings use the entity's surface anchor. A bridge prop needs a walkable surface. Set up behavior and links in the [world](world.md). Gold arrows mark authored interactions. The current action shows an exclamation or lock. Set `markers: false` for a custom prompt.
 

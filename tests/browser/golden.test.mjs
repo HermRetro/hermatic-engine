@@ -12,7 +12,7 @@ import shore from '../../tools/library/templates/shore.json' with { type: 'json'
 import summit from '../../tools/library/templates/summit.json' with { type: 'json' }
 import starter from '../../tools/starter/world.json' with { type: 'json' }
 import route from '../../tools/starter/route.json' with { type: 'json' }
-import { gallery } from '../support/gallery.mjs'
+import { gallery, showcase } from '../support/gallery.mjs'
 import { comparePixels, decodePng } from '../support/png.mjs'
 
 // Rendered art is part of the engine's contract. Review a changed capture, then
@@ -42,6 +42,15 @@ const scenes = {
   'gallery-dusk': { world: gallery('dusk'), panorama: true, hour: 19 },
   'gallery-alpine': { world: gallery('alpine'), panorama: true },
   'gallery-low': { world: gallery('coast'), panorama: true, low: true },
+  ocean: { world: showcase('coast', 'ocean') },
+  'ocean-dusk': { world: showcase('dusk', 'ocean'), hour: 19 },
+  woods: { world: showcase('forest', 'woods') },
+  'woods-night': { world: showcase('forest', 'woods'), hour: 22 },
+  peaks: { world: showcase('alpine', 'peaks') },
+  dunes: { world: showcase('desert', 'dunes') },
+  'dunes-low': { world: showcase('desert', 'dunes'), low: true },
+  canyon: { world: showcase('desert', 'lake') },
+  cave: { world: showcase('coast', 'cave', 'interior') },
 }
 
 for (const [name, { world, steps, hour, prepare, ...view }] of Object.entries(scenes)) {

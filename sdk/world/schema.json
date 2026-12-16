@@ -39,6 +39,7 @@
         "name": { "$ref": "#/$defs/text" },
         "kind": { "enum": ["outdoor", "interior"] },
         "theme": { "$ref": "#/$defs/text" },
+        "backdrop": { "enum": ["lake", "ocean", "woods", "peaks", "dunes", "cabin", "cave"] },
         "bounds": { "$ref": "#/$defs/bounds" }
       }
     },

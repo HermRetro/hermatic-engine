@@ -107,6 +107,25 @@ export function footprint(kind: string, interior: boolean): Bearing | undefined 
       return [-12, 12]
     case 'bridge':
       return [-40, 43]
+    case 'windmill':
+      return [-16, 15]
+    case 'well':
+    case 'statue':
+      return [-14, 14]
+    case 'ruin':
+      return [-30, 36]
+    case 'tent':
+      return [-25, 26]
+    case 'cactus':
+      return [-4, 4]
+    case 'mushroom':
+      return [-5, 6]
+    case 'campfire':
+      return [-11, 11]
+    case 'fence':
+      return [-25, 24]
+    case 'barrel':
+      return [-8, 8]
   }
 }
 

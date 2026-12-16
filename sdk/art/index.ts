@@ -7,7 +7,7 @@ import { hero } from './actors.ts'
 import { landmark, marker } from './landmarks.ts'
 import { paletteFor, type Palette } from './palette.ts'
 import { noise, Pixels } from './pixels.ts'
-import { cabin, undergrowth, vista } from './scenery.ts'
+import { room, undergrowth, vista, waters, type Backdrop, type Interior } from './scenery.ts'
 import { terrain } from './terrain.ts'
 import { placeArt, type Placement } from './placement.ts'
 
@@ -19,6 +19,7 @@ export { hero, villager, wildlife } from './actors.ts'
 export { landmark, marker } from './landmarks.ts'
 export { createAudio, type Cue, type CueOptions } from './audio.ts'
 export { palettes, type Palette } from './palette.ts'
+export { backdrops, interiors, type Backdrop, type Interior } from './scenery.ts'
 export { noise, frameAt, Pixels, type Sprite } from './pixels.ts'
 
 export type Quality = 'low' | 'high'
@@ -224,11 +225,26 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
     const ctx = p.ctx
     ctx.imageSmoothingEnabled = false
     if (interior) {
-      cabin(p, cache, palette, x, y, Math.round(bottom - 70))
+      room(
+        p,
+        cache,
+        palette,
+        x,
+        y,
+        Math.round(bottom - 70),
+        (region.backdrop ?? 'cabin') as Interior,
+        seed,
+      )
     } else {
-      const horizon = Math.round(height * 0.56 - (tide - 0.5) * 12)
-      vista(p, cache, palette, seed, x, horizon, time, hour, high, region.theme === 'forest', night)
-      tidalWater(p, bottom - y - 35 - Math.round(tide * 24), time, palette)
+      const backdrop = (region.backdrop ?? 'lake') as Backdrop
+      const water = waters[backdrop]
+      const horizon = Math.round(height * 0.56 - (water === 'open' ? (tide - 0.5) * 12 : 0))
+      vista(
+        { p, strips: cache, c: palette, seed, cx: x, horizon, time, hour, high, night },
+        backdrop,
+        region.theme === 'forest',
+      )
+      if (water !== 'none') tidalWater(p, bottom - y - 35 - Math.round(tide * 24), time, palette)
     }
     if (options.background) isolated(p, () => options.background!(frame))
     terrain(p, cache, map, region, palette, seed, x, y, high)
@@ -271,6 +287,7 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
           if (actor.kind === 'house' || (actor.kind === 'door' && !interior))
             light(cache, p, actor.x - x, base - y - 57, 23)
           if (actor.kind === 'pickup') light(cache, p, actor.x - x, actor.y - y - 16, 11)
+          if (actor.kind === 'campfire') light(cache, p, actor.x - x, base - y - 10, 34)
           ctx.globalAlpha = 1
         }
       if (id === player.region) {

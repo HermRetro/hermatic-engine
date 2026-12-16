@@ -23,6 +23,8 @@ export interface Region {
   kind: 'outdoor' | 'interior'
   bounds: Bounds
   theme?: string
+  /** Scenery behind the terrain. An outdoor region defaults to `lake`, an interior to `cabin`. */
+  backdrop?: 'lake' | 'ocean' | 'woods' | 'peaks' | 'dunes' | 'cabin' | 'cave'
 }
 
 export interface Surface {

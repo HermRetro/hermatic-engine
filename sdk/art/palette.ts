@@ -79,6 +79,23 @@ export const palettes = {
     grass: '#addae1',
     sunlit: '#fffef4',
   },
+  desert: {
+    sky: '#58a6c8',
+    haze: '#ffe2a6',
+    far: '#e4b48c',
+    ridge: '#d6935f',
+    shadow: '#b0694b',
+    shore: '#874a44',
+    sea: '#3e9a9b',
+    foam: '#c9f3d8',
+    leaf: '#4f5b3b',
+    moss: '#8a954e',
+    grass: '#e9c670',
+    sunlit: '#fff1aa',
+    stone: '#a9634c',
+    soil: '#7a4440',
+    deep: '#3e2739',
+  },
 } satisfies Record<string, Palette>
 
 export function paletteFor(theme = 'coast'): Palette {

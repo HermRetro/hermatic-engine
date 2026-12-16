@@ -4,6 +4,8 @@ import type { Palette } from './palette.ts'
 import { footprint, groundFor, spriteBearings } from './support.ts'
 import { foundation, sampleFooting, type Footing } from './footing.ts'
 
+const rooted = new Set(['rock', 'tree', 'flower', 'cactus', 'mushroom'])
+
 export interface Placement {
   level: number
   feet: Footing[]
@@ -30,8 +32,7 @@ export function placeArt(
   }
   const feet = ranges.map(([a, b]) => sampleFooting(x + a, x + b, ground))
   // Soil and roots follow the hillside instead of leveling a terrace.
-  if (actor.kind === 'rock' || actor.kind === 'tree' || actor.kind === 'flower')
-    return { level: y, feet, rooted: true }
+  if (rooted.has(actor.kind)) return { level: y, feet, rooted: true }
   const top = feet.reduce((level, foot) => Math.min(level, foot.top), y)
   // Do not move a prompt halfway up a cliff. Steeper placements get a design warning.
   return { level: Math.max(y - 16, top), feet }

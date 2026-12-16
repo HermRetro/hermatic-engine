@@ -117,6 +117,178 @@ function crystal(p: Pixels, x: number, y: number, time: number) {
   p.rect('#fffdd8', x + 6, top - 5, 5)
 }
 
+function mill(p: Pixels, x: number, y: number) {
+  for (let i = 0; i < 58; i++) {
+    const w = 14 - Math.floor(i / 9)
+    p.rect(ink, x - w - 2, y - i, 2 * w + 4)
+    p.rect('#ae8f87', x - w, y - i, 2 * w)
+    p.rect('#f8d89d', x - w, y - i, w + 4)
+    p.rect('#fff2c6', x - w, y - i, 3)
+  }
+  p.rect(ink, x - 3, y - 42, 6, 9)
+  p.rect(gold, x - 1, y - 40, 2, 5)
+  roof(p, x, y - 73, 12)
+  p.rect(ink, x - 7, y - 20, 14, 20)
+  p.rect(wood, x - 5, y - 18, 10, 18)
+  p.rect(gold, x + 2, y - 9, 2, 2)
+}
+
+function sails(p: Pixels, x: number, y: number, time: number) {
+  for (let k = 0; k < 4; k++) {
+    const angle = time * 0.7 + (k * Math.PI) / 2
+    const dx = Math.cos(angle)
+    const dy = Math.sin(angle)
+    // Cloth hangs on the trailing side of each arm.
+    for (let r = 9; r < 31; r++)
+      p.line('#ffe6ad', x + dx * r, y + dy * r, x + dx * r - dy * 6, y + dy * r + dx * 6)
+    p.line(wood, x + dx * 9 - dy * 6, y + dy * 9 + dx * 6, x + dx * 31 - dy * 6, y + dy * 31 + dx * 6)
+    p.line(ink, x, y, x + dx * 32, y + dy * 32)
+  }
+  p.oval(ink, x, y, 3)
+  p.rect(gold, x - 1, y - 1, 2, 2)
+}
+
+function well(p: Pixels, c: Palette, x: number, y: number) {
+  for (const dx of [-11, 8]) {
+    p.rect(ink, x + dx, y - 36, 4, 24)
+    p.rect(wood, x + dx + 1, y - 35, 2, 23)
+  }
+  p.rect(ink, x, y - 32, 1, 13)
+  p.rect(ink, x - 3, y - 20, 7, 6)
+  p.rect(wood, x - 2, y - 19, 5, 4)
+  p.rect(trim, x - 2, y - 19, 5)
+  roof(p, x, y - 51, 16)
+  p.rect(ink, x - 14, y - 14, 29, 14)
+  p.rect(c.stone, x - 12, y - 12, 25, 12)
+  p.rect('#ba886e', x - 12, y - 12, 25, 2)
+  for (let j = 0; j < 3; j++) {
+    p.rect(c.soil, x - 12, y - 8 + j * 4, 25)
+    for (let i = j % 2 ? -8 : -4; i < 12; i += 8) p.rect(c.soil, x + i, y - 11 + j * 4, 1, 3)
+  }
+}
+
+function column(p: Pixels, c: Palette, x: number, y: number, height: number, whole: boolean) {
+  p.rect(ink, x - 7, y - height, 15, height)
+  p.rect(c.stone, x - 5, y - height, 11, height)
+  p.rect('#ba886e', x - 5, y - height, 3, height)
+  p.rect(c.soil, x + 3, y - height, 3, height)
+  for (let j = 9; j < height; j += 13) p.rect(c.soil, x - 5, y - j, 11)
+  p.rect(ink, x - 9, y - 5, 19, 5)
+  p.rect(c.stone, x - 8, y - 4, 17, 3)
+  if (whole) {
+    p.rect(ink, x - 9, y - height - 5, 19, 6)
+    p.rect(c.stone, x - 8, y - height - 4, 17, 4)
+    p.rect('#ba886e', x - 8, y - height - 4, 17)
+  } else {
+    // A broken shaft ends in a ragged edge.
+    p.rect(ink, x - 7, y - height - 3, 6, 3)
+    p.rect(c.stone, x - 5, y - height - 2, 3, 2)
+    p.rect(ink, x + 2, y - height - 1, 6, 1)
+  }
+}
+
+function ruin(p: Pixels, c: Palette, x: number, y: number) {
+  column(p, c, x - 21, y, 52, true)
+  column(p, c, x + 3, y, 52, true)
+  column(p, c, x + 27, y, 23, false)
+  p.rect(ink, x - 32, y - 68, 48, 11)
+  p.rect(c.stone, x - 30, y - 66, 44, 7)
+  p.rect('#ba886e', x - 30, y - 66, 44, 2)
+  p.rect(c.soil, x - 30, y - 60, 44)
+  p.rect(ink, x + 16, y - 68, 5, 6)
+  p.rect(c.stone, x + 16, y - 66, 3, 3)
+  for (const dx of [-27, -12, 5]) p.rect(c.moss, x + dx, y - 68, 9, 2)
+  p.rect(c.moss, x - 24, y - 66, 2, 5)
+  p.rect(c.grass, x - 26, y - 69, 4)
+  p.rect(c.moss, x + 22, y - 27, 8, 2)
+}
+
+function tent(p: Pixels, x: number, y: number) {
+  for (let i = 0; i <= 30; i++) {
+    const w = Math.round(i * 0.78)
+    p.rect(ink, x - w - 2, y - 30 + i, 2 * w + 5)
+    if (i === 30) break
+    p.rect('#c9895d', x - w, y - 30 + i, 2 * w + 1)
+    p.rect('#e2a769', x - w, y - 30 + i, w + 1)
+    p.rect('#ffe6ad', x - w, y - 30 + i, 2)
+    if (i > 9 && i % 8 < 3) p.rect('#bc303e', x - w + 2, y - 30 + i, 2 * w - 3)
+    const flap = Math.round((i - 11) * 0.3)
+    if (flap > 0) p.rect(ink, x - flap, y - 30 + i, 2 * flap + 1)
+  }
+  p.rect(ink, x, y - 36, 1, 7)
+  p.rect('#f9573b', x + 1, y - 36, 5, 3)
+}
+
+function cactus(p: Pixels, c: Palette, x: number, y: number) {
+  const limb = (left: number, top: number, height: number) => {
+    p.rect(ink, left - 1, top + 1, 8, height - 1)
+    p.rect(ink, left, top, 6, 1)
+    p.rect(c.moss, left, top + 1, 6, height - 1)
+    p.rect(c.grass, left + 1, top + 1, 2, height - 2)
+    p.rect(c.leaf, left + 4, top + 2, 2, height - 2)
+  }
+  p.rect(ink, x - 12, y - 21, 10, 7)
+  p.rect(c.moss, x - 11, y - 20, 9, 5)
+  p.rect(ink, x + 3, y - 27, 10, 7)
+  p.rect(c.moss, x + 3, y - 26, 9, 5)
+  limb(x - 13, y - 31, 15)
+  limb(x + 7, y - 39, 17)
+  limb(x - 3, y - 42, 42)
+  p.rect('#ff8195', x - 1, y - 45, 3, 3)
+  p.rect(gold, x, y - 44)
+}
+
+const toadstool = [
+  '...kkkkk...',
+  '.kkoorrrkk.',
+  'kowrrrrwrrk',
+  'korrrwrrrrk',
+  'krrrrrrrwrk',
+  '.kkkkkkkkk.',
+  '....ksk....',
+  '....ksk....',
+  '....ksk....',
+]
+const button = ['..kkk..', '.korrk.', 'korwrrk', 'kkkkkkk', '..ksk..', '..ksk..']
+const spotted = { k: ink, r: '#d22e3e', o: '#ff7641', w: '#fff4b7', s: '#fff3ce' }
+
+function statue(p: Pixels, c: Palette, x: number, y: number) {
+  // A robed figure narrows at the waist and spreads to the hem.
+  for (let i = 0; i < 24; i++) {
+    const w = i < 5 ? 6 : i < 11 ? 4 : 4 + Math.floor((i - 9) / 4)
+    p.rect(ink, x - w - 2, y - 34 + i, 2 * w + 4)
+    p.rect(c.stone, x - w, y - 34 + i, 2 * w)
+    p.rect('#ba886e', x - w, y - 34 + i, 2)
+    p.rect(c.soil, x + w - 3, y - 34 + i, 3)
+  }
+  p.oval(ink, x, y - 39, 5)
+  p.oval(c.stone, x, y - 39, 3)
+  p.rect('#ba886e', x - 3, y - 41, 2, 4)
+  p.rect(c.soil, x - 4, y - 29, 9)
+  p.rect(c.moss, x - 7, y - 35, 5, 2)
+  p.rect(ink, x - 13, y - 12, 27, 12)
+  p.rect(c.stone, x - 11, y - 10, 23, 10)
+  p.rect('#ba886e', x - 11, y - 10, 23, 2)
+  p.rect(c.soil, x - 11, y - 3, 23)
+  p.rect(c.moss, x + 4, y - 12, 8, 2)
+}
+
+/** Draw a fixed structure once and reuse the image wherever it stands. */
+function stamped(
+  p: Pixels,
+  cache: ArtCache | undefined,
+  id: string,
+  x: number,
+  y: number,
+  half: number,
+  height: number,
+  paint: (p: Pixels, x: number, y: number) => void,
+) {
+  if (cache)
+    cache.stamp(p, id, x - half, y - height, 2 * half + 1, height + 1, (b) => paint(b, half, height))
+  else paint(p, x, y)
+}
+
 export function landmark(
   p: Pixels,
   c: Palette,
@@ -137,8 +309,7 @@ export function landmark(
     case 'door':
       if (interior) door(p, x, y)
       else {
-        if (cache) cache.stamp(p, 'house', x - 41, y - 85, 83, 86, (b) => house(b, 41, 85))
-        else house(p, x, y)
+        stamped(p, cache, 'house', x, y, 41, 85, house)
         for (let i = 0; i < 3; i++) {
           const t = (time * 8 + i * 10) % 30
           p.oval('#fff4ca51', x + 23 + t / 2, y - 87 - t, 4 + t / 6, 3 + t / 9)
@@ -147,8 +318,7 @@ export function landmark(
       break
     case 'tower':
     case 'beacon':
-      if (cache) cache.stamp(p, 'tower', x - 27, y - 137, 55, 138, (b) => tower(b, 27, 137))
-      else tower(p, x, y)
+      stamped(p, cache, 'tower', x, y, 27, 137, tower)
       p.rect('#fffcd1', x - 8 + Math.sin(time) * 4, y - 116, 10, 15)
       for (let i = -6; i <= 6; i += 12) p.rect(wood, x + i, y - 117, 2, 17)
       flag(p, x, y - 136, time)
@@ -161,11 +331,9 @@ export function landmark(
       break
     case 'tree': {
       const variant = Math.floor(noise(x, seed) * 8)
-      if (cache)
-        cache.stamp(p, 'tree' + variant, x - 52, y - 115, 105, 116, (b) =>
-          tree(b, c, 52, 115, seed + variant),
-        )
-      else tree(p, c, x, y, seed + variant)
+      stamped(p, cache, 'tree' + variant, x, y, 52, 115, (b, bx, by) =>
+        tree(b, c, bx, by, seed + variant),
+      )
       break
     }
     case 'checkpoint':
@@ -238,6 +406,64 @@ export function landmark(
       p.rect(c.leaf, x, y - 11, 2, 11)
       p.oval('#ff8195', x, y - 11, 4)
       p.oval(gold, x, y - 11, 2)
+      break
+    case 'windmill':
+      stamped(p, cache, 'windmill', x, y, 17, 73, mill)
+      sails(p, x, y - 56, time)
+      break
+    case 'well':
+      stamped(p, cache, 'well', x, y, 17, 51, (b, bx, by) => well(b, c, bx, by))
+      break
+    case 'ruin':
+      stamped(p, cache, 'ruin', x, y, 36, 69, (b, bx, by) => ruin(b, c, bx, by))
+      break
+    case 'tent':
+      stamped(p, cache, 'tent', x, y, 26, 36, tent)
+      break
+    case 'cactus':
+      stamped(p, cache, 'cactus', x, y, 14, 45, (b, bx, by) => cactus(b, c, bx, by))
+      break
+    case 'statue':
+      stamped(p, cache, 'statue', x, y, 14, 45, (b, bx, by) => statue(b, c, bx, by))
+      break
+    case 'mushroom':
+      p.sprite(toadstool, spotted, x - 9, y - 9)
+      p.sprite(button, spotted, x + 3, y - 6)
+      break
+    case 'campfire':
+      p.rect(ink, x - 11, y - 3, 23, 3)
+      for (let i = -10; i <= 6; i += 4) p.rect(i % 8 ? c.stone : '#ba886e', x + i, y - 2, 4, 2)
+      p.line(ink, x - 8, y - 3, x + 7, y - 8)
+      p.line(wood, x - 8, y - 4, x + 7, y - 9)
+      p.line(ink, x + 8, y - 3, x - 7, y - 8)
+      p.line(wood, x + 8, y - 4, x - 7, y - 9)
+      for (let i = -1; i <= 1; i++) {
+        const tall = 6 - Math.abs(i) * 2 + Math.sin(time * 9 + i * 2) * 1.5
+        p.oval('#f9573b', x + i * 4, y - 8 - tall, 3, tall)
+        p.oval('#ffb85d', x + i * 3, y - 7 - tall * 0.7, 2, tall * 0.7)
+      }
+      p.oval('#fff5ce', x, y - 9, 1, 3)
+      for (let i = 0; i < 4; i++)
+        p.rect(gold, x + Math.sin(time * 3 + i * 2) * 6, y - 18 - ((time * 14 + i * 6) % 20))
+      break
+    case 'fence':
+      for (const dy of [-13, -7]) {
+        p.rect(ink, x - 24, y + dy - 1, 49, 4)
+        p.rect(trim, x - 24, y + dy, 49, 2)
+      }
+      for (let i = -22; i <= 22; i += 22) {
+        p.rect(ink, x + i - 3, y - 18, 6, 18)
+        p.rect(wood, x + i - 2, y - 17, 4, 17)
+        p.rect(trim, x + i - 2, y - 17, 1, 17)
+      }
+      break
+    case 'barrel':
+      p.rect(ink, x - 8, y - 19, 17, 19)
+      p.rect(ink, x - 9, y - 15, 19, 11)
+      p.rect(wood, x - 7, y - 18, 15, 17)
+      p.rect('#ab6254', x - 8, y - 14, 5, 9)
+      for (const dy of [-16, -5]) p.rect(gold, x - 7, y + dy, 15, 2)
+      for (let i = -3; i <= 5; i += 4) p.rect(ink, x + i, y - 13, 1, 7)
       break
     default:
       crystal(p, x, y, time)

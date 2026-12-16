@@ -180,6 +180,24 @@ test('Reference and geometry checks collect independent errors in one pass', () 
   )
 })
 
+test('A backdrop must suit its region and name a built-in scene', () => {
+  const w = fixture()
+  w.regions[0].backdrop = 'dunes'
+  w.regions[1].backdrop = 'cave'
+  assert.deepEqual(codes(w), [])
+  w.regions[0].backdrop = 'cave'
+  w.regions[1].backdrop = 'ocean'
+  assert.deepEqual(
+    validateWorld(w).map((d) => [d.path, d.code]),
+    [
+      ['$.regions[0].backdrop', 'backdrop-kind'],
+      ['$.regions[1].backdrop', 'backdrop-kind'],
+    ],
+  )
+  w.regions[0].backdrop = 'swamp'
+  assert.equal(validateWorld(w)[0].path, '$.regions[0].backdrop')
+})
+
 test('Action diagnostics distinguish mutual exclusion, locked actions and touching radius boundaries', () => {
   const w = fixture()
   const gate = w.entities[1]

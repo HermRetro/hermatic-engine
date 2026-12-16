@@ -1,6 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createAudio, createRenderer, frameAt, noise, Pixels } from '../lib/art/index.js'
+import {
+  backdrops,
+  createAudio,
+  createRenderer,
+  frameAt,
+  hero,
+  interiors,
+  noise,
+  palettes,
+  Pixels,
+} from '../lib/art/index.js'
 import { compileWorld } from '../lib/world/index.js'
 import { createSimulation } from '../lib/simulation/index.js'
 
@@ -336,6 +346,46 @@ test('forest, cottage and tower reuse sprites and only illuminate the night', ()
   assert.equal(renderer.stats().misses, night.misses)
   renderer.invalidate()
   assert.equal(renderer.stats().sprites, 0)
+})
+
+test('every backdrop fits the strip budget and only watered ones draw the tide', () => {
+  const tide = (canvas) => canvas.commands.filter(([color]) => color === '#15395893').length
+  for (const backdrop of [...backdrops, ...interiors]) {
+    const sim = scene()
+    const interior = interiors.includes(backdrop)
+    const region = sim.map.regions.get(interior ? 'inn' : 'coast')
+    region.backdrop = backdrop
+    for (const quality of ['high', 'low']) {
+      const canvas = canvas2d()
+      const renderer = createRenderer(canvas, { quality })
+      renderer.setView({ region: region.id, x: 0, y: 0 })
+      renderer.draw(sim)
+      const cold = renderer.stats()
+      renderer.draw(sim)
+      assert.equal(renderer.stats().misses, cold.misses, backdrop + ' repainted a cached strip')
+      if (!interior)
+        assert.equal(tide(canvas) > 0, ['lake', 'ocean', 'woods'].includes(backdrop), backdrop)
+    }
+  }
+})
+
+test('the hero tucks in a rise, reaches in a fall and braces on landing', () => {
+  function pose(player) {
+    const canvas = canvas2d(false)
+    hero(new Pixels(canvas.getContext()), { player: { x: 40, y: 90, vx: 0, dir: 1, ...player } }, 0)
+    return JSON.stringify(canvas.commands)
+  }
+  const poses = [
+    pose({ ground: 'ground', vy: 0, landing: 0 }),
+    pose({ ground: null, vy: -300, landing: 0 }),
+    pose({ ground: null, vy: 300, landing: 0 }),
+    pose({ ground: 'ground', vy: 0, landing: 0.05 }),
+  ]
+  assert.equal(new Set(poses).size, 4)
+})
+
+test('the desert palette defines every color role', () => {
+  assert.deepEqual(Object.keys(palettes.desert).sort(), Object.keys(palettes.coast).sort())
 })
 
 test('an offscreen canvas caches scenery and lights in a worker without a document', () => {

@@ -1,5 +1,5 @@
 import * as project from '#project'
-import { palettes } from '../../lib/art/index.js'
+import { backdrops, interiors, palettes } from '../../lib/art/index.js'
 import { defaultRadius } from '../../lib/world/index.js'
 import { button, element, find } from './ui.js'
 
@@ -23,6 +23,16 @@ const kinds = new Set([
   'boat',
   'bridge',
   'flower',
+  'windmill',
+  'well',
+  'ruin',
+  'tent',
+  'campfire',
+  'cactus',
+  'statue',
+  'mushroom',
+  'barrel',
+  'fence',
   ...Object.keys(project.simulation?.behaviors ?? {}),
   ...Object.keys(project.art?.artists ?? {}),
 ])
@@ -106,13 +116,21 @@ export function inspect(world, selection, change, run, author) {
   function field(
     label,
     key,
-    { options, type = 'text', placeholder, parent = container, lines, suggestions } = {},
+    {
+      options,
+      empty = 'Always',
+      type = 'text',
+      placeholder,
+      parent = container,
+      lines,
+      suggestions,
+    } = {},
   ) {
     const node = element(options ? 'select' : lines > 1 ? 'textarea' : 'input')
     node.dataset.field = key
     const value = current[key]
     if (options) {
-      for (const option of options) node.add(new Option(option || 'Always', option))
+      for (const option of options) node.add(new Option(option || empty, option))
     } else if (lines > 1) node.rows = lines
     else node.type = type
     if (suggestions) {
@@ -257,6 +275,10 @@ export function inspect(world, selection, change, run, author) {
     field('Name', 'name')
     field('Kind', 'kind', { options: ['outdoor', 'interior'] })
     field('Theme', 'theme', { suggestions: Object.keys(palettes) })
+    field('Backdrop', 'backdrop', {
+      options: ['', ...(current.kind === 'interior' ? interiors : backdrops)],
+      empty: 'Default',
+    })
     field('Bounds', 'bounds', { lines: 7 })
   } else {
     const options = world.entities.map((e) => e.id)
