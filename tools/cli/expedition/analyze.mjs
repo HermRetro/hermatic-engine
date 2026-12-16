@@ -1,12 +1,28 @@
+import { inspectSupport } from '../../../lib/art/support.js'
 import { defaultRadius } from '../../../lib/world/index.js'
 import { potentialRewards, rewards } from '../../../lib/world/traits.js'
 import { terrainStamp } from '../../../lib/simulation/save.js'
 import { validateWorld } from '../../project.mjs'
 import { interactive, limit, sample } from './shared.mjs'
 
+function checkPlatforms(map, seams, report) {
+  // Only inspect bearings. Space below a deck is deliberately playable.
+  for (const { id, region, points, style } of map.surfaces.values()) {
+    if (style !== 'deck' && style !== 'stone') continue
+    const bounds = map.regions.get(region).bounds
+    const left = points[0]
+    const right = points.at(-1)
+    const ends = []
+    if (left[0] > bounds.left && !seams.get(JSON.stringify([region, left]))[1].length) ends.push('left')
+    if (right[0] < bounds.right && !seams.get(JSON.stringify([region, right]))[0].length)
+      ends.push('right')
+    if (ends.length) report('open-platform-end', { id, region, ends })
+  }
+}
+
 // Strong components of the directed travel graph. Connect opposite ends
 // through a shared seam without forming a quadratic clique at a busy fork.
-function components(map) {
+function components(map, report) {
   const forward = new Map(),
     reverse = new Map(),
     seams = new Map()
@@ -23,6 +39,7 @@ function components(map) {
       seams.get(key)[side].push(id)
     }
   }
+  checkPlatforms(map, seams, report)
   for (const [starts, ends] of seams.values()) {
     if (!starts.length || !ends.length) continue
     for (const id of [...starts, ...ends]) {
@@ -66,7 +83,7 @@ function components(map) {
 }
 
 function checkLinks(map, report) {
-  const groups = components(map)
+  const groups = components(map, report)
   const pairs = new Map()
   function check(id, from, to) {
     const key = JSON.stringify([from, to])
@@ -150,6 +167,13 @@ function checkContent(map, options, gap, report) {
   const endpoints = new Set(map.world.links.map((link) => link.to))
   let interactions = 0
   for (const e of map.entities.values()) {
+    const support = inspectSupport(map, e)
+    if (support) {
+      const { id, surface } = e
+      if (support.unsupported) report('unsupported-footprint', { id, surface, ...support })
+      if (support.cut > 16 || support.fill > 16) report('steep-footprint', { id, surface, ...support })
+      if (support.padding) report('sprite-padding', { id, surface, padding: support.padding })
+    }
     if (interactive(map, options, e)) {
       interactions++
       if (!actions.has(e.surface)) actions.set(e.surface, [])

@@ -1,0 +1,159 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { Pixels, landmark, palettes, sampleFooting, trimFooting } from '../lib/art/index.js'
+import { drawBase, placeArt } from '../lib/art/placement.js'
+import { compileWorld, heightAt } from '../lib/world/index.js'
+import { authoredOptions } from '../lib/authoring/index.js'
+
+function slope(rise) {
+  return compileWorld({
+    version: 1,
+    id: 'slope',
+    seed: 1,
+    spawn: 'arrival',
+    regions: [
+      {
+        id: 'r',
+        kind: 'outdoor',
+        name: 'Road',
+        bounds: { left: 0, top: -100, right: 510, bottom: 300 },
+      },
+    ],
+    surfaces: [
+      {
+        id: 'hill',
+        region: 'r',
+        points: [
+          [0, 100 - rise],
+          [100, 100],
+          [200, 100 + rise],
+        ],
+      },
+    ],
+    entities: [{ id: 'arrival', surface: 'hill', kind: 'spawn', x: 100 }],
+    links: [],
+  })
+}
+
+function layer() {
+  const data = new Set()
+  const pixels = new Pixels({
+    fillRect(x, y, w, h) {
+      for (let u = x; u < x + w; u++) for (let v = y; v < y + h; v++) data.add(u + ',' + v)
+    },
+    clearRect(x, y, w, h) {
+      for (let u = x; u < x + w; u++) for (let v = y; v < y + h; v++) data.delete(u + ',' + v)
+    },
+  })
+  return { pixels, has: (x, y) => data.has(x + ',' + y) }
+}
+
+test('Static walls, doorways, props and bridge rails meet both slope directions at every column', () => {
+  for (const rise of [-35, 35]) {
+    const map = slope(rise)
+    const hill = map.surfaces.get('hill')
+    for (const [kind, left, right] of [
+      ['house', -34, 34],
+      ['tower', -27, 26],
+      ['portal', -19, 19],
+      ['tree', -6, 5],
+      ['lamp', -1, 1],
+      ['chest', -12, 12],
+      ['bridge', -40, 43],
+    ]) {
+      const actor = { ...map.entities.get('arrival'), kind }
+      const { pixels, has } = layer()
+      const plan = placeArt(map, actor)
+      landmark(pixels, palettes.coast, actor, 0, false, 1, undefined, plan)
+      for (let x = 100 + left; x <= 100 + right; x++) {
+        const ground = Math.round(heightAt(hill, x))
+        for (let y = kind === 'bridge' ? ground - 3 : plan.level - 1; y < ground; y++)
+          assert.ok(has(x, y), kind + ' gap at ' + x + ',' + y)
+        if (kind === 'bridge') assert.ok(!has(x, ground + 9))
+      }
+      assert.equal(actor.y, 100)
+    }
+  }
+})
+
+test('A two-legged custom sprite gets two separate supports with open space below the arch', () => {
+  const map = slope(40)
+  const sprite = { colors: { a: '#aaaaff' }, frames: [['aaaaaaaaaaa', 'a.........a']] }
+  const actor = { ...map.entities.get('arrival'), kind: 'arch', data: { hermatic: { sprite } } }
+  const artist = authoredOptions({ ...map.world, entities: [actor] }).art.entityArtists.arrival
+  const { pixels, has } = layer()
+  artist({ pixels, sim: { map, tick: 0 }, palette: palettes.coast, time: 0 }, actor)
+  assert.ok(has(95, 97))
+  for (let y = 97; y < 102; y++) assert.ok(has(105, y))
+  assert.ok(!has(100, 99))
+})
+
+test('An isolated scenery layer can be trimmed at subpixel ground heights without filling voids', () => {
+  const { pixels, has } = layer()
+  const foot = sampleFooting(-2, 2, (x) => (x === 0 ? undefined : 11.4 + Math.abs(x) * 0.3))
+  assert.equal(foot.unsupported, 1)
+  assert.deepEqual(foot.runs, [
+    { x: -2, y: 12, width: 2 },
+    { x: 1, y: 12, width: 2 },
+  ])
+  pixels.rect('ink', -2, 10, 5, 5)
+  trimFooting(pixels.ctx, foot, 15)
+  assert.ok(has(0, 13) && has(-2, 11) && !has(-2, 12) && !has(2, 14))
+  assert.throws(() => sampleFooting(0, 999999, () => 0), RangeError)
+  assert.throws(() => sampleFooting(0, 1, () => NaN), RangeError)
+})
+
+test('Rocks and plants stay rooted at their anchor with plain soil on the downhill side', () => {
+  const map = slope(100)
+  for (const kind of ['tree', 'flower', 'rock']) {
+    const actor = { ...map.entities.get('arrival'), kind }
+    const plan = placeArt(map, actor)
+    assert.equal(plan.level, 100)
+    const colors = []
+    const pixels = new Pixels({
+      fillRect() {
+        colors.push(this.fillStyle)
+      },
+    })
+    drawBase(pixels, palettes.coast, plan)
+    assert.ok(colors.length)
+    assert.deepEqual([...new Set(colors)], [palettes.coast.soil])
+  }
+})
+
+test('An animated facade and its light share one level as the bottom row changes', () => {
+  const map = slope(60)
+  const sprite = {
+    colors: { a: '#aaaaff' },
+    frames: [
+      ['aaaaaaaaaaa', 'a..........'],
+      ['aaaaaaaaaaa', '..........a'],
+    ],
+    ticks: 1,
+  }
+  const actor = {
+    ...map.entities.get('arrival'),
+    kind: 'arch',
+    data: { hermatic: { sprite, light: { color: '#fda765', radius: 10 } } },
+  }
+  const { entityArtists, entityLights } = authoredOptions({ ...map.world, entities: [actor] }).art
+  const artist = entityArtists.arrival
+  const plan = placeArt(map, actor, artist.footingFrames)
+  assert.equal(plan.level, 97)
+  for (const tick of [0, 1]) {
+    const { pixels, has } = layer()
+    const frame = {
+      pixels,
+      sim: { map, tick },
+      palette: palettes.coast,
+      time: 1,
+      camera: { x: 0, y: 0 },
+      quality: 'low',
+    }
+    artist(frame, actor, plan)
+    assert.ok(has(100, 95))
+    assert.ok(!has(100, 97))
+    entityLights.arrival(frame, actor, plan)
+    assert.ok(has(100, 99))
+  }
+})

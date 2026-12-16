@@ -4,6 +4,8 @@ Run `npm run edit` in a generated project, or `npx hermatic edit` in a project w
 
 Select the project name in the header to edit the world ID, seed and spawn. Changing the world ID or seed can invalidate existing game saves.
 
+Studio checks the terrain under built-in scenery and authored sprites. Warnings about unsupported pixels, steep sites or transparent bottom rows are advisory. Check both edges in Playtest or run [world analysis](expedition.md) for a placement report.
+
 ## Build a short quest without JSON
 
 Start in the generated island game. Select a surface or an entity on it, then use **Place from template** in the explorer. Each template creates new records near the center of the preview, leaving existing entities intact. Pick another surface in **Place on** if needed.

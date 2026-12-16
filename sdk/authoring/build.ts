@@ -1,3 +1,4 @@
+import { drawBase, placeArt } from '../art/placement.ts'
 import type { Palette } from '../art/palette.ts'
 import { frameAt } from '../art/pixels.ts'
 import type { RendererOptions } from '../art/index.ts'
@@ -39,21 +40,30 @@ function sprite({ colors, frames, ticks = 12 }: PixelSprite): Artist {
   const keys = Object.entries(colors)
   const ink: Record<string, string> = Object.create(null)
   let last: Palette | undefined
-  return ({ pixels, sim, palette, time }, { x, y, dir }) => {
+  const paint: Artist = (
+    { pixels, sim, palette, time },
+    entity,
+    plan = placeArt(sim.map, entity, frames),
+  ) => {
+    const { x, y, dir } = entity
     if (last !== palette) {
       for (const [key, color] of keys)
         ink[key] = color.startsWith('#') ? color : palette[color as keyof Palette]
       last = palette
     }
     const rows = frameAt(frames, time === 0 ? 0 : sim.tick, ticks)
-    pixels.sprite(rows, ink, x - Math.floor(rows[0].length / 2), y - rows.length, dir === -1)
+    if (plan) drawBase(pixels, palette, plan)
+    const base = plan?.level ?? y
+    pixels.sprite(rows, ink, x - Math.floor(rows[0].length / 2), base - rows.length, dir === -1)
   }
+  paint.footingFrames = frames
+  return paint
 }
 
 function glow({ color, radius, height = 0 }: Glow): Artist {
-  return ({ pixels: { ctx }, camera, quality }, entity) => {
+  return ({ pixels: { ctx }, camera, quality }, entity, plan) => {
     const x = Math.round(entity.x - camera.x)
-    const y = Math.round(entity.y - camera.y - height)
+    const y = Math.round((plan?.level ?? entity.y) - camera.y - height)
     if (quality === 'low') {
       ctx.fillStyle = color + '80'
       ctx.fillRect(x - 2, y - 2, 5, 5)

@@ -40,6 +40,25 @@ Set an outdoor region's `theme` to `coast` (default), `forest`, `dusk` or `alpin
 
 Drawings use the entity's surface anchor. A bridge prop needs a walkable surface. Set up behavior and links in the [world](world.md). Gold arrows mark authored interactions. The current action shows an exclamation or lock. Set `markers: false` for a custom prompt.
 
+## Set scenery on slopes
+
+Built-in structures and authored static props sample the terrain under their whole base. A sill can rise up to 16 pixels above its anchor. The visible foundation follows the slope below it. The simulation, interaction distance and collision surfaces keep their original coordinates. Trees, rocks and flowers stay rooted at the anchor. Bridge decks and rails follow the walkable path and stop at an unconnected end.
+
+Keep opaque pixels at the bottom of a grounded sprite. Animation frames share one sill based on the union of those columns. Leave the space between legs transparent in every frame to keep an arch open. Check [placement warnings](expedition.md) in Studio, CLI analysis or MCP before exporting, especially for steep terrain and overhangs.
+
+For a custom artist, sample the support once per static placement. This example adds a stone base below a 25-pixel-wide wall drawn at the anchor.
+
+```ts
+import { foundation, groundFor, sampleFooting } from '@hermretro/hermatic-engine/art'
+
+const x = Math.round(entity.x)
+const ground = groundFor(frame.sim.map, entity)
+const profile = sampleFooting(x - 12, x + 12, ground)
+foundation(frame.pixels, profile, Math.round(entity.y), frame.palette)
+```
+
+Both endpoints are included. A footprint spans up to 4,096 integer columns. A ground sampler returns a height or `undefined` for air. Only exact endpoint joins on the same region count as continuations. At forks the first matching surface in authored order wins. Missing columns count toward `profile.unsupported` and stay empty. To cut a silhouette into a hillside, paint a private transparent layer in world coordinates and call `trimFooting(ctx, profile, bottom)` before compositing. It clears pixels from each ground contact down to the exclusive bottom and must stay off the main scene.
+
 ## Add your own sprites
 
 A sprite is an array of text rows. Unmapped characters are transparent. Supply an artist for any entity kind, including an existing one. This example paints a two-frame moth centered six pixels above its anchor.

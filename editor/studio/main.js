@@ -1,3 +1,4 @@
+import { inspectSupport } from '../../lib/art/support.js'
 import { createSession } from '../session.js'
 import { compileWorld, validateWorld } from '../../tools/project.mjs'
 import { addItem, inspect } from './inspector.js'
@@ -56,9 +57,28 @@ function explorer(map, region, selected, select, add) {
     [...tree.querySelectorAll('button')].find((node) => node.dataset.item === focused)?.focus()
 }
 
-function diagnostics(doc) {
+function diagnostics({ doc, map }) {
   const issues = find('issues')
   const list = validateWorld(doc)
+  for (const actor of map.entities.values()) {
+    if (list.length >= 100) break
+    const contact = inspectSupport(map, actor)
+    if (!contact) continue
+    const { unsupported, cut, fill, padding } = contact
+    const path = actor.id
+    if (unsupported)
+      list.push({
+        path,
+        message: `${unsupported} unsupported pixels. Move the base onto the surface or extend the path.`,
+      })
+    if (padding && list.length < 100)
+      list.push({
+        path,
+        message: 'The bottom of the sprite is transparent. Check its contact with the ground.',
+      })
+    if ((cut > 16 || fill > 16) && list.length < 100)
+      list.push({ path, message: 'Steep footprint. Check the foundation or level the terrain.' })
+  }
   issues.hidden = !list.length
   issues.querySelector('summary').textContent =
     list.length === 1 ? '1 warning' : list.length + ' warnings'
@@ -227,7 +247,7 @@ async function start() {
       structural,
       structural || key === 'kind' || key === 'name',
     )
-    diagnostics(session.doc)
+    diagnostics(session)
     try {
       session.persist()
     } catch {
@@ -345,7 +365,7 @@ async function start() {
   })
   for (const node of document.querySelectorAll('[data-icon]')) node.prepend(icon(node.dataset.icon))
   render(true)
-  diagnostics(session.doc)
+  diagnostics(session)
 }
 
 start().catch((error) => status(error.message, true))

@@ -7,6 +7,11 @@ import { paletteFor, type Palette } from './palette.ts'
 import { noise, Pixels } from './pixels.ts'
 import { cabin, undergrowth, vista } from './scenery.ts'
 import { terrain } from './terrain.ts'
+import { placeArt, type Placement } from './placement.ts'
+
+export * from './footing.ts'
+export * from './placement.ts'
+export { groundFor, footprint, bearings, inspectSupport } from './support.ts'
 
 export { hero, villager, wildlife } from './actors.ts'
 export { landmark, marker } from './landmarks.ts'
@@ -37,7 +42,9 @@ export interface CameraFrame {
   previous: Readonly<Required<View>> | null
   elapsedTicks: number
 }
-type Artist = (frame: ArtFrame, entity: PlacedEntity) => void
+type Artist = ((frame: ArtFrame, entity: PlacedEntity, placement?: Placement | null) => void) & {
+  footingFrames?: readonly (readonly string[])[]
+}
 
 export interface RendererOptions {
   quality?: Quality
@@ -116,6 +123,16 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
   if (!context) throw Error('Canvas 2D is unavailable')
   const p = new Pixels(context)
   const cache = new ArtCache()
+  let placements = new WeakMap<PlacedEntity, Placement | null>()
+  function placement(map: CompiledWorld, actor: PlacedEntity, paint?: Artist) {
+    if (paint && !paint.footingFrames) return undefined
+    if (actor.kind === 'npc' || actor.kind === 'wildlife') return null
+    const known = placements.get(actor)
+    if (known !== undefined) return known
+    const plan = placeArt(map, actor, paint?.footingFrames)
+    placements.set(actor, plan)
+    return plan
+  }
   const artists = new Map(Object.entries(options.artists ?? {}))
   const entityArtists = new Map(Object.entries(options.entityArtists ?? {}))
   const entityLights = new Map(Object.entries(options.entityLights ?? {}))
@@ -132,6 +149,7 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
     lastTick = undefined
     cachedMap = undefined
     cache.clear()
+    placements = new WeakMap()
   }
   function draw(sim: Simulation) {
     const { player, map, environment } = sim
@@ -203,8 +221,9 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
     isolated(p, () => {
       for (const actor of actors) {
         const paint = entityArtists.get(actor.id) ?? artists.get(actor.kind)
-        if (paint) isolated(p, () => paint(frame, actor))
-        else landmark(world, palette, actor, time, interior, seed, cache)
+        const plan = placement(map, actor, paint)
+        if (paint) isolated(p, () => paint(frame, actor, plan))
+        else landmark(world, palette, actor, time, interior, seed, cache, plan)
       }
       if (night > 0 && night < 1) {
         ctx.globalAlpha = Math.sin(Math.PI * night) * 0.3
@@ -226,16 +245,17 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
         for (const actor of actors) {
           const glow = entityLights.get(actor.id)
           if (glow) {
-            isolated(p, () => glow(frame, actor))
+            isolated(p, () => glow(frame, actor, placements.get(actor)))
             continue
           }
           if (!night || entityArtists.has(actor.id) || artists.has(actor.kind)) continue
           ctx.globalAlpha = night
+          const base = placements.get(actor)?.level ?? actor.y
           const tower = actor.kind === 'tower' || actor.kind === 'beacon'
           if (tower || actor.kind === 'lamp')
-            light(cache, p, actor.x - x, actor.y - y - (tower ? 108 : 40), tower ? 49 : 28)
+            light(cache, p, actor.x - x, base - y - (tower ? 108 : 40), tower ? 49 : 28)
           if (actor.kind === 'house' || (actor.kind === 'door' && !interior))
-            light(cache, p, actor.x - x, actor.y - y - 57, 23)
+            light(cache, p, actor.x - x, base - y - 57, 23)
           if (actor.kind === 'pickup') light(cache, p, actor.x - x, actor.y - y - 16, 11)
           ctx.globalAlpha = 1
         }
@@ -265,7 +285,7 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
             actor.kind === 'checkpoint' ||
             map.connections(actor.id).length
           )
-            marker(world, actor, near, near && !!action?.locked, time)
+            marker(world, actor, near, near && !!action?.locked, time, placements.get(actor)?.level)
         }
     })
   }

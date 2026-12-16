@@ -1,3 +1,4 @@
+import { drawBase, type Placement } from './placement.ts'
 import type { PlacedEntity } from '../world/index.ts'
 import type { ArtCache } from './cache.ts'
 import type { Palette } from './palette.ts'
@@ -124,9 +125,11 @@ export function landmark(
   interior: boolean,
   seed: number,
   cache?: ArtCache,
+  placement?: Placement | null,
 ) {
   const x = Math.round(entity.x),
-    y = Math.round(entity.y)
+    y = placement?.level ?? Math.round(entity.y)
+  if (placement) drawBase(p, c, placement)
   switch (entity.kind) {
     case 'spawn':
       return
@@ -204,6 +207,20 @@ export function landmark(
       for (let j = 0; j < 10; j++) p.rect(j < 3 ? trim : wood, x - 25 + j, y - 10 + j, 50 - 2 * j)
       break
     case 'bridge':
+      if (placement?.deck) {
+        // Draw a continuous walkable deck and a parallel handrail across each grade.
+        for (const run of placement.deck.runs) {
+          p.rect(wood, run.x, run.y - 3, run.width, 6)
+          p.rect(trim, run.x, run.y - 3, run.width)
+          p.rect(wood, run.x, run.y - 12, run.width, 3)
+          for (let dx = -40; dx <= 40; dx += 20) {
+            const start = Math.max(run.x, x + dx)
+            const end = Math.min(run.x + run.width, x + dx + 4)
+            if (end > start) p.rect(ink, start, run.y - 13, end - start, 19)
+          }
+        }
+        break
+      }
       p.rect(wood, x - 42, y - 3, 84, 6)
       p.rect(trim, x - 42, y - 3, 84)
       for (let j = -40; j <= 40; j += 20) p.rect(ink, x + j, y - 13, 4, 19)
@@ -227,9 +244,16 @@ export function landmark(
   }
 }
 
-export function marker(p: Pixels, entity: PlacedEntity, near: boolean, locked: boolean, time: number) {
+export function marker(
+  p: Pixels,
+  entity: PlacedEntity,
+  near: boolean,
+  locked: boolean,
+  time: number,
+  level = entity.y,
+) {
   const x = Math.round(entity.x)
-  const y = Math.round(entity.y - 36 + Math.sin(time * 4) * 2)
+  const y = Math.round(level - 36 + Math.sin(time * 4) * 2)
   const color = locked ? '#ff9874' : near ? '#fffbc6' : gold
   if (near) {
     p.oval(ink, x, y, 8)
