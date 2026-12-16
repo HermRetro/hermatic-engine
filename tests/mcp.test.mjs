@@ -127,7 +127,9 @@ test('Independent stdio and HTTP sessions create, edit, play, restore and export
     (await run(remote, 'project_restore', { ...ref, revision: saved.revision, snapshot })).revision,
     revision,
   )
-  const build = await run(agent, 'game_export', { ...ref, revision })
+  const build = await run(agent, 'game_export', { ...ref, revision, streaming: true })
+  assert.ok(build.stats.startupBytes > 0)
+  assert.equal(build.stats.deferredBytes, 0)
   assert.ok(build.files['index.html'])
   assert.ok(build.compressedBytes < 64000)
 })

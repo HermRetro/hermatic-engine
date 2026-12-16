@@ -127,6 +127,7 @@ export function registerRuntime(tool, store, { simulation: hooks, config, readOn
         name,
         revision,
         wasm: z.boolean().optional(),
+        streaming: z.boolean().optional(),
         target: z.enum(['web', 'portable', 'pwa', 'webview', 'native']).optional(),
       },
       async (args) => {
@@ -139,6 +140,7 @@ export function registerRuntime(tool, store, { simulation: hooks, config, readOn
           const dist = lstatSync(resolve(root, 'dist'), { throwIfNoEntry: false })
           if (dist && !dist.isDirectory()) throw new ProjectError('Expected a regular build directory')
           if (args.target === 'native') {
+            if (args.streaming) throw new ProjectError('Streaming requires a browser export')
             const { exportNative } = await import('../native/export.mjs')
             return {
               ...(await exportNative({
@@ -166,7 +168,8 @@ export function registerRuntime(tool, store, { simulation: hooks, config, readOn
             find: '@hermretro/hermatic-engine/' + part,
             replacement: fileURLToPath(new URL('../../lib/' + part + '/index.js', import.meta.url)),
           }))
-          const { files, wasm } = await exportWeb({
+          const { files, wasm, stats } = await exportWeb({
+            streaming: args.streaming,
             root,
             id: current.world.id,
             target: args.target,
@@ -177,6 +180,7 @@ export function registerRuntime(tool, store, { simulation: hooks, config, readOn
           return {
             files,
             ...(args.wasm ? { wasm } : {}),
+            ...(stats ? { stats } : {}),
             ...payload(files, root, args.target),
             revision: current.revision,
           }

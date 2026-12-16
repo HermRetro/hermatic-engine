@@ -29,7 +29,8 @@ export function portablePage(entry) {
           const script = item.type === 'chunk'
           const type = script ? 'text/javascript' : mime.get(name.split('.').at(-1).toLowerCase())
           if (!type) throw Error('Portable export needs all media inlined. Check ' + name)
-          if (script && (item.imports.length || item.dynamicImports.length))
+          // Rolldown records inlined dynamic imports as references to this bundle.
+          if (script && (item.imports.length || item.dynamicImports.some((path) => path !== name)))
             throw Error('Portable export requires one JavaScript bundle')
           const from = '"./' + name + '"'
           if (!html.includes(from)) throw Error('Unexpected portable asset ' + name)

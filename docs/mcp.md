@@ -110,3 +110,5 @@ The standard project server also exposes the following operations. All except ex
 - After [native setup](native.md), native_capture and native_profile drive the same packaged runtime with a fresh save. game_export accepts native as well as the browser targets. Set wasm to true on web exports to embed Rust traversal in games that import it.
 
 A project-specific adapter defines its own tool list. Call engine_help to see the formats supported by the host.
+
+Set `streaming: true` in `game_export` for [startup and deferred file sizes](web-streaming.md) in the returned `stats`. Put scene imports behind functions to defer their downloads.

@@ -70,3 +70,45 @@ In a game, pass the compiled map to `createStreamer`, call `focus(sim.player.reg
 - `concurrency` defaults to two. Travel preserves any in-flight load still wanted by the new region. Even cancelled requests occupy a slot until settled. Forward the signal to cancellable operations and clean up partially acquired resources if the loader throws. Each successful load transfers one independently owned value. The streamer calls `release` once when dropping it, including late results after travel or disposal.
 - `get(id)` returns `undefined` on a miss. Use an optional synchronous `onLoad(region)` callback for newly loaded assets admitted to the cache, including preloads. Handle loading, release and callback errors in a synchronous `onError` callback. Exceptions in that handler are contained so the other loads and releases continue. The default logs them. Retry a failed active load with another `focus(id)`. A failed preload can retry when it becomes active.
 - `stats()` reports the active ID, resident count, resident bytes, pending requests and queued regions. The cumulative `loads`, `errors` and `evictions` counters include speculative work. `dispose()` cancels outstanding work, clears the cache and safely tolerates repeat calls.
+
+## Loading JavaScript modules on demand
+
+Use `createModuleStream` for a web build that serves separate JavaScript chunks. Keep the loader table small and use literal dynamic imports so the bundler can find each chunk. A static import of the same code from the entry point can bring it into the initial download.
+
+This example expects each room module to export a `draw` function. The caller can continue drawing the current room while waiting for travel and handle a rejected travel promise by offering a retry.
+
+```ts
+import { createModuleStream } from '@hermretro/hermatic-engine/streaming'
+
+type Room = { draw(ctx: CanvasRenderingContext2D): void }
+const rooms = createModuleStream<Room>({
+  bay: () => import('./bay.js'),
+  loft: () => import('./loft.js'),
+})
+
+let current = 'bay'
+await rooms.require([current])
+rooms.warm(['loft'])
+
+let latest = 0
+export async function travel(id: string) {
+  const request = ++latest
+  await rooms.require([id])
+  if (request === latest) current = id
+}
+
+export function draw(ctx: CanvasRenderingContext2D) {
+  rooms.get(current)?.draw(ctx)
+}
+
+export function unmount() {
+  rooms.dispose()
+}
+```
+
+- `warm(ids)` queues speculative work. `require(ids)` promotes queued work ahead of speculative imports and resolves once every requested ID is cached. Both share work for the same ID. Running imports keep their slots. With concurrency above one, speculative imports alone cannot fill the last slot. Each queue preserves request order.
+- `require` rejects on an unknown ID or the first failed attempt. Other imports can still succeed. A failed attempt calls `onError(error, id)` once, including for background work. The default logs the error. An unknown ID in `warm` also goes to this handler. A later call can retry a failed loader, though the browser may cache module failures. Bound and delay automatic retries to avoid looping on a cached rejection.
+- Pass `{ concurrency: 2, timeoutMs: 15_000, onError }` as the second argument to customize the defaults. The timer starts when a loader runs. A timeout frees its slot and the stream ignores any later result. JavaScript imports cannot be cancelled, so the browser may still fetch and evaluate timed-out code. A retry can join that same fetch. Loads count attempts, even when the network request is shared. Keep module initialization free of game state changes.
+- `stats()` counts cached IDs (`resident`), active attempts (`pending`), waiting IDs (`queued`), total attempts (`loads`) and reported failures (`errors`). `get(id)` returns the cached value or `undefined`. `dispose()` rejects outstanding requests, ignores future warm calls and drops cached references. The browser can retain evaluated modules for the page lifetime. Use `createStreamer` for resources that need eviction or a byte budget.
+
+Creating an idle stream touches no browser or timer APIs. Starting imports needs timers and a host that supports the loaders. Keep native and standalone offline builds self-contained by including their code at build time.

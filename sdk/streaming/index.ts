@@ -1,4 +1,5 @@
 import type { CompiledWorld, Region } from '../world/types.ts'
+export { createModuleStream, type ModuleStreamOptions } from './modules.ts'
 
 /** A small directory is sufficient when the region payloads live in separate files. */
 export interface RegionDirectory {

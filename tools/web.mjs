@@ -5,6 +5,7 @@ import { portablePage } from './portable.mjs'
 import { build } from 'vite'
 import { replaceBuild } from './publish-build.mjs'
 import { ProjectError } from './problem.mjs'
+import { streamingOutput, streamingStats } from './web/streaming.mjs'
 
 // A missing-page game can be served at any depth. Root-relative asset URLs
 // keep its scripts, fonts and artwork independent of the requested path.
@@ -17,6 +18,7 @@ export async function exportWeb({
   logLevel,
   alias,
   wasm = false,
+  streaming = false,
   target = 'web',
 }) {
   if (typeof id !== 'string' || !/^[a-z][a-z0-9-]*$/.test(id) || !/^[a-zA-Z0-9_-]+\.html$/.test(entry))
@@ -24,6 +26,7 @@ export async function exportWeb({
   if (!['web', 'portable', 'pwa', 'webview'].includes(target))
     throw new ProjectError('Unknown web export target')
   const portable = target === 'portable'
+  const split = streaming && (target === 'web' || target === 'webview')
   const plugins = portable ? [portablePage(entry)] : []
   let embedded = false
   if (wasm) {
@@ -51,11 +54,11 @@ export async function exportWeb({
         outDir: dist,
         assetsDir,
         sourcemap: false,
-        ...(portable
-          ? { assetsInlineLimit: () => true, cssCodeSplit: false, modulePreload: false }
-          : {}),
+        ...(portable ? { modulePreload: false } : split ? { modulePreload: { polyfill: false } } : {}),
+        ...(portable ? { assetsInlineLimit: () => true, cssCodeSplit: false } : {}),
         rolldownOptions: {
           input: resolve(root, entry),
+          ...(split ? { output: streamingOutput(assetsDir) } : {}),
           ...(portable ? { output: { codeSplitting: false } } : {}),
         },
       },
@@ -67,7 +70,7 @@ export async function exportWeb({
       const bytes = item.type === 'chunk' ? item.code : item.source
       files[name] = createHash('sha256').update(bytes).digest('hex')
     }
-    const manifest = {
+    let manifest = {
       format: 1,
       id,
       entry,
@@ -78,9 +81,12 @@ export async function exportWeb({
     }
     if (target === 'pwa') {
       const { addPwa } = await import('./pwa.mjs')
-      return addPwa({ root: stage, manifest })
+      manifest = await addPwa({ root: stage, manifest })
+    } else {
+      await writeFile(resolve(dist, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n')
     }
-    await writeFile(resolve(dist, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n')
-    return manifest
+    if (!streaming) return manifest
+    const stats = await streamingStats(dist, manifest, split ? output : [])
+    return { ...manifest, stats }
   })
 }

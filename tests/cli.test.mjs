@@ -59,7 +59,9 @@ test('A fresh project is navigable and exports no tools, validation code or hidd
   const failure = run(['playtest', 'mistake.json'], 1)
   assert.equal(failure.details.index, 0)
   assert.equal(failure.details.player.region, 'island')
-  const { files, compressedBytes } = run(['export', 'web'])
+  const { files, compressedBytes, stats } = run(['export', 'web', '--streaming'])
+  assert.ok(stats.startupBytes > 0)
+  assert.equal(stats.deferredBytes, 0)
   assert.ok(compressedBytes < 64000, 'Starter download budget exceeded')
   for (const name of Object.keys(files)) {
     const artifact = readFileSync(join(project, 'dist', name), 'utf8')

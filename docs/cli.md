@@ -38,3 +38,5 @@ Each step has one command. Walk moves on foot to a stationary entity and checks 
 For a trusted browser-compatible JavaScript module exporting `simulation` and `art`, pass `--config game.mjs` to simulation, playtest, capture, profile and editor commands. Import the same hooks in the game's own entry point. Web export builds that entry directly. See [authored data](authoring.md) for creative changes that work without JavaScript.
 
 The [expedition commands](expedition.md) analyze and journey check map structure and simulate playable routes. Use [export native](native.md) after building the engine's Rust player. Browser exports can take --wasm for the optional Rust traversal module.
+
+Pass `--streaming` to `hermatic export web` for [startup and deferred file sizes](web-streaming.md) in the returned `stats`. Put scene imports behind functions to defer their downloads.

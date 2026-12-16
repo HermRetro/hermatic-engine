@@ -26,7 +26,7 @@ const help = {
     'profile [--low] [--phone]',
     'edit',
     'mcp (--project <game-directory> [--config game.mjs | --adapter tools/agent.mjs] | --workspace <directory>) [--read-only] [--http <port>]',
-    'export web|portable|pwa|webview|native [--wasm]',
+    'export web|portable|pwa|webview|native [--wasm] [--streaming]',
   ],
   options:
     'Read ./world.json by default. Pass --world <file> or --config <trusted.mjs> for simulation and art hooks.',
@@ -51,6 +51,7 @@ export async function main() {
       radius: string,
       low: boolean,
       wasm: boolean,
+      streaming: boolean,
       hour: string,
       phone: boolean,
       panorama: boolean,
@@ -84,17 +85,24 @@ export async function main() {
     if (!target || values.world)
       throw Error('Select an export target from the project root with world.json')
     if (target === 'native') {
+      if (values.streaming) throw Error('Streaming requires a browser export')
       const { exportNative } = await import('../native/export.mjs')
       return exportNative({ wasm: values.wasm, id: world.id, world, config: values.config })
     }
     const { exportWeb } = await import('../web.mjs')
-    const { files, wasm } = await exportWeb({
+    const { files, wasm, stats } = await exportWeb({
+      streaming: values.streaming,
       id: world.id,
       target,
       wasm: values.wasm,
       logLevel: 'error',
     })
-    return { files, ...(values.wasm ? { wasm } : {}), ...payload(files, '.', target) }
+    return {
+      files,
+      ...(stats ? { stats } : {}),
+      ...(values.wasm ? { wasm } : {}),
+      ...payload(files, '.', target),
+    }
   }
   const hooks = values.config ? await import(pathToFileURL(resolve(values.config))) : undefined
   const options = projectOptions(world, hooks).simulation
