@@ -4,7 +4,7 @@ export const TILE = 192
 export type Canvas = HTMLCanvasElement | OffscreenCanvas
 type PaintStrip = (p: Pixels, left: number, right: number) => void
 
-function buffer(canvas: Canvas, width: number, height: number) {
+export function buffer(canvas: Canvas, width: number, height: number) {
   if ('ownerDocument' in canvas && canvas.ownerDocument) {
     const image = canvas.ownerDocument.createElement('canvas')
     image.width = width

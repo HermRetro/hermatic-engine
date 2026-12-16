@@ -1,4 +1,6 @@
-import type { Simulation } from '../simulation/index.ts'
+import { passageLayer, type Passage } from './transition.ts'
+export type { TransitionStyle, TransitionFrame, Passage } from './transition.ts'
+import type { Action, Simulation } from '../simulation/index.ts'
 import type { CompiledWorld, PlacedEntity, Region } from '../world/index.ts'
 import { ArtCache, type Canvas } from './cache.ts'
 import { hero } from './actors.ts'
@@ -52,6 +54,7 @@ export interface RendererOptions {
   seed?: number
   palette?: Partial<Palette>
   markers?: boolean
+  passage?: (action: Readonly<Action>, sim: Simulation) => Passage | undefined
   /** Override automatic tracking. Explicit setView positions take priority. */
   camera?: (frame: CameraFrame) => Pick<View, 'x' | 'y'>
   artists?: Record<string, Artist>
@@ -123,6 +126,15 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
   if (!context) throw Error('Canvas 2D is unavailable')
   const p = new Pixels(context)
   const cache = new ArtCache()
+  const transition = passageLayer(canvas)
+  function travel(sim: Simulation, action: Action) {
+    if (free || reduced || action.locked || !action.to || !options.passage) return
+    transition.clear()
+    const source = sim.map.entities.get(action.id)
+    const effect = options.passage(action, sim)
+    if (!source || !effect || camera.region !== source.region) return
+    transition.start(action, effect, sim.tick, source.x - camera.x, source.y - camera.y - 16)
+  }
   let placements = new WeakMap<PlacedEntity, Placement | null>()
   function placement(map: CompiledWorld, actor: PlacedEntity, paint?: Artist) {
     if (paint && !paint.footingFrames) return undefined
@@ -145,7 +157,7 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
   let cachedSize = ''
   let palette: Palette
 
-  function invalidate() {
+  function clearScenery() {
     lastTick = undefined
     cachedMap = undefined
     cache.clear()
@@ -154,14 +166,16 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
   function draw(sim: Simulation) {
     const { player, map, environment } = sim
     const { width, height } = canvas
-    if (!width || !height) return
+    if (!width || !height) return transition.clear()
+    if (cachedMap !== map || (lastTick !== undefined && lastTick > sim.tick)) transition.clear()
+    if (transition.departing(sim.tick)) return isolated(p, () => transition.draw(p, sim.tick, 0, 0))
     const id = free?.region ?? player.region
     const region = map.regions.get(id)
     if (!region) throw Error('Unknown camera region ' + id)
     const { left, top, right, bottom } = region.bounds
     const size = width + '/' + height
     if (cachedMap !== map || id !== camera.region || size !== cachedSize) {
-      invalidate()
+      clearScenery()
       cachedMap = map
       cachedSize = size
       palette = { ...paletteFor(region.theme), ...options.palette }
@@ -288,9 +302,16 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
             marker(world, actor, near, near && !!action?.locked, time, placements.get(actor)?.level)
         }
     })
+    if (options.passage) isolated(p, () => transition.draw(p, sim.tick, player.x - x, player.y - y - 16))
   }
 
+  function invalidate() {
+    transition.clear()
+    clearScenery()
+  }
   return {
+    travel,
+    cancelTravel: transition.clear,
     draw,
     stats: () => cache.stats(),
     get camera(): Readonly<Required<View>> {
@@ -298,6 +319,7 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
     },
     setView(view: View | null) {
       if (view) checkView(view)
+      transition.clear()
       free = view && { ...view }
     },
     worldToScreen(x: number, y: number) {
@@ -311,6 +333,7 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
       quality = value
     },
     setReducedMotion(value: boolean) {
+      if (value) transition.clear()
       reduced = value
     },
     invalidate,

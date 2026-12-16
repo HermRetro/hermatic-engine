@@ -110,7 +110,7 @@ The standard project server also exposes the following operations. All except ex
 - Request art_examples, edit a recipe and use art_capture to inspect the transparent PNG. art_compile returns pixel rows. Use world_edit to apply compatible sprites (up to 32 × 32 per frame) to an entity's data.hermatic.sprite, preserving other fields.
 - story_rehearse accepts a [story](story.md) definition, optional save and a list of steps. Each step has a command and optional context with hour and weather. It stops at the first blocked choice and returns the reason.
 - climate_forecast takes a seed, optional seasonDays and a list of day and hour pairs under times.
-- world_analyze and game_journey inspect content and test discovery routes. See [expeditions](expedition.md).
+- world_analyze checks terrain support, density and routes. Pass optional [design checks](expedition.md#checking-a-design) for custom contacts, water paths and puzzle graphs. Use game_journey to test discovery routes.
 - After [native setup](native.md), native_capture and native_profile drive the same packaged runtime with a fresh save. game_export accepts native as well as the browser targets. Set wasm to true on web exports to embed Rust traversal in games that import it.
 
 A project-specific adapter defines its own tool list. Call engine_help to see the formats supported by the host.

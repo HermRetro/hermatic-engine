@@ -3,6 +3,7 @@ import { defaultRadius } from '../../../lib/world/index.js'
 import { potentialRewards, rewards } from '../../../lib/world/traits.js'
 import { terrainStamp } from '../../../lib/simulation/save.js'
 import { validateWorld } from '../../project.mjs'
+import { checkDesign, missingContacts } from './checks.mjs'
 import { interactive, limit, sample } from './shared.mjs'
 
 function checkPlatforms(map, seams, report) {
@@ -139,9 +140,16 @@ function checkSaves(map, baseline, report) {
 
 function checkDialogue(map, report) {
   const items = new Set(),
-    flags = new Set()
+    flags = new Map(),
+    shared = new Set()
   for (const e of map.entities.values()) {
-    for (const key of potentialRewards(e) ?? []) flags.add(key)
+    for (const key of new Set(potentialRewards(e))) {
+      if (!flags.has(key)) flags.set(key, e.id)
+      else if (!shared.has(key)) {
+        shared.add(key)
+        report('shared-grant', { id: e.id, first: flags.get(key), flag: key }, 'authored')
+      }
+    }
     if (e.kind === 'pickup') {
       for (const key of rewards(e)) items.add(key)
     }
@@ -170,7 +178,15 @@ function checkContent(map, options, gap, report) {
     const support = inspectSupport(map, e)
     if (support) {
       const { id, surface } = e
-      if (support.unsupported) report('unsupported-footprint', { id, surface, ...support })
+      if (support.unsupported) {
+        const contacts = missingContacts(map, e)
+        report('unsupported-footprint', {
+          id,
+          surface,
+          ...support,
+          ...(contacts.length && { contacts }),
+        })
+      }
       if (support.cut > 16 || support.fill > 16) report('steep-footprint', { id, surface, ...support })
       if (support.padding) report('sprite-padding', { id, surface, padding: support.padding })
     }
@@ -203,7 +219,7 @@ function checkContent(map, options, gap, report) {
   return { interactions, gaps: sample(gaps, 12, 8192) }
 }
 
-export function analyze(map, options = {}, { baseline, gap = 480 } = {}) {
+export function analyze(map, options = {}, { baseline, gap = 480, checks } = {}) {
   gap = limit(gap, 'gap', 2_000_000_000)
   const findings = [],
     counts = {}
@@ -217,14 +233,16 @@ export function analyze(map, options = {}, { baseline, gap = 480 } = {}) {
     const id = match && map.world[match[1]][match[2]].id
     report(code, { id, path, message }, 'validator')
   }
+  const density = checkDesign(map, checks, report)
   checkLinks(map, report)
-  checkDialogue(map, report)
   const { interactions, gaps } = checkContent(map, options, gap, report)
+  checkDialogue(map, report)
   return {
     model: 'Static estimates. Verify jumps, drops, time, choices and hooks in simulation.',
     links: map.world.links.length,
     interactions,
     comparedSaves: !!baseline,
+    density,
     counts,
     findings: sample(findings, 64, 32768),
     gap,

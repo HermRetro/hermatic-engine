@@ -385,3 +385,107 @@ test('camera hooks track elapsed simulation ticks and suspend during explicit vi
     [undefined, 0],
   ])
 })
+
+test('doorway covers swap scenes once, ignore locks and respect motion settings', () => {
+  const sim = scene()
+  const canvas = canvas2d()
+  const frames = []
+  const renderer = createRenderer(canvas, {
+    passage: () => ({
+      style: 'door',
+      ticks: 10,
+      paint({ departing, cover, x }) {
+        frames.push([departing, cover, x])
+      },
+    }),
+  })
+  const action = { id: 'start', label: 'Enter', to: 'bell', locked: false }
+  renderer.draw(sim)
+  renderer.travel(sim, { ...action, locked: true })
+  renderer.draw(sim)
+  assert.deepEqual(frames, [])
+  renderer.travel(sim, action)
+  for (let i = 0; i <= 10; i++) {
+    renderer.draw(sim)
+    sim.step({})
+  }
+  assert.equal(frames.length, 10)
+  assert.equal(frames[0][1], 0)
+  assert.equal(frames[4][0], true)
+  assert.equal(frames[5][0], false)
+  assert.equal(frames[5][1], 1)
+  renderer.travel(sim, action)
+  renderer.setReducedMotion(true)
+  renderer.draw(sim)
+  assert.equal(frames.length, 10)
+  renderer.setReducedMotion(false)
+  renderer.travel(sim, action)
+  canvas.width = 481
+  renderer.draw(sim)
+  assert.equal(frames.length, 10)
+  renderer.dispose()
+})
+
+test('invalid passage durations and cancelled transitions never replay the old scene', () => {
+  const sim = scene()
+  let ticks = 1
+  const renderer = createRenderer(canvas2d(), {
+    passage: () => ({ style: 'mist', ticks, paint: () => assert.fail('stale snapshot') }),
+  })
+  const action = { id: 'start', to: 'bell', locked: false, label: 'Enter' }
+  renderer.draw(sim)
+  for (ticks of [0, -1, 82.5, Infinity, NaN]) {
+    renderer.travel(sim, action)
+    renderer.draw(sim)
+  }
+  ticks = 60
+  renderer.travel(sim, action)
+  renderer.cancelTravel()
+  renderer.draw(sim)
+  renderer.dispose()
+})
+
+test('all passage styles paint a full cover at the seam without mutating simulation', () => {
+  const sim = scene()
+  for (const style of ['door', 'cave', 'mist', 'waterfall']) {
+    const canvas = canvas2d()
+    const renderer = createRenderer(canvas, { passage: () => ({ style, ticks: 2, color: '#abcdef' }) })
+    renderer.draw(sim)
+    renderer.travel(sim, { id: 'start', to: 'bell', locked: false, label: 'Enter' })
+    sim.step({})
+    const saved = sim.save()
+    renderer.draw(sim)
+    const covered = new Uint8Array(canvas.width * canvas.height)
+    for (const [color, x, y, w, h] of canvas.commands) {
+      if (color !== '#abcdef') continue
+      for (let v = Math.max(0, y); v < Math.min(canvas.height, y + h); v++)
+        covered.fill(
+          1,
+          v * canvas.width + Math.max(0, x),
+          v * canvas.width + Math.min(canvas.width, x + w),
+        )
+    }
+    assert.ok(covered.every(Boolean), style)
+    assert.deepEqual(sim.save(), saved)
+    renderer.dispose()
+  }
+})
+
+test('skipping over the middle of a passage still covers the scene change', () => {
+  const sim = scene()
+  const frames = []
+  const renderer = createRenderer(canvas2d(), {
+    passage: () => ({ style: 'cave', ticks: 9, paint: ({ cover }) => frames.push(cover) }),
+  })
+  renderer.draw(sim)
+  renderer.travel(sim, { id: 'start', to: 'bell', locked: false, label: 'Enter' })
+  renderer.draw(sim)
+  for (let i = 0; i < 6; i++) sim.step({})
+  renderer.draw(sim)
+  renderer.draw(sim)
+  sim.step({})
+  renderer.draw(sim)
+  assert.deepEqual(frames.slice(0, 3), [0, 1, 1])
+  assert.ok(frames[3] < 1)
+  renderer.dispose()
+})

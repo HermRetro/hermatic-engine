@@ -56,6 +56,7 @@ export function play(canvas: HTMLCanvasElement, simulation: Simulation, options:
   function render(alpha = 1) {
     // A load or teleport between fixed steps must not blend unrelated scenes.
     if (currentX !== player.x || currentY !== player.y || currentRegion !== player.region) {
+      renderer.cancelTravel()
       previousX = currentX = player.x
       previousY = currentY = player.y
       currentRegion = player.region
@@ -71,6 +72,8 @@ export function play(canvas: HTMLCanvasElement, simulation: Simulation, options:
     if (paused || document.hidden || signal.aborted) return
     try {
       const start = performance.now()
+      if (currentX !== player.x || currentY !== player.y || currentRegion !== player.region)
+        renderer.cancelTravel()
       const steps = clock.advance(now)
       input?.poll()
       for (let i = 0; i < steps; i++) {
@@ -94,6 +97,7 @@ export function play(canvas: HTMLCanvasElement, simulation: Simulation, options:
         currentRegion = player.region
         options.onStep?.(tick, { ...buttons })
         if (action) options.onAction?.(action)
+        if (action?.to && !action.locked && !signal.aborted) renderer.travel(simulation, action)
         if (paused || signal.aborted) return
       }
       render(clock.alpha)

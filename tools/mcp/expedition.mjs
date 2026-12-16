@@ -19,16 +19,20 @@ export function registerExpedition(tool, store, { simulation: defaults, workspac
   }
   tool(
     'world_analyze',
-    'Check routes, gates, likely traps, duplicate scenery and quiet stretches. Supply a previous world to flag save risks. Static estimates only.',
+    'Check routes, gates, supports, density and save risks. Optional checks for water paths and puzzle graphs. Static estimates only.',
     {
       ...fields,
+      checks: document
+        .optional()
+        .describe('Optional density, supports, water and puzzles. See engine_help expedition.'),
       baseline: document.optional().describe('Earlier world document for save comparisons.'),
       gap: z.int().positive().max(2_000_000_000).optional(),
     },
     async (args) => {
       const { map, simulation } = await load(args)
       const baseline = args.baseline && compileWorld(bounded(args.baseline))
-      return analyze(map, simulation, { baseline, gap: args.gap })
+      const checks = args.checks && bounded(args.checks)
+      return analyze(map, simulation, { baseline, gap: args.gap, checks })
     },
   )
   tool(

@@ -15,7 +15,7 @@ const help = {
     'create <new-directory>',
     'link <project-directory>',
     'validate [--strict]',
-    'analyze [baseline.json] [--gap N]',
+    'analyze [baseline.json] [--gap N] [--checks file.json]',
     'journey [entity] [--ticks N] [--attempts N]',
     'inspect [region|surface|entity]',
     'query <region> --x N --y N [--radius N]',
@@ -46,6 +46,7 @@ export async function main() {
     options: {
       world: string,
       gap: string,
+      checks: string,
       attempts: string,
       config: string,
       route: string,

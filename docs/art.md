@@ -126,3 +126,25 @@ A new compiled map, region or canvas size clears cached art automatically. Quali
 Create or resume an `AudioContext` in a user gesture, then pass it to `createAudio` from the same module. For example, call `audio.play('pickup', { offset: sourceX - sim.player.x, range: 240, volume: 0.7 })` after collecting an item. Positive offsets pan right. The range defaults to 240 pixels. Volume defaults to 1 and falls linearly with distance.
 
 Cues are `pickup`, `jump`, `step`, `door` and `locked`. Use `audio.play([440, 660, 880])` for a custom melody of up to 64 frequencies in Hz. Call `const stop = audio.loop(decodedBuffer, { volume: 0.15 })` to start ambience and `stop?.()` when leaving the area. All sounds share eight voice slots. A new cue can replace a footstep. An inactive context, an inaudible sound, a full channel list or a disposed helper makes `play` return false or `loop` return null. Devices without stereo panning still get distance attenuation. `audio.dispose()` stops voices and disconnects their nodes. The caller owns the context and closes it when finished.
+
+### Travel through a doorway
+
+Use the same passage hook for keyboard, gamepad and touch. Return an effect only for links that should animate. Choose the style from the source entity, the destination or game state.
+
+```js
+play(canvas, sim, {
+  art: {
+    passage(action, game) {
+      const kind = game.map.entities.get(action.id)?.kind
+      if (kind === 'door') return { style: 'door', ticks: 64 }
+      if (kind === 'tunnel') return { style: 'cave', ticks: 82 }
+      if (kind === 'falls') return { style: 'waterfall', color: '#285573' }
+      return { style: 'mist' }
+    },
+  },
+})
+```
+
+The standalone renderer accepts `renderer.travel(sim, action)` immediately after a successful step, before the destination draw. The player does this automatically. One temporary pixel buffer holds the departing frame. It is released on completion, resize, free-camera selection, reduced motion or invalidation. Call `invalidate()` after an external save restore. No animation runs without a buffer or with reduced motion enabled. Travel commits immediately and gameplay continues.
+
+For custom art supply `paint({ pixels, action, progress, cover, departing, x, y })` on the effect. Paint in screen pixels around the supplied departure or arrival point. Cover is zero at the ends and one at the change of scene. Keep the painter free of game-state mutations. The duration defaults to 60 ticks at 120 Hz.
