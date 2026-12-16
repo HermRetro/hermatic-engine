@@ -1,6 +1,7 @@
 import { passageLayer, type Passage } from './transition.ts'
 export type { TransitionStyle, TransitionFrame, Passage } from './transition.ts'
 import type { Action, Simulation } from '../simulation/index.ts'
+import type { Animal, EcologyFrame, Plant } from '../ecology/types.ts'
 import {
   heightAt,
   type Bounds,
@@ -11,6 +12,7 @@ import {
 } from '../world/index.ts'
 import { ArtCache, type Canvas } from './cache.ts'
 import { hero } from './actors.ts'
+import { critter, prints, shrub, snowcap, snowfall } from './ecology.ts'
 import { landmark, marker } from './landmarks.ts'
 import { paletteFor, type Palette } from './palette.ts'
 import { noise, Pixels } from './pixels.ts'
@@ -44,6 +46,8 @@ export interface ArtFrame {
   quality: Quality
   /** Ambient seconds. Held at zero for reduced motion. */
   time: number
+  /** The season, ground cover, plants, animals and tracks in view, when the game has an ecology. */
+  ecology?: EcologyFrame
 }
 export interface CameraFrame {
   sim: Simulation
@@ -70,6 +74,10 @@ export interface RendererOptions {
   entityArtists?: Record<string, Artist>
   /** Draw a single actor's light after the night overlay, replacing its default glow. */
   entityLights?: Record<string, Artist>
+  /** Draw the plants of an ecology by species, in place of the built-in shrub. */
+  flora?: Record<string, (frame: ArtFrame, plant: Plant) => void>
+  /** Draw the animals of an ecology by species, in place of the built-in hare. */
+  fauna?: Record<string, (frame: ArtFrame, animal: Animal) => void>
   hero?: (frame: ArtFrame) => void
   background?: (frame: ArtFrame) => void
   foreground?: (frame: ArtFrame) => void
@@ -250,7 +258,20 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
     lastTick = free ? undefined : sim.tick
     const time = reduced ? 0 : sim.tick / 120
     const world = new Pixels(p.ctx, x, y)
-    const frame: ArtFrame = { pixels: world, sim, region, camera, palette, quality, time }
+    const life = sim.ecology?.sample(
+      { left: x - 24, top: y - 24, right: x + width + 24, bottom: y + height + 24 },
+      id,
+    )
+    const frame: ArtFrame = {
+      pixels: world,
+      sim,
+      region,
+      camera,
+      palette,
+      quality,
+      time,
+      ecology: life,
+    }
     const seed = options.seed ?? map.world.seed
     const { hour, tide } = environment
     const naturalNight = hour < 6 || hour >= 18
@@ -290,12 +311,27 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
     }
     if (options.background) isolated(p, () => options.background!(frame))
     terrain(p, cache, map, region, palette, seed, x, y, high)
+    const seen = { left: x, top: y, right: x + width, bottom: y + height }
     isolated(p, () => {
+      if (life) {
+        if (!interior && life.climate.snow > 0.04) snowcap(world, map, id, seen, life.climate.snow, seed)
+        prints(world, life.tracks)
+        for (const plant of life.flora) {
+          const paint = options.flora?.[plant.species]
+          if (paint) isolated(p, () => paint(frame, plant))
+          else shrub(world, palette, plant)
+        }
+      }
       for (const actor of actors) {
         const paint = entityArtists.get(actor.id) ?? artists.get(actor.kind)
         const plan = placement(map, actor, paint)
         if (paint) isolated(p, () => paint(frame, actor, plan))
         else landmark(world, palette, actor, time, interior, seed, cache, plan)
+      }
+      for (const animal of life?.fauna ?? []) {
+        const paint = options.fauna?.[animal.species]
+        if (paint) isolated(p, () => paint(frame, animal))
+        else critter(world, animal, time)
       }
       if (night > 0 && night < 1) {
         ctx.globalAlpha = Math.sin(Math.PI * night) * 0.3
@@ -336,9 +372,8 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
         if (options.hero) isolated(p, () => options.hero!(frame))
         else hero(world, sim, reduced ? 0 : sim.tick)
       }
-      const view = { left: x, top: y, right: x + width, bottom: y + height }
-      for (const volume of map.volumesIn(id, view))
-        if (volume.kind === 'water') pool(world, map, volume, view, time, palette)
+      for (const volume of map.volumesIn(id, seen))
+        if (volume.kind === 'water') pool(world, map, volume, seen, time, palette)
       if (high && !interior && y + height >= bottom - 36) {
         cache.paint(p, 'plants', Math.round(x * 1.25), bottom - y - 40, 40, (b, l, r) =>
           undergrowth(b, palette, l, r, seed),
@@ -350,6 +385,7 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
         weather(p, time, seed, high)
         ctx.globalAlpha = 1
       }
+      if (life && !interior && life.climate.snowIntensity > 0) snowfall(p, life, time, seed, high)
       if (options.markers !== false)
         for (const actor of actors) {
           const near = action?.id === actor.id
@@ -363,6 +399,12 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
           )
             marker(world, actor, near, near && !!action?.locked, time, placements.get(actor)?.level)
         }
+      // An ecology prompt points at the plant, animal or habitat it would tend.
+      if (action?.ecology && life && options.markers !== false) {
+        const { id } = action
+        const target = [...life.flora, ...life.fauna, ...life.habitats].find((item) => item.id === id)
+        if (target) marker(world, target, true, false, time, target.y + 14)
+      }
     })
     if (options.passage) isolated(p, () => transition.draw(p, sim.tick, player.x - x, player.y - y - 16))
   }

@@ -44,7 +44,7 @@ Renaming an ID updates references to its region, surface, spawn or link endpoint
 
 The editor listens on 127.0.0.1 and serves a fixed set of bundled assets and the root world file. It accepts same-origin JSON saves for that regular file only, with a 4 MiB limit on the formatted map. The editor and its save endpoint stay out of the game export.
 
-For custom art or behavior, run `npx hermatic edit --config ./game.mjs` with a **trusted browser-compatible module** exporting `art` and/or `simulation` options and an optional `story` definition. In a playtest, number keys answer a conversation and 0 leaves it. The module runs in the editor page. Restart Studio to rebuild it after editing the module. Project Vite configuration and environment files are ignored.
+For custom art or behavior, run `npx hermatic edit --config ./game.mjs` with a **trusted browser-compatible module** exporting `art` and/or `simulation` options and optional `story` and `ecology` definitions. In a playtest, number keys answer a conversation and 0 leaves it. The module runs in the editor page. Restart Studio to rebuild it after editing the module. Project Vite configuration and environment files are ignored.
 
 For example, save the following in `game.mjs` and open Studio with the command above. Set an entity's Kind to `guide` and Custom data to `{"hint":"Follow the path"}`. Select **Play here** to see its prompt. Import the same options in your game to use that behavior outside Studio.
 

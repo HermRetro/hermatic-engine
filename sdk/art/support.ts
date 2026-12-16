@@ -129,7 +129,7 @@ export function footprint(kind: string, interior: boolean): Bearing | undefined 
   }
 }
 
-const ungrounded = new Set(['pickup', 'crystal', 'spawn', 'npc', 'wildlife', 'boat'])
+const ungrounded = new Set(['pickup', 'crystal', 'spawn', 'habitat', 'npc', 'wildlife', 'boat'])
 
 function spriteOf(entity: PlacedEntity) {
   return (entity.data?.hermatic as AuthoredData | undefined)?.sprite

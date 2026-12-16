@@ -54,12 +54,13 @@ The returned shell exposes `simulation`, `say`, `save()`, `pause()` and `dispose
 | `start`     | `true`               | Use `false` to begin at once from your own menu. Sound then starts off |
 | `gamepad`   | Standard mapping     | The same [gamepad options](controls.md) as the player, or `false`      |
 | `story`     | None                 | A [story definition](story.md) to run, show and save                   |
+| `ecology`   | None                 | [Seasons and habitats](ecology.md) to run, draw and save               |
 | `objective` | The current quest    | One line under the place name, read every frame                        |
 | `hint`      | None                 | One paragraph in the pause menu, read when it opens                    |
 
 ## Saves
 
-The stored document is `{ "format": 1, "simulation": … }` holding one [simulation save](simulation.md), which includes the story's progress. The simulation recovers the player's position after terrain or movement changes. A document it still cannot read moves to `<key>.unreadable` and the game starts again with a message. The sound preference lives at `<key>.sound`. Change the key when a new release must not resume old progress. Local files and private windows may share or discard storage, so a hosted game or [installed app](pwa.md) is the reliable place for progress.
+The stored document is `{ "format": 1, "simulation": … }` holding one [simulation save](simulation.md), which includes the progress of the story and the ecology. The simulation recovers the player's position after terrain or movement changes. A document it still cannot read moves to `<key>.unreadable` and the game starts again with a message. The sound preference lives at `<key>.sound`. Change the key when a new release must not resume old progress. Local files and private windows may share or discard storage, so a hosted game or [installed app](pwa.md) is the reliable place for progress.
 
 ## Restyle
 

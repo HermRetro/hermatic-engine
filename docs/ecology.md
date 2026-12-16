@@ -1,6 +1,33 @@
 # Seasons and habitats
 
-Use `@hermretro/hermatic-engine/ecology` with a [compiled world](world.md) and its [simulation](simulation.md). The simulation owns the clock. Pass `ecology.climate` to `createSimulation` so weather gates and the scene agree, then sample the scene whenever you draw. Waiting, setting the hour and loading a save all work without a second update loop.
+An ecology gives a world seasons, weather, plants that flower and fruit, animals that keep hours and migrate, and habitats the player can restore. Give its options to the game and the simulation runs it: the climate sets the weather, nearby care becomes a prompt, and progress is saved with the rest.
+
+```js
+import { mount } from '@hermretro/hermatic-engine/shell'
+import world from './world.json'
+
+mount(document.querySelector('main'), world, {
+  ecology: {
+    seasonDays: 5,
+    habitats: [
+      { id: 'pool', degraded: true, flora: [{ id: 'bush', species: 'bramble', fruit: 'spring' }] },
+      { id: 'den' },
+    ],
+    fauna: [{ id: 'pip', species: 'hare', home: 'pool', migration: { winter: 'den' } }],
+  },
+  onAction(action, shell) {
+    if (action.ecology === 'harvest') shell.say('A handful of berries.')
+  },
+})
+```
+
+- Anchor each habitat to a world entity of kind `habitat`, which draws nothing itself. The [renderer](art.md#seasons-and-wildlife) draws the snow, plants, animals and tracks, and takes your own art by species.
+- When no entity prompt is in reach, the nearest care is offered as `Restore`, `Pick` or `Feed`. The used action carries `ecology` with the kind and the ID of the habitat, plant or animal, and an `ecology` event follows. Rewards are the game's to give, in `onAction`.
+- `sim.ecology.sample(bounds, region)` returns the scene described below. A `climate` option of your own still overrides the weather.
+- The simulation save holds the ecology's snapshot in `ecology`. A save from before the game had an ecology leaves every habitat as authored.
+- Outside the shell, pass the same options as `ecology` to `projectOptions` or `createSimulation`, or export `ecology` from the module given to `--config`.
+
+The rest of this page describes the model and the standalone `createEcology`, which a custom host drives itself with a [compiled world](world.md) and its [simulation](simulation.md). The simulation owns the clock. Pass `ecology.climate` to `createSimulation` so weather gates and the scene agree, then sample the scene whenever you draw. Waiting, setting the hour and loading a save all work without a second update loop.
 
 ## A berry patch and a winter refuge
 
@@ -57,7 +84,7 @@ const scene = ecology.sample(sim, bounds)
 console.log(scene.flora[0].stage, scene.fauna[0].activity) // fruit alert
 ```
 
-Use unique IDs across all habitats, plants and animals. Plant `x` is an absolute world coordinate inside the habitat and defaults to the anchor. The game chooses the species names and supplies art, sounds, costs and rewards. Ecology leaves map geometry, movement and inventory alone.
+Use unique IDs across all habitats, plants and animals. Plant `x` is an absolute world coordinate inside the habitat and defaults to the anchor. The game chooses the species names and supplies sounds, costs and rewards, and can replace the built-in art. Ecology leaves map geometry, movement and inventory alone.
 
 ## Reading a scene
 

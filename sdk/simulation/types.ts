@@ -2,6 +2,7 @@ import type { Movement } from '../../engine/physics/collision.js'
 export type { Movement } from '../../engine/physics/collision.js'
 import type { Bounds, CompiledWorld, PlacedEntity } from '../world/types.ts'
 import type { Story, StoryCommand, StoryDefinition, StorySave } from '../story/types.ts'
+import type { EcologyAction, EcologyFrame, EcologyOptions, EcologySave } from '../ecology/types.ts'
 
 export const HZ = 120
 
@@ -57,8 +58,11 @@ export interface Effect {
 }
 
 export interface Action extends Effect {
+  /** An entity, or the habitat, plant or animal of an ecology action. */
   id: string
   locked: boolean
+  /** Set when the action tends the ecology. */
+  ecology?: EcologyAction['kind']
 }
 
 /** A command an entity can start. Replies and leaving arrive as input. */
@@ -85,6 +89,7 @@ export type SimulationEvent =
   | { type: 'region'; tick: number; from: string; to: string }
   | { type: 'hour'; tick: number; hour: number }
   | { type: 'story'; tick: number; command: StoryCommand }
+  | { type: 'ecology'; tick: number; kind: EcologyAction['kind']; id: string }
 
 export interface SimulationOptions {
   climate?: (environment: Readonly<Environment>) => Partial<Climate>
@@ -92,6 +97,8 @@ export interface SimulationOptions {
   migrateSave?: (data: unknown) => unknown
   /** Quests, conversations and counted items that the simulation runs and saves. */
   story?: StoryDefinition
+  /** Seasons, habitats, plants and animals. Its climate drives the weather unless `climate` is given. */
+  ecology?: EcologyOptions
   entityBehaviors?: Record<string, Behavior>
   hour?: number
   daySeconds?: number
@@ -112,6 +119,7 @@ export interface SimulationSave {
   flags: string[]
   inventory: string[]
   story?: StorySave
+  ecology?: EcologySave
 }
 
 export interface Simulation {
@@ -122,6 +130,10 @@ export interface Simulation {
   readonly flags: ReadonlySet<string>
   readonly inventory: ReadonlySet<string>
   readonly story?: StoryView
+  readonly ecology?: {
+    /** The season, ground cover, plants, animals and tracks within world bounds. */
+    sample(bounds: Bounds, region?: string): EcologyFrame
+  }
   actors(bounds: Bounds, region?: string): PlacedEntity[]
   action(): Action | null
   step(input: Input): Action | null

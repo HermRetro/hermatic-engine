@@ -407,3 +407,58 @@ mount(document.querySelector('main'), world, {
   assert.equal(await page.locator('.hm-items').textContent(), 'Carrying 2 × daisy')
   assert.deepEqual(errors, [])
 })
+
+test(`the shell offers and saves an ecology's care (${engine})`, async (t) => {
+  const { dist, manifest } = await starter(
+    t,
+    undefined,
+    `import { mount } from '@hermretro/hermatic-engine/shell'
+import world from './world.json'
+
+world.entities.find((entity) => entity.id === 'daisies').kind = 'habitat'
+mount(document.querySelector('main'), world, {
+  start: false,
+  ecology: { habitats: [{ id: 'daisies', degraded: true, flora: [{ id: 'rose', species: 'rose' }] }] },
+})
+`,
+  )
+  const browser = await { chromium, firefox, webkit }[engine].launch({
+    executablePath: process.env.BROWSER_EXECUTABLE_PATH,
+  })
+  t.after(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' })
+  page.setDefaultTimeout(5000)
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  const url = 'https://game.test/'
+  await page.route('**/*', (route) => {
+    const request = new URL(route.request().url())
+    const name = request.href === url ? manifest.entry : request.pathname.slice(1)
+    return Object.hasOwn(manifest.files, name)
+      ? route.fulfill({ path: join(dist, name) })
+      : route.abort()
+  })
+  await page.clock.install({ time: new Date('2025-01-01T00:00:00Z') })
+  await page.clock.pauseAt(new Date('2025-01-01T00:01:00Z'))
+  await page.goto(url)
+  await page.clock.runFor(32)
+  const action = page.locator('.hm-action')
+  assert.equal(await action.isVisible(), false)
+  await page.keyboard.down('ArrowLeft')
+  await page.clock.runFor(176)
+  await page.keyboard.up('ArrowLeft')
+  await page.clock.runFor(64)
+  assert.equal(await page.locator('.hm-prompt').textContent(), 'Restore')
+  await page.keyboard.press('KeyE')
+  await page.clock.runFor(32)
+  assert.equal(await action.isVisible(), false)
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('first-light.save.v1')))
+  assert.deepEqual(
+    saved.simulation.ecology.changes.map(([id]) => id),
+    ['daisies'],
+  )
+  await page.reload()
+  await page.clock.runFor(64)
+  assert.equal(await action.isVisible(), false)
+  assert.deepEqual(errors, [])
+})

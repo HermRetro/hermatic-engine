@@ -5,6 +5,7 @@ import type { RendererOptions } from '../art/index.ts'
 import type { Behavior, Effect, SimulationOptions, StoryStart } from '../simulation/types.ts'
 import { createStory } from '../story/index.ts'
 import type { StoryBlock, StoryDefinition } from '../story/types.ts'
+import type { EcologyOptions } from '../ecology/types.ts'
 import type { World } from '../world/types.ts'
 
 export interface PixelSprite {
@@ -152,7 +153,12 @@ export function buildAuthoredOptions(world: World) {
 /** Combine authored data with trusted game hooks. Explicit project hooks win on conflicts. */
 export function projectOptions(
   world: World,
-  project: { art?: RendererOptions; simulation?: SimulationOptions; story?: StoryDefinition } = {},
+  project: {
+    art?: RendererOptions
+    simulation?: SimulationOptions
+    story?: StoryDefinition
+    ecology?: EcologyOptions
+  } = {},
 ) {
   const { art, simulation } = buildAuthoredOptions(world)
   if (project.story) {
@@ -163,6 +169,7 @@ export function projectOptions(
           throw Error(id + ' offers the unknown story ' + command.type + ' ' + command.id)
     simulation.story = project.story
   }
+  if (project.ecology) simulation.ecology = project.ecology
   if (!project.art && !project.simulation) return { art, simulation }
   return {
     art: {

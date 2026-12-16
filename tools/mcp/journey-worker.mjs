@@ -5,10 +5,10 @@ import { compileWorld } from '../project.mjs'
 import { ProjectError } from '../problem.mjs'
 
 // A long input search must not block the other clients of a shared host.
-const { world, story, options } = workerData
+const { world, story, ecology, options } = workerData
 try {
   parentPort.postMessage({
-    result: journey(compileWorld(world), projectOptions(world, { story }).simulation, options),
+    result: journey(compileWorld(world), projectOptions(world, { story, ecology }).simulation, options),
   })
 } catch (error) {
   if (!(error instanceof ProjectError)) throw error

@@ -4,20 +4,23 @@ import { population } from './actors.ts'
 import { calendar } from './environment.ts'
 import { at, motion } from './motion.ts'
 import { readSave, terrainStamp, tuningStamp } from './save.ts'
+import { createEcology } from '../ecology/index.ts'
 import { createStory } from '../story/index.ts'
 import type { StoryCommand } from '../story/types.ts'
-import type { Input, Simulation, SimulationOptions } from './types.ts'
+import type { Action, Input, Simulation, SimulationOptions } from './types.ts'
 
 export { HZ } from './types.ts'
 export type * from './types.ts'
 
 const idle: Input = {}
+const tending = { restore: 'Restore', harvest: 'Pick', feed: 'Feed' }
 
 export function createSimulation(map: CompiledWorld, options: SimulationOptions = {}): Simulation {
+  const ecology = options.ecology && createEcology(map, options.ecology)
   const { environment, setHour, update, waitTicks } = calendar(
     map.world.seed,
     options.daySeconds,
-    options.climate,
+    options.climate ?? ecology?.climate,
   )
   const { move, movement, settle } = motion(map, options.movement)
   let tick = 0
@@ -32,6 +35,7 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
   const emit = options.onEvent
   const story = options.story && createStory(options.story)
   const opening = story?.save()
+  const untouched = ecology?.save()
   const told = new Set<string>()
   let talking = false
   const context = { player, flags, inventory, environment, story }
@@ -56,9 +60,12 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
     talking = conversation !== null
   }
 
-  function action() {
+  // An entity's prompt comes first. Then the nearest habitat, plant or animal that needs tending.
+  function action(): Action | null {
     if (!player.ground || talking) return null
-    return resolve(nearby(player.region, player.x, player.x, tick), context, checkpoint)
+    const near = resolve(nearby(player.region, player.x, player.x, tick), context, checkpoint)
+    const care = near ? null : ecology?.action(self)
+    return care ? { id: care.id, label: tending[care.kind], locked: false, ecology: care.kind } : near
   }
 
   function respawn() {
@@ -66,13 +73,14 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
     settle(player)
   }
 
-  return {
+  const self: Simulation = {
     map,
     player,
     flags,
     inventory,
     environment,
     story,
+    ecology: ecology && { sample: (bounds, region) => ecology.sample(self, bounds, region) },
     action,
     get tick() {
       return tick
@@ -103,6 +111,7 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
       // The story sees the same hour and weather as the prompt.
       const heard = command && story?.act(command, environment).ok
       if (heard) reflect()
+      if (effect?.ecology) ecology!.interact(self, effect.id)
       update(clock + wait + 1)
       if (effect) {
         for (const key of effect.grants ?? []) flags.add(key)
@@ -110,7 +119,7 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
           inventory.add(item)
           flags.add(item)
         }
-        if (map.entities.get(effect.id)!.kind === 'checkpoint') checkpoint = effect.id
+        if (map.entities.get(effect.id)?.kind === 'checkpoint') checkpoint = effect.id
       }
       let event: 'jump' | 'land' | 'respawn' | 'splash' | undefined
       if (effect?.to) {
@@ -135,6 +144,7 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
       if (previousRegion !== player.region)
         emit?.({ type: 'region', tick, from: previousRegion, to: player.region })
       if (heard) emit?.({ type: 'story', tick, command: command! })
+      if (effect?.ecology) emit?.({ type: 'ecology', tick, kind: effect.ecology, id: effect.id })
       return attempt
     },
     save() {
@@ -151,12 +161,20 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
         flags: [...flags].filter((key) => !told.has(key)),
         inventory: [...inventory].filter((key) => !told.has(key)),
         ...(story && { story: story.save() }),
+        ...(ecology && { ecology: ecology.save() }),
       }
     },
     load(data) {
       const save = readSave(map, movement, options.migrateSave ? options.migrateSave(data) : data)
-      // The story checks its part before replacing any progress. An older save starts it afresh.
+      // Each part checks itself before replacing any progress. An older save starts it afresh.
+      const chapter = story?.save()
       story?.load(save.story ?? opening)
+      try {
+        ecology?.load(save.ecology ?? untouched)
+      } catch (error) {
+        story?.load(chapter)
+        throw error
+      }
       update(save.clock)
       tick = save.tick
       clock = save.clock
@@ -171,4 +189,5 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
       if (story) reflect()
     },
   }
+  return self
 }

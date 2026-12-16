@@ -14,6 +14,7 @@ import { compileWorld } from '../../tools/project.mjs'
 import grove from '../../tools/library/templates/grove.json' with { type: 'json' }
 import starter from '../../tools/starter/world.json' with { type: 'json' }
 import { basin, gallery, showcase } from '../support/gallery.mjs'
+import { ecology, meadow } from '../support/meadow.mjs'
 import { comparePixels, decodePng } from '../support/png.mjs'
 
 const lib = (part) =>
@@ -27,10 +28,19 @@ const scenes = {
   'desert dunes': { world: showcase('desert', 'dunes') },
   'a cave': { world: showcase('coast', 'cave', 'interior') },
   'blocks and a pool': { world: basin('forest', 'woods') },
+  'a snowy meadow': {
+    world: meadow('alpine', 'peaks'),
+    settings: { ecology },
+    config: fileURLToPath(new URL('../support/meadow.mjs', import.meta.url)),
+    days: 3,
+    hour: 9,
+  },
 }
 
 // The same renderer runs on both hosts. Only gradient rounding may differ.
-for (const [name, { world, hour, view, panorama }] of Object.entries(scenes)) {
+for (const [name, { world, hour, view, panorama, settings, config, days = 0 }] of Object.entries(
+  scenes,
+)) {
   test('The native player and a browser draw ' + name + ' alike', async (t) => {
     const dir = mkdtempSync(join(tmpdir(), 'hermatic-parity-'))
     t.after(() => rmSync(dir, { recursive: true }))
@@ -42,8 +52,9 @@ for (const [name, { world, hour, view, panorama }] of Object.entries(scenes)) {
       import { projectOptions } from ${lib('authoring')}
       const world = ${JSON.stringify(world)}
       export default function create({ canvas }) {
-        const options = projectOptions(world)
+        const options = projectOptions(world, ${JSON.stringify(settings ?? {})})
         const sim = createSimulation(buildWorld(world), options.simulation)
+        for (let day = 0; day < ${days}; day++) sim.step({ waitHours: 24 })
         ${hour === undefined ? '' : 'sim.setHour(' + hour + ')'}
         const renderer = createRenderer(canvas, options.art)
         ${view ? 'renderer.setView(' + JSON.stringify(view) + ')' : ''}
@@ -55,9 +66,10 @@ for (const [name, { world, hour, view, panorama }] of Object.entries(scenes)) {
     const width = panorama ? 1920 : 480
     writeFileSync(game, await bundleGame({ root: dir, id: 'parity', entry: 'scene.mjs', width }))
     execFileSync(installedPlayer(), ['--game', game, '--capture', frame])
-    const sim = createSimulation(compileWorld(world), projectOptions(world).simulation)
+    const sim = createSimulation(compileWorld(world), projectOptions(world, settings).simulation)
+    for (let day = 0; day < days; day++) sim.step({ waitHours: 24 })
     if (hour !== undefined) sim.setHour(hour)
-    const browser = Buffer.from(await renderFrame(sim, { ...view, panorama }), 'base64')
+    const browser = Buffer.from(await renderFrame(sim, { ...view, panorama, config }), 'base64')
     const { different, worst } = comparePixels(decodePng(readFileSync(frame)), decodePng(browser), 4)
     assert.equal(different, 0, different + ' pixels differ by up to ' + worst)
   })

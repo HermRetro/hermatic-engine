@@ -32,9 +32,9 @@ export function registerRuntime(tool, store, options) {
     return compileWorld(world)
   }
   async function replay(args) {
-    const { simulation: hooks, story, config } = await settings(args.name)
+    const { simulation: hooks, story, ecology, config } = await settings(args.name)
     const map = args.world ? compileWorld(bounded(args.world)) : await load(args.name)
-    const { simulation } = projectOptions(map.world, { simulation: hooks, story })
+    const { simulation } = projectOptions(map.world, { simulation: hooks, story, ecology })
     const { sim, events } = args.steps
       ? runScenario(map, args.steps, simulation)
       : { sim: createSimulation(map, simulation), events: [] }
@@ -72,9 +72,13 @@ export function registerRuntime(tool, store, options) {
     'Find a replayable walking route to an entity, including prerequisites and doors. Use game_playtest for jumps or timed gates.',
     { name, world: draft, target: z.string() },
     async ({ name, target, world }) => {
-      const { simulation: hooks, story } = await settings(name)
+      const { simulation: hooks, story, ecology } = await settings(name)
       const map = world ? compileWorld(bounded(world)) : await load(name)
-      return explore(map, target, projectOptions(map.world, { simulation: hooks, story }).simulation)
+      return explore(
+        map,
+        target,
+        projectOptions(map.world, { simulation: hooks, story, ecology }).simulation,
+      )
     },
   )
   tool(
@@ -111,11 +115,11 @@ export function registerRuntime(tool, store, options) {
     'Measure CPU simulation time on this host. Rendering excluded.',
     { name, world: draft, seconds: z.number().int().min(1).max(600).optional() },
     async (args) => {
-      const { simulation: hooks, story } = await settings(args.name)
+      const { simulation: hooks, story, ecology } = await settings(args.name)
       const map = args.world ? compileWorld(bounded(args.world)) : await load(args.name)
       return measure(
         map,
-        projectOptions(map.world, { simulation: hooks, story }).simulation,
+        projectOptions(map.world, { simulation: hooks, story, ecology }).simulation,
         args.seconds,
       )
     },

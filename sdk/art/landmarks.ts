@@ -304,6 +304,8 @@ export function landmark(
   if (placement) drawBase(p, c, placement)
   switch (entity.kind) {
     case 'spawn':
+    // An ecology draws what lives at its anchor.
+    case 'habitat':
       return
     case 'house':
     case 'door':
@@ -472,7 +474,7 @@ export function landmark(
 
 export function marker(
   p: Pixels,
-  entity: PlacedEntity,
+  entity: Pick<PlacedEntity, 'x' | 'y'>,
   near: boolean,
   locked: boolean,
   time: number,

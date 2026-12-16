@@ -28,6 +28,7 @@ const kinds = new Set([
   'ruin',
   'tent',
   'campfire',
+  'habitat',
   'cactus',
   'statue',
   'mushroom',

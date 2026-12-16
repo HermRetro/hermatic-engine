@@ -133,7 +133,8 @@ export function readSave(map: CompiledWorld, movement: Movement, data: unknown):
     player: body ?? at(map.entities.get(checkpoint)!),
     flags,
     inventory,
-    // The story reads its own part.
+    // The story and the ecology read their own parts.
     story: (data as SimulationSave).story,
+    ecology: (data as SimulationSave).ecology,
   }
 }

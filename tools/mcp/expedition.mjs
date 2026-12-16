@@ -12,10 +12,10 @@ export function registerExpedition(tool, store, { workspace, ...defaults } = {})
     world: document.optional().describe('Candidate world to inspect without saving.'),
   }
   async function load({ name, world }) {
-    const { simulation: hooks, story } = store.settings ? await store.settings(name) : defaults
+    const { simulation: hooks, story, ecology } = store.settings ? await store.settings(name) : defaults
     const map = compileWorld(world ? bounded(world) : (await store.read(name)).world)
-    const { simulation } = projectOptions(map.world, { simulation: hooks, story })
-    return { map, simulation, hooks, story }
+    const { simulation } = projectOptions(map.world, { simulation: hooks, story, ecology })
+    return { map, simulation, hooks, story, ecology }
   }
   tool(
     'world_analyze',
@@ -45,13 +45,13 @@ export function registerExpedition(tool, store, { workspace, ...defaults } = {})
       attempts: z.int().min(1).max(256).optional(),
     },
     async (args) => {
-      const { map, simulation, hooks, story } = await load(args)
+      const { map, simulation, hooks, story, ecology } = await load(args)
       // Trusted module hooks can contain closures and must stay on this thread.
       if (hooks) return journey(map, simulation, args)
       const { target, ticks, attempts } = args
       return new Promise((resolve, reject) => {
         const worker = new Worker(new URL('./journey-worker.mjs', import.meta.url), {
-          workerData: { world: map.world, story, options: { target, ticks, attempts } },
+          workerData: { world: map.world, story, ecology, options: { target, ticks, attempts } },
           execArgv: [],
         })
         worker.once('message', ({ result, error }) =>

@@ -43,7 +43,7 @@ The exported `backdrops` and `interiors` list these names. The `palette` option 
 
 | Entity kind                                         | Default drawing                                        |
 | --------------------------------------------------- | ------------------------------------------------------ |
-| `spawn`                                             | Invisible                                              |
+| `spawn`, `habitat`                                  | Invisible. A habitat anchors an [ecology](ecology.md)  |
 | `pickup`, `crystal`, unknown kinds                  | Floating gemstone                                      |
 | `tower`, `beacon`                                   | Striped lighthouse with pennant, about 165 pixels tall |
 | `door`, `house`                                     | Cottage outside, wooden door inside                    |
@@ -110,6 +110,28 @@ All hooks draw in world pixels with positive y pointing down. Each receives an `
 For a variation on a built-in, import `landmark`, `hero`, `marker`, `villager` or `wildlife` from the art module. For instance, a custom keeper can call `villager(frame.pixels, entity.x, entity.y, frame.time, entity.dir)` before drawing an accessory. For data-only projects, see [authored sprites and lighting](authoring.md).
 
 Use `pixels.rect(color, x, y, width, height)`, `line(color, x, y, endX, endY)`, `oval(color, x, y, rx, ry)`. The raw `pixels.ctx` uses canvas coordinates. Subtract `camera.x` and `camera.y` from world positions before calling it directly. Pass `true` as the last argument to `sprite(rows, colors, x, y, flip)` to mirror horizontally. `frameAt(frames, tick, ticksPerFrame, false)` holds the last frame. `noise(integer, seed)` returns a repeatable sample in [0, 1).
+
+## Seasons and wildlife
+
+A game with an [ecology](ecology.md) is drawn with it. Settled snow lies along every surface outdoors, patchy when thin, and snow falls with the wind. Each plant is a shrub that blossoms, carries berries, stands bare of fruit, drops its leaves for winter or wilts in a degraded habitat. Each animal is a hare that hops, grazes, curls up to sleep and shows a heart to a friend. Footprints fade in snow and mud. The prompt marker points at whatever the action would tend.
+
+Draw a species your own way with `flora` and `fauna`, keyed by the species name. Each receives the frame and the plant or animal sampled for it.
+
+```js
+const art = {
+  flora: {
+    reed: ({ pixels, palette, time }, { x, y, stage }) => {
+      const sway = Math.round(Math.sin(time * 2 + x))
+      pixels.rect(stage === 'dormant' ? palette.soil : palette.leaf, x + sway, y - 12, 1, 12)
+    },
+  },
+  fauna: {
+    heron: ({ pixels }, { x, y, dir }) => pixels.rect('#dfe6ee', x - 2, y - 14, 4, 14),
+  },
+}
+```
+
+`frame.ecology` holds the sampled season, climate, habitats, plants, animals and tracks for `background` and `foreground` hooks, for example to tint a pond that has frozen.
 
 ## Camera and performance
 

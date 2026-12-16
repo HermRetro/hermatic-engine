@@ -13,6 +13,7 @@ import summit from '../../tools/library/templates/summit.json' with { type: 'jso
 import starter from '../../tools/starter/world.json' with { type: 'json' }
 import route from '../../tools/starter/route.json' with { type: 'json' }
 import { basin, gallery, showcase } from '../support/gallery.mjs'
+import * as living from '../support/meadow.mjs'
 import { comparePixels, decodePng } from '../support/png.mjs'
 
 // Rendered art is part of the engine's contract. Review a changed capture, then
@@ -21,6 +22,8 @@ const update = !!process.env.HERMATIC_UPDATE_GOLDEN
 const file = (name, kind = '') =>
   fileURLToPath(new URL('../golden/' + name + kind + '.png', import.meta.url))
 const template = ({ id, world }) => ({ ...world, id })
+const meadow = fileURLToPath(new URL('../support/meadow.mjs', import.meta.url))
+const seasons = (days) => Array.from({ length: days }, () => ({ rest: 24 }))
 
 function rainy(sim) {
   for (let hour = 0; hour < 24 && sim.environment.weather !== 'rain'; hour += 0.25) sim.setHour(hour)
@@ -60,12 +63,34 @@ const scenes = {
       { wait: 240 },
     ],
   },
+  'meadow-spring': { world: living.meadow(), settings: living, config: meadow, hour: 16 },
+  'meadow-summer': {
+    world: living.meadow(),
+    settings: living,
+    config: meadow,
+    steps: seasons(1),
+    hour: 9,
+  },
+  'meadow-night': {
+    world: living.meadow(),
+    settings: living,
+    config: meadow,
+    steps: seasons(2),
+    hour: 22,
+  },
+  'meadow-winter': {
+    world: living.meadow('alpine', 'peaks'),
+    settings: living,
+    config: meadow,
+    steps: seasons(3),
+    hour: 9,
+  },
 }
 
-for (const [name, { world, steps, hour, prepare, ...view }] of Object.entries(scenes)) {
+for (const [name, { world, steps, hour, prepare, settings, ...view }] of Object.entries(scenes)) {
   test('The ' + name + ' scene renders the accepted pixels', async () => {
     const map = compileWorld(world)
-    const { simulation } = projectOptions(world)
+    const { simulation } = projectOptions(world, settings)
     const sim = steps ? runScenario(map, steps, simulation).sim : createSimulation(map, simulation)
     if (hour !== undefined) sim.setHour(hour)
     prepare?.(sim)

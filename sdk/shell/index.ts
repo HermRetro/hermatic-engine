@@ -8,6 +8,7 @@ import {
   type Simulation,
   type SimulationOptions,
 } from '../simulation/index.ts'
+import type { EcologyOptions } from '../ecology/types.ts'
 import type { StoryDefinition } from '../story/types.ts'
 import { buildWorld, type World } from '../world/index.ts'
 import { menuPad } from './pad.ts'
@@ -20,6 +21,8 @@ export interface ShellOptions {
   art?: RendererOptions
   /** Quests, conversations and counted items. Entities offer its commands through `data.hermatic.story`. */
   story?: StoryDefinition
+  /** Seasons, weather, habitats, plants and animals. */
+  ecology?: EcologyOptions
   gamepad?: false | GamepadOptions
   /** Browser storage key, or false to keep progress for this visit only. */
   save?: string | false
