@@ -71,7 +71,7 @@ where
     let mut app = App {
         title,
         source,
-        frame,
+        frame: Some(frame),
         hidden,
         mode,
         scale,
@@ -98,7 +98,7 @@ where
 struct App<'a, F> {
     title: &'a str,
     source: Size,
-    frame: F,
+    frame: Option<F>,
     pixels: Vec<u8>,
     mode: Mode,
     scale: Scale,
@@ -164,7 +164,9 @@ where
                 .replace(now)
                 .map_or(0., |t| now.duration_since(t).as_secs_f64().min(0.1));
             self.next = (self.next + INTERVAL).clamp(now, now + INTERVAL);
-            (self.frame)(dt, self.keys.sample(), &mut self.pixels)?;
+            if let Some(frame) = self.frame.as_mut() {
+                frame(dt, self.keys.sample(), &mut self.pixels)?;
+            }
         }
 
         let view = self.scale.viewport(size, self.source);
@@ -206,6 +208,12 @@ impl<F> ApplicationHandler for App<'_, F>
 where
     F: FnMut(f64, u32, &mut [u8]) -> Result<(), String>,
 {
+    fn exiting(&mut self, _: &ActiveEventLoop) {
+        // macOS can terminate without returning from run_app. Drop the game
+        // here while its save writer can still finish the last atomic rename.
+        self.frame.take();
+    }
+
     fn resumed(&mut self, events: &ActiveEventLoop) {
         if self.window.is_none() {
             if let Err(error) = self.open(events) {

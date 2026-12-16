@@ -61,6 +61,10 @@ impl Surfaces {
         Self::default()
     }
 
+    pub fn count(&self) -> usize {
+        self.layers.len()
+    }
+
     /// Number of bytes currently held by pixel buffers, excluding metadata.
     pub fn bytes(&self) -> usize {
         self.pixels * 4

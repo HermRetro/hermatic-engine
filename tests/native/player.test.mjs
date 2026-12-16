@@ -91,6 +91,7 @@ test('Streaming through thousands of temporary canvases stays below the surface 
     `
     export default function({canvas,createCanvas}){
       return {step(){},draw(){
+        for(let i=0;i<5;i++) createCanvas(12,12).getContext("2d")
         const strip=createCanvas(256,192)
         strip.getContext('2d').fillRect(0,0,4,2)
         canvas.getContext('2d').drawImage(strip,0,0)

@@ -12,6 +12,7 @@ pub struct Player {
     context: Context,
     deadline: Rc<Cell<Instant>>,
     collect_at: Cell<usize>,
+    collect_count: Cell<usize>,
     capture: bool,
     surfaces: graphics::Pool,
 }
@@ -85,6 +86,7 @@ impl Player {
             surfaces,
             deadline,
             collect_at: Cell::new(12 << 20),
+            collect_count: Cell::new(1024),
             capture: headless,
         })
     }
@@ -103,10 +105,14 @@ impl Player {
                 .map_err(|e| e.to_string())?;
             // Surface storage is outside the JavaScript heap. Do not wait for
             // heap pressure before collecting cyclic canvas/context pairs.
-            if self.bytes() >= self.collect_at.get() {
+            if self.bytes() >= self.collect_at.get()
+                || self.surfaces.borrow().count() >= self.collect_count.get()
+            {
                 ctx.run_gc();
                 ctx.drain_jobs().map_err(|e| e.to_string())?;
                 self.collect_at.set(self.bytes() + (12 << 20));
+                self.collect_count
+                    .set(self.surfaces.borrow().count() + 1024);
             }
             ctx.drain_jobs().map_err(|e| e.to_string())?;
             Ok::<u32, String>(id)
