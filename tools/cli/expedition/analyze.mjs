@@ -206,6 +206,14 @@ function checkContent(map, options, gap, report) {
     else local.set(key, e.id)
   }
   for (const { id, region, points } of map.surfaces.values()) {
+    // Without a slope limit the player walks up any incline as if it were a step.
+    if (options.movement?.maxSlope === undefined)
+      for (let i = 1; i < points.length; i++) {
+        const [from, to] = [points[i - 1], points[i]]
+        const rise = Math.abs(to[1] - from[1])
+        const slope = rise / (to[0] - from[0])
+        if (rise > 16 && slope > 2) report('steep-segment', { surface: id, region, from, to, slope })
+      }
     let x = points[0][0]
     const ranges = actions.get(id) ?? []
     ranges.sort((a, b) => a[0] - b[0])

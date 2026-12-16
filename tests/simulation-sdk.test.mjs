@@ -306,7 +306,7 @@ test('malformed or mismatched saves leave prior state unchanged', () => {
     { version: 2 },
     { world: 'other' },
     { seed: 0 },
-    { checkpoint: 'unknown' },
+    { checkpoint: 7 },
     { clock: -1 },
     { tick: 1.5 },
     { inventory: [1] },
@@ -503,6 +503,37 @@ test('terrain edits recover the body at the checkpoint without resetting time or
   const imported = createSimulation(changed, { migrateSave: (data) => ({ ...data, version: 1 }) })
   imported.load({ ...saved, version: 0 })
   assert.deepEqual(imported.save(), recovered.save())
+})
+
+test('retuned movement and a retired checkpoint keep progress and recover the body', () => {
+  const entities = [
+    { kind: 'pickup', id: 'gem' },
+    { kind: 'checkpoint', id: 'camp', x: 15 },
+  ]
+  const sim = createSimulation(scene(entities))
+  sim.step({ use: true })
+  sim.step({ use: true })
+  run(sim, 30, { right: true })
+  const saved = JSON.parse(JSON.stringify(sim.save()))
+  assert.equal(saved.player.vx, 196)
+
+  const slower = createSimulation(scene(entities), { movement: { speed: 120 } })
+  slower.load(saved)
+  assert.equal(slower.player.x, 15)
+  assert.equal(slower.player.vx, 0)
+  assert.equal(slower.tick, sim.tick)
+  assert.ok(slower.inventory.has('gem'))
+  // The same tuning still rejects a body that could not have been simulated.
+  assert.throws(
+    () => sim.load({ ...saved, player: { ...saved.player, vx: 900 } }),
+    /player position or contact/,
+  )
+
+  const retired = createSimulation(scene([entities[0]]))
+  retired.load(saved)
+  assert.equal(retired.save().checkpoint, 'start')
+  assert.equal(retired.player.x, saved.player.x)
+  assert.ok(retired.inventory.has('gem'))
 })
 
 test('patrol facing, dwell times and weather ramps replay across arbitrary save points', () => {

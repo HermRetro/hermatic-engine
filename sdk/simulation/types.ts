@@ -80,6 +80,7 @@ export interface SimulationOptions {
 export interface SimulationSave {
   version: 1
   terrain?: number
+  tuning?: number
   world: string
   seed: number
   tick: number

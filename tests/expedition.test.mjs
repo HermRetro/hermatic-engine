@@ -248,3 +248,33 @@ test('Large reports count omitted rows and keep complete routes', () => {
   assert.equal(report.routes.omitted, 1)
   assert.ok(JSON.stringify(report).length < 65536)
 })
+
+test('Analysis flags near-vertical walkable segments until a slope limit is set', () => {
+  const world = structuredClone(starter)
+  world.surfaces.push({
+    id: 'cliff',
+    region: 'island',
+    points: [
+      [600, 100],
+      [660, 100],
+      [670, 50],
+      [700, 50],
+      [704, 40],
+    ],
+  })
+  const steep = (options) =>
+    analyze(compileWorld(world), options).findings.items.filter((f) => f.code === 'steep-segment')
+  assert.deepEqual(steep(), [
+    {
+      code: 'steep-segment',
+      evidence: 'heuristic',
+      surface: 'cliff',
+      region: 'island',
+      from: [660, 100],
+      to: [670, 50],
+      slope: 5,
+    },
+  ])
+  assert.deepEqual(steep({ movement: { maxSlope: 1 } }), [])
+  assert.equal(analyze(map).counts['steep-segment'], undefined)
+})

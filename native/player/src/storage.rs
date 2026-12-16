@@ -58,7 +58,14 @@ impl Storage {
             let path = path.ok_or(io::ErrorKind::NotFound)?;
             let mut previous = read(&path)?;
             if let Some(bytes) = &previous {
-                store.values = serde_json::from_slice(bytes)?;
+                match serde_json::from_slice(bytes) {
+                    Ok(values) => store.values = values,
+                    Err(_) => {
+                        set_aside(&path)?;
+                        eprintln!("Native save was damaged. Kept a copy and started a new one");
+                        previous = None;
+                    }
+                }
             }
             Writer::spawn(move |data| {
                 persist(&path, previous.as_deref(), &data)?;
@@ -69,8 +76,8 @@ impl Storage {
         store.backend = match opened {
             Ok(writer) => Backend::Disk(writer),
             Err(error) => {
-                // Loading an empty map after a read or parse error must never
-                // allow the next checkpoint to replace the original file.
+                // Loading an empty map after a read error must never allow
+                // the next checkpoint to replace the original file.
                 eprintln!("Native save unavailable ({})", error.kind());
                 Backend::Unavailable(error.kind())
             }
@@ -123,6 +130,13 @@ fn read(path: &Path) -> io::Result<Option<Vec<u8>>> {
         return Err(io::ErrorKind::InvalidData.into());
     }
     Ok(Some(data))
+}
+
+/// Keep a damaged document beside the save so play continues with working
+/// storage. An earlier copy is never replaced.
+fn set_aside(path: &Path) -> io::Result<()> {
+    fs::hard_link(path, path.with_extension("damaged.json"))?;
+    fs::remove_file(path)
 }
 
 fn persist(path: &Path, previous: Option<&[u8]>, data: &[u8]) -> io::Result<()> {
@@ -279,13 +293,24 @@ mod tests {
     fn unavailable_and_damaged_saves_are_not_replaced() -> io::Result<()> {
         let dir = tempfile::tempdir()?;
         let path = dir.path().join("save.json");
-        for data in [b"{broken".to_vec(), vec![b' '; LIMIT + 1]] {
+        let copy = dir.path().join("save.damaged.json");
+        // A damaged document moves aside once and play continues with a new save.
+        fs::write(&path, "{broken")?;
+        let mut store = Storage::load(Some(path.clone()));
+        assert_eq!(store.get("slot"), None);
+        store.set("slot".into(), Some("new".into()))?;
+        drop(store);
+        assert_eq!(fs::read_to_string(&copy)?, "{broken");
+        assert_eq!(fs::read_to_string(&path)?, r#"{"slot":"new"}"#);
+        // Neither an earlier copy nor an oversized file is ever replaced.
+        for data in [b"{again".to_vec(), vec![b' '; LIMIT + 1]] {
             fs::write(&path, &data)?;
             let mut store = Storage::load(Some(path.clone()));
             assert!(store.set("slot".into(), Some("new".into())).is_err());
             assert_eq!(store.get("slot"), None);
             drop(store);
             assert_eq!(fs::read(&path)?, data);
+            assert_eq!(fs::read_to_string(&copy)?, "{broken");
         }
         assert!(Storage::load(None).set("slot".into(), None).is_err());
         // A headless replay deliberately has only an in-memory save.

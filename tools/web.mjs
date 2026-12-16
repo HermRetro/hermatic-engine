@@ -1,11 +1,21 @@
 import { createHash } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { stripVTControlCharacters } from 'node:util'
 import { portablePage } from './portable.mjs'
 import { build } from 'vite'
 import { replaceBuild } from './publish-build.mjs'
 import { ProjectError } from './problem.mjs'
 import { streamingOutput, streamingStats } from './web/streaming.mjs'
+
+// Bundler diagnostics name the project's own files. Report them without
+// terminal styling or the host path so an agent can act on them.
+function buildProblem(error, root) {
+  const text = stripVTControlCharacters(String(error?.message ?? error))
+    .replaceAll(root, '.')
+    .trim()
+  return new ProjectError('Web export failed. ' + text.slice(0, 2000), 'BUILD')
+}
 
 // A missing-page game can be served at any depth. Root-relative asset URLs
 // keep its scripts, fonts and artwork independent of the requested path.
@@ -62,11 +72,14 @@ export async function exportWeb({
           ...(portable ? { output: { codeSplitting: false } } : {}),
         },
       },
+    }).catch((error) => {
+      throw buildProblem(error, root)
     })
     const files = {}
     for (const item of output) {
       const name = item.fileName
-      if (name !== entry && !name.startsWith(assetsDir + '/')) throw Error('Unexpected output ' + name)
+      if (name !== entry && !name.startsWith(assetsDir + '/'))
+        throw new ProjectError('Unexpected output ' + name, 'BUILD')
       const bytes = item.type === 'chunk' ? item.code : item.source
       files[name] = createHash('sha256').update(bytes).digest('hex')
     }

@@ -76,7 +76,13 @@ test('A failed export preserves the last good build and refuses linked output di
   const file = join(root, 'dist', 'index.html')
   const html = await readFile(file, 'utf8')
   await writeFile(page, '<script type="module" src="./absent.js"></script>')
-  await assert.rejects(exportWeb(opts))
+  // Agents see the bundler's reason. The host path stays private.
+  await assert.rejects(exportWeb(opts), (error) => {
+    assert.equal(error.code, 'BUILD')
+    assert.match(error.message, /^Web export failed\. .*absent\.js/s)
+    assert.ok(!error.message.includes(root) && !error.message.includes('\u001b'))
+    return true
+  })
   assert.equal(await readFile(file, 'utf8'), html)
   await rename(join(root, 'dist'), join(root, 'previous'))
   await symlink(join(root, 'previous'), join(root, 'dist'), 'dir')

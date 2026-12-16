@@ -4,21 +4,27 @@ import { heightAt } from '../world/spatial.ts'
 import type { CompiledWorld } from '../world/types.ts'
 import type { Movement, Player, SimulationSave } from './types.ts'
 
+function digest(hash: number, data: unknown) {
+  const text = JSON.stringify(data)
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619) >>> 0
+  return hash
+}
+
 // Cache a revision for the immutable geometry, not for cosmetics or quests.
-// The stamp only distinguishes edited terrain from a damaged body snapshot.
+// The stamps only distinguish edited terrain or tuning from a damaged body snapshot.
 const stamps = new WeakMap<CompiledWorld, number>()
 export function terrainStamp(map: CompiledWorld) {
   const saved = stamps.get(map)
   if (saved !== undefined) return saved
   let hash = 2166136261
-  function add(data: unknown) {
-    const text = JSON.stringify(data)
-    for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619) >>> 0
-  }
-  for (const { id, bounds } of map.regions.values()) add([id, bounds])
-  for (const { id, region, points } of map.surfaces.values()) add([id, region, points])
+  for (const { id, bounds } of map.regions.values()) hash = digest(hash, [id, bounds])
+  for (const { id, region, points } of map.surfaces.values()) hash = digest(hash, [id, region, points])
   stamps.set(map, hash)
   return hash
+}
+
+export function tuningStamp({ speed, jumpSpeed, gravity, coyoteTime = 0, maxSlope }: Movement) {
+  return digest(2166136261, [speed, jumpSpeed, gravity, coyoteTime, maxSlope ?? null])
 }
 
 function valid(condition: unknown, field: string): asserts condition {
@@ -44,15 +50,11 @@ function readPlayer(map: CompiledWorld, movement: Movement, data: unknown): Play
   valid(typeof region === 'string' && (ground === null || typeof ground === 'string'), 'player location')
   valid([x, y, vx, vy, landing, buffer, lastFloor].every(Number.isFinite), 'player motion')
   valid(dir === 1 || dir === -1, 'player.dir')
-  valid(
-    Math.abs(vx) <= movement.speed && vy >= -movement.jumpSpeed && vy <= terminalSpeed,
-    'player velocity',
-  )
   valid(landing >= 0 && landing <= 0.08 && buffer >= 0 && buffer <= 0.115, 'player timers')
-  valid(
-    Number.isFinite(coyote) && coyote >= 0 && coyote <= (movement.coyoteTime ?? 0),
-    'player grace period',
-  )
+  valid(Number.isFinite(coyote) && coyote >= 0 && vy <= terminalSpeed, 'player motion')
+  // Retuned movement can leave an honest snapshot outside the current limits.
+  if (Math.abs(vx) > movement.speed || vy < -movement.jumpSpeed || coyote > (movement.coyoteTime ?? 0))
+    return null
   if (!bounds || x < bounds.left || x > bounds.right || y > bounds.bottom) return null
   const maxRise = movement.jumpSpeed ** 2 / (2 * movement.gravity)
   if (y < bounds.top - maxRise) return null
@@ -75,16 +77,21 @@ function readPlayer(map: CompiledWorld, movement: Movement, data: unknown): Play
 // unknown keys from a JSON file out of Object.assign on the physics body.
 export function readSave(map: CompiledWorld, movement: Movement, data: unknown): SimulationSave {
   valid(data && typeof data === 'object', 'document')
-  const { version, terrain, world, seed, tick, clock, checkpoint, player, flags, inventory } =
+  const { version, terrain, tuning, world, seed, tick, clock, player, flags, inventory } =
     data as SimulationSave
+  const saved = (data as SimulationSave).checkpoint
   valid(version === 1, 'version')
   valid(world === map.world.id && seed === map.world.seed, 'world or seed')
   valid(counter(tick) && counter(clock), 'time')
-  valid(map.entities.has(checkpoint), 'checkpoint')
+  valid(typeof saved === 'string', 'checkpoint')
   valid(strings(flags) && strings(inventory), 'flags or inventory')
-  valid(terrain === undefined || (counter(terrain) && terrain <= 0xffffffff), 'terrain')
+  for (const stamp of [terrain, tuning])
+    valid(stamp === undefined || (counter(stamp) && stamp <= 0xffffffff), 'terrain or tuning')
+  // A map revision can retire a checkpoint. Progress continues from the start.
+  const checkpoint = map.entities.has(saved) ? saved : map.world.spawn
   const body = readPlayer(map, movement, player)
-  valid(body || (terrain !== undefined && terrain !== terrainStamp(map)), 'player position or contact')
+  const edited = terrain !== undefined && terrain !== terrainStamp(map)
+  valid(body || edited || tuning !== tuningStamp(movement), 'player position or contact')
   return {
     version,
     world,

@@ -78,6 +78,7 @@ test('Independent stdio and HTTP sessions create, edit, play, restore and export
   const { revision } = await run(remote, 'project_open', ref)
   assert.equal(revision, created.revision)
   assert.match((await run(remote, 'engine_help', { section: 'authoring' })).text, /sprite/)
+  assert.match((await run(remote, 'engine_help', { section: 'web-streaming' })).text, /streaming/)
   const plan = await run(remote, 'game_explore', { ...ref, target: 'signal' })
   assert.equal(plan.found, true)
   assert.deepEqual((await run(agent, 'game_playtest', { ...ref, steps: plan.steps })).flags, [

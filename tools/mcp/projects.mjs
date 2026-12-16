@@ -1,4 +1,5 @@
 import { ProjectError } from '../problem.mjs'
+import { WorldValidationError } from '../project.mjs'
 import { createHash, randomUUID } from 'node:crypto'
 import {
   constants,
@@ -171,9 +172,17 @@ export function projects({ workspace, project }) {
       .sort((a, b) => b.savedAt.localeCompare(a.savedAt))
   }
 
-  function restore(name, { revision, snapshot }) {
-    const world = loadSnapshot(history(root(name)), snapshot)
-    return apply(name, { revision, world })
+  function restore(name, { revision, snapshot: id }) {
+    const world = loadSnapshot(history(root(name)), id)
+    apply(name, { revision, world, dryRun: true })
+    // Keep the document a restore replaces whenever it has a snapshot form.
+    let replaced = null
+    try {
+      replaced = snapshot(name).snapshot
+    } catch (error) {
+      if (!(error instanceof ProjectError || error instanceof WorldValidationError)) throw error
+    }
+    return { ...apply(name, { revision, world }), replaced }
   }
 
   return { list, create, open: read, read, apply, snapshot, snapshots, restore, root }

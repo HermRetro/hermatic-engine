@@ -1,7 +1,7 @@
 import { freshHooks } from '../library/hooks.mjs'
 import { registerLibrary } from './library.mjs'
 import { registerLiving } from './living.mjs'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import pkg from '../../package.json' with { type: 'json' }
@@ -94,38 +94,20 @@ export function makeServer(store, options = {}) {
     registerExpedition(tool, store, options)
     registerNative(tool, store, options)
   }
-  const sections = [
-    'library',
-    'library-assets',
-    'library-checks',
-    'library-distribution',
-    'library-templates',
-    'library-versions',
-    'world',
-    'simulation',
-    'art',
-    'streaming',
-    'editor',
-    'cli',
-    'authoring',
-    'mcp',
-    'controls',
-    'performance',
-    'pwa',
-    'schema',
-    'native',
-    'expedition',
-    'atelier',
-    'story',
-    'ecology',
-    'studio-art',
-    'traverse',
-    'climate',
-    'soundscape',
-  ]
+  // Every guide in docs/ is readable, so a new one needs no registration here.
+  const docs = new URL('../../docs/', import.meta.url)
+  const sections = readdirSync(docs)
+    .filter((file) => file.endsWith('.md'))
+    .map((file) => file.slice(0, -3))
+    .concat('schema')
+    .sort()
   function guide(section) {
-    const path = section === 'schema' ? '../../lib/world/schema.json' : '../../docs/' + section + '.md'
-    return readFileSync(new URL(path, import.meta.url), 'utf8')
+    return readFileSync(
+      section === 'schema'
+        ? new URL('../../lib/world/schema.json', import.meta.url)
+        : new URL(section + '.md', docs),
+      'utf8',
+    )
   }
   tool(
     'engine_help',

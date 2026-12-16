@@ -3,7 +3,7 @@ import { resolver } from './actions.ts'
 import { population } from './actors.ts'
 import { calendar } from './environment.ts'
 import { at, motion } from './motion.ts'
-import { readSave, terrainStamp } from './save.ts'
+import { readSave, terrainStamp, tuningStamp } from './save.ts'
 import type { Simulation, SimulationOptions } from './types.ts'
 
 export { HZ } from './types.ts'
@@ -94,6 +94,7 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
       return {
         version: 1,
         terrain: terrainStamp(map),
+        tuning: tuningStamp(movement),
         world: map.world.id,
         seed: map.world.seed,
         tick,

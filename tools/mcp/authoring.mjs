@@ -90,7 +90,7 @@ export function registerAuthoring(tool, store, { workspace, readOnly, library })
   )
   tool(
     'project_restore',
-    'Restore a world snapshot if the current revision still matches.',
+    'Restore a world snapshot if the current revision still matches. Returns the snapshot ID of the replaced world as `replaced`, or null when that world could not be stored.',
     { name, revision, snapshot: revision },
     ({ name, ...args }) => store.restore(name, args),
     'replace',

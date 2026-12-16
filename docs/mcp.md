@@ -8,7 +8,7 @@ Use the [game library](library.md) for named repositories with different engine 
 
 ## Start locally
 
-Install Node 24 and npm. From a downloaded or cloned engine checkout, run `npm ci` and `npm run setup`. Run `node tools/cli/main.mjs create ../first-light` for a first project. Select one trusted game or an existing directory dedicated to games.
+Install Node 22.18 or newer and npm. From a downloaded or cloned engine checkout, run `npm ci` and `npm run setup`. Run `node tools/cli/main.mjs create ../first-light` for a first project. Select one trusted game or an existing directory dedicated to games.
 
 ```sh
 node tools/cli/main.mjs mcp --project ../first-light
@@ -94,7 +94,7 @@ Connect a native MCP client to `http://127.0.0.1:8787/mcp` with its Authorizatio
 ]
 ```
 
-- Use `dryRun: true` first. Review the resulting candidate and diagnostics. Pass the candidate as `world` to game_playtest, game_simulate, game_explore, game_benchmark, game_profile or game_capture to try it without writing. To save, repeat with the original disk revision and omit dryRun. On conflict reopen and reconcile. The editor and MCP check the disk version under a shared per-document lock. Up to 256 distinct snapshots persist under the ignored project folder. The newest appears first with its ID, time and size. Use `project_snapshots` and `project_restore` with the current revision to recover.
+- Use `dryRun: true` first. Review the resulting candidate and diagnostics. Pass the candidate as `world` to game_playtest, game_simulate, game_explore, game_benchmark, game_profile or game_capture to try it without writing. To save, repeat with the original disk revision and omit dryRun. On conflict reopen and reconcile. The editor and MCP check the disk version under a shared per-document lock. Up to 256 distinct snapshots persist under the ignored project folder. The newest appears first with its ID, time and size. Use `project_snapshots` and `project_restore` with the current revision to recover. A restore first stores the world it replaces and returns that snapshot ID as `replaced`. The value is null when the replaced world was invalid or the snapshot limit was reached.
 - Call `world_validate`, `game_explore`, `game_playtest`, `game_simulate`, `game_capture`, `game_benchmark` and `game_profile` before `game_export`. For game_export set target to web, portable, pwa or webview. The last command replaces the selected game's dist directory after a revision check. Inspect the file hashes and byte counts. It never deploys.
 
 ## Trust boundary
@@ -111,7 +111,7 @@ The standard project server also exposes the following operations. All except ex
 - story_rehearse accepts a [story](story.md) definition, optional save and a list of steps. Each step has a command and optional context with hour and weather. It stops at the first blocked choice and returns the reason.
 - climate_forecast takes a seed, optional seasonDays and a list of day and hour pairs under times.
 - world_analyze checks terrain support, density and routes. Pass optional [design checks](expedition.md#checking-a-design) for custom contacts, water paths and puzzle graphs. Use game_journey to test discovery routes.
-- After [native setup](native.md), native_capture and native_profile drive the same packaged runtime with a fresh save. game_export accepts native as well as the browser targets. Set wasm to true on web exports to embed Rust traversal in games that import it.
+- After [native setup](native.md), native_capture and native_profile drive the same packaged runtime with a fresh save. game_export accepts native as well as the browser targets. A bundle that fails returns code `BUILD` with the bundler's message about the game's own files. Set wasm to true on web exports to embed Rust traversal in games that import it.
 
 A project-specific adapter defines its own tool list. Call engine_help to see the formats supported by the host.
 

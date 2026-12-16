@@ -152,6 +152,15 @@ test('Snapshots deduplicate by content, verify integrity and require the current
   const restored = store.restore('isle', { revision: next.revision, snapshot })
   assert.deepEqual(restored.world, starter)
   assert.equal(restored.revision, revision)
+  // The replaced edit stays recoverable without an earlier manual snapshot.
+  assert.equal(restored.replaced, next.revision)
+  assert.deepEqual(store.snapshots('isle').sort(), [snapshot, next.revision].sort())
+  assert.deepEqual(store.restore('isle', { revision, snapshot: next.revision }).world, next.world)
+  assert.equal(store.restore('isle', { revision: next.revision, snapshot }).replaced, next.revision)
+  // A hand-damaged world has no snapshot form and can still be replaced.
+  writeFileSync(join(project, 'world.json'), '{"version":1}')
+  const damaged = store.read('isle').revision
+  assert.equal(store.restore('isle', { revision: damaged, snapshot }).replaced, null)
   writeFileSync(join(project, '.hermatic', 'snapshots', snapshot + '.json'), '{}')
   assert.throws(() => store.restore('isle', { revision, snapshot }), /contents changed/)
   assert.equal(store.read('isle').revision, revision)

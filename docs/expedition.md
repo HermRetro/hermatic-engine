@@ -22,7 +22,7 @@ For MCP, call `world_analyze` with optional `gap`, `baseline` and `checks` or `g
 
 `gaps.items` lists the longest horizontal stretches outside potential interaction radii on each surface, including its edges. The threshold defaults to 480 world pixels. These estimates use fixed anchors and count gated actions. They ignore patrol motion, neighboring surfaces and the actual length of sloped paths.
 
-With a previous world, review changes to ID or seed and removed checkpoints first. The default loader rejects a mismatched family or missing checkpoint. Spawn and link destinations can become checkpoints. Moving one changes where the player may return. A changed terrain stamp allows recovery at a checkpoint when old ground contact is invalid. Removed grants may strand returning players. Test representative old saves with the game's actual migration hook before release.
+With a previous world, review changes to ID or seed and removed checkpoints first. The default loader rejects a mismatched family and sends a save with a missing checkpoint back to spawn. Spawn and link destinations can become checkpoints. Moving one changes where the player may return. A changed terrain stamp allows recovery at a checkpoint when old ground contact is invalid. Removed grants may strand returning players. Test representative old saves with the game's actual migration hook before release.
 
 ## Checking scenery against the terrain
 
@@ -30,6 +30,7 @@ Use these placement findings to choose what to inspect with `game_capture` or St
 
 - `unsupported-footprint` counts the bearing columns without terrain in `unsupported`. Move the anchor away from the edge or join another surface at the exact endpoint. Sampling uses the same integer columns as the renderer, including the left endpoint and excluding the right. At a fork it follows the first matching continuation in document order. A lower floor or an unrelated overlapping path cannot hold up the scenery. For built-in art, `contacts` lists the missing world columns under the doorway or either outer bridge post when affected. A house corner can overhang while the doorway stays supported.
 - `steep-footprint` reports maximum uphill rise (`cut`) and downhill drop (`fill`) relative to the drawn anchor when either exceeds 16 pixels. Inspect both sides of the base and consider leveling the site.
+- `steep-segment` names a surface segment that rises or falls more than 16 pixels at over two pixels per horizontal pixel while `movement.maxSlope` is unset. The player walks up it like a step. Flatten the segment, split the path into a ledge that needs a jump, or set a slope limit.
 - `sprite-padding` reports the most transparent rows below the art in any nonempty animation frame. Check whether the visible sprite should be lower. The bearing test uses the union of opaque bottom-row pixels across all frames, preserving deliberate openings between posts.
 - `open-platform-end` lists the ends of a `deck` or `stone` surface with no opposite endpoint in the same region and no region boundary. Confirm that an open end is intentional, for example a diving board. Space beneath the span stays clear. A built-in bridge checks only its two outer posts for unsupported columns. Its deck follows the path, so the rise and drop limits for a level sill do not apply.
 

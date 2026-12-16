@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { ProjectError } from '../problem.mjs'
 
 const named = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }
 
@@ -46,7 +47,7 @@ export async function localIcon(icons, size, dist, files) {
   if (inline) bytes = Buffer.from(inline[1], 'base64')
   else if (path.startsWith('assets/') && Object.hasOwn(files, path))
     bytes = await readFile(resolve(dist, path))
-  else throw Error('PWA icons must be local PNG imports')
+  else throw new ProjectError('PWA icons must be local PNG imports')
   if (
     bytes.length < 24 ||
     !bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')) ||
@@ -54,6 +55,6 @@ export async function localIcon(icons, size, dist, files) {
     bytes.readUInt32BE(16) !== size ||
     bytes.readUInt32BE(20) !== size
   )
-    throw Error('Expected a ' + size + 'x' + size + ' PNG icon')
+    throw new ProjectError('Expected a ' + size + 'x' + size + ' PNG icon')
   return bytes
 }
