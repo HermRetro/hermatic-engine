@@ -10,18 +10,18 @@ The initial size accounts for monitor DPI and reserves space for desktop control
 
 A button stays set while held. Short taps persist for one sample. Compute rising edges for one-shot actions and keep them until the next simulation tick. The game receives a single focus-loss pulse to pause. F11 toggles borderless fullscreen at the window level.
 
-| Bit | Keyboard | Active gamepad |
-| --- | --- | --- |
+| Bit  | Keyboard            | Active gamepad                   |
+| ---- | ------------------- | -------------------------------- |
 | 0, 1 | Left, Right or A, D | D-pad or left stick horizontally |
-| 2 | Space | Bottom face |
-| 3, 4 | Up, Down or W, S | D-pad or left stick vertically |
-| 5 | E | Left face |
-| 6 | R | Left bumper |
-| 7 | M | Select |
-| 8 | Escape | Start |
-| 9 | N | Top face |
-| 10 | Enter | Right face |
-| 11 | Focus lost | — |
+| 2    | Space               | Bottom face                      |
+| 3, 4 | Up, Down or W, S    | D-pad or left stick vertically   |
+| 5    | E                   | Left face                        |
+| 6    | R                   | Left bumper                      |
+| 7    | M                   | Select                           |
+| 8    | Escape              | Start                            |
+| 9    | N                   | Top face                         |
+| 10   | Enter               | Right face                       |
+| 11   | Focus lost          | —                                |
 
 Press a mapped button or move the left stick beyond the 30% dead zone to select a controller. A different controller takes over on its next deliberate input.
 

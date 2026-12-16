@@ -12,15 +12,15 @@ The pool accepts at most 8,192 live surfaces, 16,384 pixels on either axis, 16,7
 
 Colors passed to `fill` are straight RGBA packed as `0xRRGGBBAA`. Global alpha on a `blit` ranges from 0 to 255. All coordinates are integer pixels after host transforms. The caller clips solid fills. The blitter takes its own destination clip of `[x, y, width, height]`. Negative destination dimensions mirror from the given edge. A negative source dimension extends the crop backwards without mirroring.
 
-Mode | Operation
---- | ---
-0 | Source over destination
-1 | Replace covered pixels, including clearing with transparent black
-2 | Saturating addition
-3 | Source atop destination
-4 | Destination out
-5 | Source in
-6 | Multiply
+| Mode | Operation                                                         |
+| ---- | ----------------------------------------------------------------- |
+| 0    | Source over destination                                           |
+| 1    | Replace covered pixels, including clearing with transparent black |
+| 2    | Saturating addition                                               |
+| 3    | Source atop destination                                           |
+| 4    | Destination out                                                   |
+| 5    | Source in                                                         |
+| 6    | Multiply                                                          |
 
 Operations affect only the pixels covered by the clipped primitive. The backing store uses premultiplied eight-bit channels. Reading a translucent pixel can quantize its original RGB components.
 

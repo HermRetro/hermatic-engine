@@ -19,6 +19,7 @@ __pycache__/
 *.hermatic-lock/
 .hermatic/
 .hermatic-build-*/
+*.actual.png
 
 /target/
 /native/*/target/

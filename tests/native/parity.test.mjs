@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { projectOptions } from '../../lib/authoring/index.js'
+import { createSimulation } from '../../lib/simulation/index.js'
+import { renderFrame } from '../../tools/cli/capture.mjs'
+import { bundleGame } from '../../tools/native/bundle.mjs'
+import { installedPlayer } from '../../tools/native/export.mjs'
+import { compileWorld } from '../../tools/project.mjs'
+import grove from '../../tools/library/templates/grove.json' with { type: 'json' }
+import starter from '../../tools/starter/world.json' with { type: 'json' }
+import { gallery } from '../support/gallery.mjs'
+import { comparePixels, decodePng } from '../support/png.mjs'
+
+const lib = (part) =>
+  JSON.stringify(fileURLToPath(new URL('../../lib/' + part + '/index.js', import.meta.url)))
+const scenes = {
+  'a daylit shore': { world: starter },
+  'an interior': { world: starter, view: { region: 'loft', x: 0, y: 0 } },
+  'lamps at night': { world: { ...grove.world, id: 'grove' }, hour: 21 },
+  'every landmark': { world: gallery('coast'), view: { region: 'field', x: 0, y: 0 }, panorama: true },
+}
+
+// The same renderer runs on both hosts. Only gradient rounding may differ.
+for (const [name, { world, hour, view, panorama }] of Object.entries(scenes)) {
+  test('The native player and a browser draw ' + name + ' alike', async (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'hermatic-parity-'))
+    t.after(() => rmSync(dir, { recursive: true }))
+    writeFileSync(
+      join(dir, 'scene.mjs'),
+      `import { buildWorld } from ${lib('world')}
+      import { createSimulation } from ${lib('simulation')}
+      import { createRenderer } from ${lib('art')}
+      import { projectOptions } from ${lib('authoring')}
+      const world = ${JSON.stringify(world)}
+      export default function create({ canvas }) {
+        const options = projectOptions(world)
+        const sim = createSimulation(buildWorld(world), options.simulation)
+        ${hour === undefined ? '' : 'sim.setHour(' + hour + ')'}
+        const renderer = createRenderer(canvas, options.art)
+        ${view ? 'renderer.setView(' + JSON.stringify(view) + ')' : ''}
+        return { step() {}, draw: () => renderer.draw(sim) }
+      }`,
+    )
+    const game = join(dir, 'game.hpk')
+    const frame = join(dir, 'frame.png')
+    const width = panorama ? 1920 : 480
+    writeFileSync(game, await bundleGame({ root: dir, id: 'parity', entry: 'scene.mjs', width }))
+    execFileSync(installedPlayer(), ['--game', game, '--capture', frame])
+    const sim = createSimulation(compileWorld(world), projectOptions(world).simulation)
+    if (hour !== undefined) sim.setHour(hour)
+    const browser = Buffer.from(await renderFrame(sim, { ...view, panorama }), 'base64')
+    const { different, worst } = comparePixels(decodePng(readFileSync(frame)), decodePng(browser), 4)
+    assert.equal(different, 0, different + ' pixels differ by up to ' + worst)
+  })
+}

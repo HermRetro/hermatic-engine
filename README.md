@@ -59,7 +59,7 @@ Each command replaces the game's `dist/`. Portable builds inline bundled assets.
 
 ## Development
 
-Run `npm test`, `npm run test:browser` and `node tools/scale.mjs` from the engine root. Tests use independent fixtures. The browser suite requires Chromium. Browser tool dependencies are optional for projects consuming the built package. Use the engine checkout for the full toolchain.
+Run `npm run lint`, `npm test`, `npm run test:browser` and `node tools/scale.mjs` from the engine root. Tests use independent fixtures. The browser suite requires Chromium. It compares the starter, the templates and a gallery of every built-in landmark with the accepted captures in `tests/golden/`. A mismatch writes `<scene>.actual.png` beside the accepted image. After reviewing an intended change, accept it with `HERMATIC_UPDATE_GOLDEN=1 node --test tests/browser/golden.test.mjs`. `npm run test:native` also compares native and browser frames. Browser tool dependencies are optional for projects consuming the built package. Use the engine checkout for the full toolchain.
 
 - `engine/core/` contains pixel drawing, math, geometry and scenery streaming.
 - `engine/physics/` contains collisions, movement, terrain, spatial indexing, mechanisms and door transitions.

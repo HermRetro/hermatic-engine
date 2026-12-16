@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { projectOptions } from '../../lib/authoring/index.js'
+import { createSimulation } from '../../lib/simulation/index.js'
+import { renderFrame } from '../../tools/cli/capture.mjs'
+import { runScenario } from '../../tools/cli/scenario.mjs'
+import { compileWorld } from '../../tools/project.mjs'
+import grove from '../../tools/library/templates/grove.json' with { type: 'json' }
+import shore from '../../tools/library/templates/shore.json' with { type: 'json' }
+import summit from '../../tools/library/templates/summit.json' with { type: 'json' }
+import starter from '../../tools/starter/world.json' with { type: 'json' }
+import route from '../../tools/starter/route.json' with { type: 'json' }
+import { gallery } from '../support/gallery.mjs'
+import { comparePixels, decodePng } from '../support/png.mjs'
+
+// Rendered art is part of the engine's contract. Review a changed capture, then
+// accept it with HERMATIC_UPDATE_GOLDEN=1 node --test tests/browser/golden.test.mjs
+const update = !!process.env.HERMATIC_UPDATE_GOLDEN
+const file = (name, kind = '') =>
+  fileURLToPath(new URL('../golden/' + name + kind + '.png', import.meta.url))
+const template = ({ id, world }) => ({ ...world, id })
+
+function rainy(sim) {
+  for (let hour = 0; hour < 24 && sim.environment.weather !== 'rain'; hour += 0.25) sim.setHour(hour)
+  assert.equal(sim.environment.weather, 'rain')
+}
+
+const scenes = {
+  starter: { world: starter },
+  'starter-phone': { world: starter, phone: true },
+  'starter-return': { world: starter, steps: route },
+  'starter-loft': { world: starter, region: 'loft', x: 0, y: 0 },
+  grove: { world: template(grove) },
+  'grove-night': { world: template(grove), hour: 21 },
+  shore: { world: template(shore) },
+  'shore-rain': { world: template(shore), prepare: rainy },
+  summit: { world: template(summit) },
+  'gallery-coast': { world: gallery('coast'), panorama: true },
+  'gallery-forest': { world: gallery('forest'), panorama: true },
+  'gallery-dusk': { world: gallery('dusk'), panorama: true, hour: 19 },
+  'gallery-alpine': { world: gallery('alpine'), panorama: true },
+  'gallery-low': { world: gallery('coast'), panorama: true, low: true },
+}
+
+for (const [name, { world, steps, hour, prepare, ...view }] of Object.entries(scenes)) {
+  test('The ' + name + ' scene renders the accepted pixels', async () => {
+    const map = compileWorld(world)
+    const { simulation } = projectOptions(world)
+    const sim = steps ? runScenario(map, steps, simulation).sim : createSimulation(map, simulation)
+    if (hour !== undefined) sim.setHour(hour)
+    prepare?.(sim)
+    const camera = view.panorama ? { region: sim.player.region, x: 0, y: 0 } : {}
+    const png = Buffer.from(await renderFrame(sim, { ...camera, ...view }), 'base64')
+    if (update) return writeFileSync(file(name), png)
+    assert.ok(existsSync(file(name)), 'No accepted capture for ' + name)
+    const { different, worst } = comparePixels(decodePng(png), decodePng(readFileSync(file(name))), 2)
+    if (different) writeFileSync(file(name, '.actual'), png)
+    else rmSync(file(name, '.actual'), { force: true })
+    assert.equal(
+      different,
+      0,
+      different + ' pixels changed by up to ' + worst + '. Compare tests/golden/' + name + '.actual.png',
+    )
+  })
+}

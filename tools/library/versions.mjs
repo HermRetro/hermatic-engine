@@ -73,7 +73,7 @@ async function prepare(root, { version, resolveRelease = verifiedRelease }) {
   ensureReady(root)
   const release = await resolveRelease(version)
   const game = project(root)
-  const { to, bytes } = release
+  const { to } = release
   const from = engineInfo(root)
   const target = archive(to.revision)
   const existing = read(join(root, target))
