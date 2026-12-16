@@ -15,6 +15,15 @@ export function mix(seed: number, key: number) {
   return (value ^ (value >>> 16)) >>> 0
 }
 
+export const dark = (hour: number) => hour < 6 || hour >= 18
+
+// Low water falls at midnight and noon, high water at six.
+export const tideAt = (hour: number) => 1 - Math.abs((hour % 12) - 6) / 6
+
+// A window whose start is later than its end runs through midnight.
+export const during = ([start, end]: readonly number[], hour: number) =>
+  start < end ? hour >= start && hour < end : hour >= start || hour < end
+
 export function calendar(seed: number, daySeconds = 240, climate?: SimulationOptions['climate']) {
   const period = Math.round(daySeconds * HZ)
   if (!Number.isSafeInteger(period) || period < 24) throw Error('A day must span at least 24 ticks')
@@ -45,13 +54,13 @@ export function calendar(seed: number, daySeconds = 240, climate?: SimulationOpt
     }
     candidate.day = day
     candidate.hour = hour
-    candidate.night = hour < 6 || hour >= 18
+    candidate.night = dark(hour)
     const wet = time >= nextStart && time < nextEnd
     candidate.weather = wet ? 'rain' : 'clear'
     candidate.rainIntensity = wet
       ? Math.min(1, (time - nextStart + 1) / fade, (nextEnd - time) / fade)
       : 0
-    candidate.tide = 1 - Math.abs((hour % 12) - 6) / 6
+    candidate.tide = tideAt(hour)
     if (climate) {
       const overrides = climate(candidate)
       candidate.night = overrides.night ?? candidate.night

@@ -319,6 +319,8 @@ async function start() {
   find('fields').oninput = () => {
     if (!saving && !session.conflict) find('save').disabled = false
   }
+  // Leaving a field, committed or reverted, settles whether there is a draft to save.
+  find('fields').addEventListener('focusout', documentState)
   find('save').onclick = async () => {
     if (!commitField() || !session.dirty || session.conflict || saving) return documentState()
     saving = true

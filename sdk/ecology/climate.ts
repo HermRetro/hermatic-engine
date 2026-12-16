@@ -1,4 +1,4 @@
-import { mix } from '../simulation/environment.ts'
+import { dark, mix, tideAt } from '../simulation/environment.ts'
 import type { Climate, Environment } from '../simulation/types.ts'
 
 export const seasons = Object.freeze(['spring', 'summer', 'autumn', 'winter'] as const)
@@ -132,8 +132,8 @@ export function createClimate(seed: number, options: ClimateOptions = {}) {
     return {
       ...current,
       weather: current.rainIntensity ? 'rain' : current.snowIntensity ? 'snow' : 'clear',
-      night: hour < 6 || hour >= 18,
-      tide: 1 - Math.abs((hour % 12) - 6) / 6,
+      night: dark(hour),
+      tide: tideAt(hour),
       wetness: stable(lerp(start.wetness, end.wetness, t)),
       snow: stable(lerp(start.snow, end.snow, t)),
       ice: stable(lerp(start.ice, end.ice, t)),

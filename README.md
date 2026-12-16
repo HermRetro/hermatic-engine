@@ -44,23 +44,23 @@ Each command replaces the game's `dist/`. Portable builds inline bundled assets.
 ## Creative tools
 
 - [Hand-authored pixel brushes](docs/atelier.md) and [Studio pixel animation](docs/studio-art.md) share editable indexed frames.
-- [Seasons and habitats](docs/ecology.md), [lighting and climate](docs/climate.md) and [adaptive sound](docs/soundscape.md) bring regions to life.
-- [Story and settlement](docs/story.md) handles dialogue, quests, crafting, relationships and repairs.
+- [Seasons and habitats](docs/ecology.md), [lighting and climate](docs/climate.md) and [adaptive sound](docs/soundscape.md) bring regions to life. A game's ecology runs inside its simulation and the renderer draws its snow, plants and animals.
+- [Story and settlement](docs/story.md) handles dialogue, quests, crafting, relationships and repairs. Bind its commands to map entities and the shell shows the conversations.
 - [Traversal](docs/traverse.md) shares boat, rail, glider and rope motion across Rust, WebAssembly and JavaScript.
 - [Expeditions](docs/expedition.md) inspect the map, look for progression issues and return replayable routes.
 
 ## Extend the engine
 
-- [World model](docs/world.md) covers regions, terrain, actors, links, gates and validation. [Streaming](docs/streaming.md) handles region assets with a resident memory budget.
+- [World model](docs/world.md) covers regions, terrain, solid blocks, water, actors, links, gates and validation. [Streaming](docs/streaming.md) handles region assets with a resident memory budget.
 - [Game shell](docs/shell.md) mounts the start card, prompts, messages, pause menu, saves, sound and touch controls around a world.
-- [Simulation](docs/simulation.md) covers fixed ticks, movement, interactions, climate and saves. [Authored data](docs/authoring.md) adds animated pixel sprites, lights, palettes and conditional dialogue with no code execution.
+- [Simulation](docs/simulation.md) covers fixed ticks, movement, swimming, interactions, stories, ecology, climate and saves. [Authored data](docs/authoring.md) adds animated pixel sprites, lights, palettes and conditional dialogue with no code execution.
 - [Art and audio](docs/art.md) covers procedural scenery, custom artists, music and effects. [Performance](docs/performance.md) gives reproducible stress workloads and device profiling guidance.
 - `sdk/` contains strict TypeScript modules. `lib/` contains generated JavaScript and declarations. Use the Vite exporter to bundle the SDK and its JSON schema imports. `tools/cli/` and `tools/mcp/` use the same validators, route runner and exporter. `editor/studio/` contains the visual tools.
 - [World 4-04](https://github.com/HermRetro/hermatic-world-404) keeps its existing game-specific artwork, rules, MCP adapter and editor in a separate repository.
 
 ## Development
 
-Run `npm run lint`, `npm test`, `npm run test:browser` and `node tools/scale.mjs` from the engine root. Tests use independent fixtures. The browser suite requires Chromium. It compares the starter, the templates and a gallery of every built-in landmark with the accepted captures in `tests/golden/`. A mismatch writes `<scene>.actual.png` beside the accepted image. After reviewing an intended change, accept it with `HERMATIC_UPDATE_GOLDEN=1 node --test tests/browser/golden.test.mjs`. `npm run test:native` also compares native and browser frames. Browser tool dependencies are optional for projects consuming the built package. Use the engine checkout for the full toolchain.
+Run `npm run lint`, `npm test`, `npm run test:browser` and `node tools/scale.mjs` from the engine root. Tests use independent fixtures. The browser suite requires Chromium. It compares the starter, the templates, each backdrop, a pool, a meadow through the seasons and a gallery of every built-in landmark with the accepted captures in `tests/golden/`. A mismatch writes `<scene>.actual.png` beside the accepted image. After reviewing an intended change, accept it with `HERMATIC_UPDATE_GOLDEN=1 node --test tests/browser/golden.test.mjs`. `npm run test:native` also compares native and browser frames. Browser tool dependencies are optional for projects consuming the built package. Use the engine checkout for the full toolchain.
 
 - `engine/core/` contains pixel drawing, math, geometry and scenery streaming.
 - `engine/physics/` contains collisions, movement, terrain, spatial indexing, mechanisms and door transitions.

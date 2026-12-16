@@ -1,3 +1,4 @@
+import { during } from '../simulation/environment.ts'
 import type { Catalog, Rule } from './compile.ts'
 import type { State } from './save.ts'
 import type { StoryBlock, StoryContext } from './types.ts'
@@ -27,13 +28,8 @@ function stage(required: Map<string, string> | undefined, state: State): StoryBl
 export function unmet(when: Rule['when'], state: State, context: StoryContext): StoryBlock | null {
   if (!when) return null
   if (when.hours) {
-    const [start, end] = when.hours
     const { hour } = context
-    if (
-      typeof hour !== 'number' ||
-      !(hour >= 0 && hour < 24) ||
-      !(start < end ? hour >= start && hour < end : hour >= start || hour < end)
-    )
+    if (typeof hour !== 'number' || !(hour >= 0 && hour < 24) || !during(when.hours, hour))
       return { code: 'hours' }
   }
   if (when.weather && context.weather !== when.weather) return { code: 'weather' }

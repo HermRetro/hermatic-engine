@@ -2,6 +2,7 @@ import { drawBase, placeArt } from '../art/placement.ts'
 import type { Palette } from '../art/palette.ts'
 import { frameAt } from '../art/pixels.ts'
 import type { RendererOptions } from '../art/index.ts'
+import { during } from '../simulation/environment.ts'
 import type { Behavior, Effect, SimulationOptions, StoryStart } from '../simulation/types.ts'
 import { createStory } from '../story/index.ts'
 import type { StoryBlock, StoryDefinition } from '../story/types.ts'
@@ -87,11 +88,7 @@ function dialogue(lines: Map<string, DialogueLine[]>): Behavior {
     const choices = lines.get(entity.id)
     if (!choices) return undefined
     for (const line of choices) {
-      if (line.hours) {
-        const [start, end] = line.hours
-        const open = start < end ? hour >= start && hour < end : hour >= start || hour < end
-        if (!open) continue
-      }
+      if (line.hours && !during(line.hours, hour)) continue
       if (line.flags?.some((key) => !flags.has(key)) || line.items?.some((key) => !inventory.has(key)))
         continue
       return { label: line.label, reason: line.reason, grants: line.grants, items: line.gives }
