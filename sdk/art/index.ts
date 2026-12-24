@@ -5,6 +5,7 @@ import { drift, foliage, grass, litterAt, sunbeam, swayAt, windOf, type Scene } 
 import type { Animal, EcologyFrame, Plant } from '../ecology/types.ts'
 import type { Body, Bounds, Climbing, CompiledWorld, PlacedEntity, Region } from '../world/index.ts'
 import type { HeroArt } from '../authoring/build.ts'
+import { seedOf } from '../simulation/environment.ts'
 import { snowLine } from '../simulation/conditions.ts'
 import { defaultRadius, heightAt } from '../world/spatial.ts'
 import { speciesOf } from '../world/species.ts'
@@ -13,12 +14,13 @@ import { furnishing, isHearth, offers, type Use } from '../world/furniture.ts'
 import { authored, depthOf, holderOf, indoors, poolsIn, spans, statesOf } from '../world/traits.ts'
 import { ArtCache, Overlay, type Canvas } from './cache.ts'
 import { figure, hero, heroOutline } from './actors.ts'
-import { panes as openings, stallFront, stallTop } from './buildings.ts'
+import { stallFront, stallTop } from './buildings.ts'
 import { drawDistant, inDepth, shoreline, type Prospect } from './distance.ts'
 import { critter, prints, shine, shrub, snowcap, traces } from './ecology.ts'
 import { Gallery, heroOf } from './kinds.ts'
 import { car, climbsIn, drawClimbs, footOn, type Climb } from './flights.ts'
 import { hands, hasDial } from './furniture.ts'
+import { glows } from './glows.ts'
 import { landmark, landmarkKinds, marker, promptAt, smoke } from './landmarks.ts'
 import { mountOf } from './mounts.ts'
 import { outline } from './outline.ts'
@@ -29,21 +31,12 @@ import { Undercroft } from './pillars.ts'
 import { earthUnder, planOf, rangeOf } from './plans.ts'
 import { Setting } from './setting.ts'
 import { beside, chasmMist, pool, tidalWater } from './water.ts'
-import {
-  candle,
-  crystal,
-  Lamplight,
-  lightLimit,
-  lightRadius,
-  reachOf,
-  type Earth,
-  type Light,
-} from './light.ts'
+import { Lamplight, lightLimit, lightRadius, reachOf, type Earth, type Light } from './light.ts'
 import { overrides, paletteFor, type Palette } from './palette.ts'
 import { noise, Pixels } from './pixels.ts'
 import { Horizon, undergrowth, vista, waters, type Backdrop } from './scenery.ts'
 import { Outlook } from './outlook.ts'
-import { Room, seedOf } from './rooms.ts'
+import { Room } from './rooms.ts'
 import { Shell } from './shells.ts'
 import { airOf, Heavens, hex, hourPalette } from './sky.ts'
 import { terrain } from './terrain.ts'
@@ -135,48 +128,6 @@ const hardy: ReadonlySet<string | undefined> = new Set(['desert', 'alpine'])
 /** Trees that shed no leaves. */
 const bare: ReadonlySet<string | undefined> = new Set(['pine', 'snag'])
 const lanternKinds: ReadonlySet<string> = new Set(['lamp', 'lantern'])
-
-// The lights a built-in kind gives off, standing on its base.
-function glows(
-  entity: PlacedEntity,
-  plan: Placement | null | undefined,
-  interior: Indoors,
-  variant: string | undefined,
-): Light[] {
-  const { kind, x, state } = entity
-  if (state?.lit === false) return []
-  const base = plan?.level ?? entity.y
-  switch (kind) {
-    case 'lamp':
-      // Off its post, a lamp is only its lantern.
-      return [{ x, y: base - (plan?.mount && plan.mount.as !== 'stand' ? 7 : 41), radius: 52 }]
-    case 'lantern':
-      return [{ x, y: base - 7, radius: 46 }]
-    case 'tower':
-    case 'beacon':
-      return [{ x, y: base - 108, radius: 76, color: candle, power: 1.2 }]
-    case 'house':
-    case 'door':
-    case 'tavern':
-    case 'tree':
-      // Indoors a house is a plain door, and only a tree with a room in it has windows.
-      if ((interior && kind !== 'tavern') || (kind === 'tree' && variant !== 'hollow')) return []
-      return openings[variant ?? kind].map(([dx, up, radius]) => ({
-        x: x + dx,
-        y: base - up,
-        radius,
-        power: 0.65,
-      }))
-    case 'pickup':
-      if (state?.variant === 'coin') return []
-      return [{ x, y: base - 11, radius: 22, color: crystal, power: 0.55, flicker: 0.5 }]
-    default: {
-      const light = furnishing(kind)?.light
-      if (!light) return []
-      return [{ ...light, x: x + light.x, y: base - light.y, ...(kind === 'campfire' && { embers: 6 }) }]
-    }
-  }
-}
 
 // A lift is where its rider is, or waits at the floor nearest the player.
 function landingOf({ id, foot, head }: Climb, people: PlacedEntity[], player: Simulation['player']) {
@@ -271,6 +222,7 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
   const heavens = new Heavens()
   const horizon = new Horizon()
   const stage = new Overlay()
+  const spotlit = new Overlay()
   const people = new People(cache)
 
   function clearScenery() {
@@ -281,6 +233,7 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
     heavens.clear()
     horizon.clear()
     stage.clear()
+    spotlit.clear()
     people.clear()
     depths.clear()
   }
@@ -335,10 +288,16 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
       undercroft = new Undercroft(map, region)
       walls = shell = outlook = undefined
       const plan = planOf(map, region)
-      if (region.kind === 'interior') outlook = new Outlook(map, region, seedOf(region, seed), chosen)
+      if (region.kind === 'interior') outlook = new Outlook(map, region, seedOf(seed, region.id), chosen)
       if (plan)
-        shell = new Shell(plan, seedOf(region, seed), setting.fronted(id, true), region.room?.wallpaper)
-      else if (outlook) walls = new Room(region, seed, setting.fronted(id), outlook)
+        shell = new Shell(
+          plan,
+          seedOf(seed, region.id),
+          setting.fronted(id, true),
+          region.room?.wallpaper,
+        )
+      else if (outlook)
+        walls = new Room(region, seed, setting.fronted(id, indoors(region) === 'cave'), outlook)
       earth = earthUnder(map, region, plan)
     }
     const range = rangeOf(map, region, { width, height })
@@ -392,6 +351,8 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
     // behind keep their own colors, so after dark the land gets a layer to itself.
     const layer = shell || (!interior && darkness) ? stage.begin(canvas) : null
     const front = layer ? new Pixels(layer) : p
+    // How much of the light the night takes from the land, or from a room.
+    const gloom = interior ? (shell ? 0.1 : 0.2) + 0.3 * darkness : darkness * 0.68
     const world = new Pixels(front.ctx, x, y)
     const over = new Pixels(p.ctx, x, y)
     const lights: Light[] = []
@@ -423,6 +384,12 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
       },
     }
     if (id === player.region) frame.light(carried(player.x, player.y))
+    // What the hooks for lights, the hero and the foreground paint keeps its own colors after dark.
+    // They run with everyone else, so that their lights count, and go on over the night.
+    const hooked = options.hero || options.foreground || entityLights.size
+    const bright = gloom && hooked ? spotlit.begin(canvas) : null
+    const pure = bright ? new Pixels(bright, x, y) : world
+    const overNight: ArtFrame = { ...frame, pixels: pure }
     const backdrop = (region.backdrop ?? 'lake') as Backdrop
     const water = waters[backdrop]
     // The tide, or mist where a region is dry, fills any drop to the foot of the region.
@@ -439,6 +406,8 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
     const leaves = foliage(palette, life?.climate)
     // Sand, and grass that grows under snow, look the same all year.
     const sward = hardy.has(region.theme) ? palette : leaves
+    const { bare: withered, snowed } = leaves
+    const clothed = { ...sward, bare: withered, snowed }
     const scene: Scene = {
       map,
       region,
@@ -466,20 +435,24 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
     }
     // The people of a building put out its lanterns when the last of them goes to bed.
     const around = () => known('', () => householdAround(sim, id))
+    // A lantern that burns by hours of its own, or by a job, keeps to them.
+    const settled = (actor: PlacedEntity) =>
+      actor.state?.lit !== undefined || statesOf(actor)?.some(({ set }) => set.lit !== undefined)
     const homeOf = (actor: PlacedEntity) => {
       if (interior ? !lanternKinds.has(actor.kind) : !doorsFrom(map, actor.id).length) return
-      if (actor.state?.lit !== undefined) return
-      if (!interior) return known(actor.id, () => household(sim, actor))
-      // A lantern that burns by hours of its own keeps to them.
-      return statesOf(actor)?.some(({ set }) => set.lit !== undefined) ? undefined : around()
+      if (interior) return settled(actor) ? undefined : around()
+      if (actor.state?.lit === undefined) return known(actor.id, () => household(sim, actor))
     }
+    // Nobody burns a lamp in the open while the sun is up.
+    const byDay = (actor: PlacedEntity) =>
+      !interior && !darkness && lanternKinds.has(actor.kind) && !settled(actor)
     const crownOf = (actor: PlacedEntity) => {
       const { span, height } = setting.shape(actor)
       return { x: Math.round(actor.x), span, height, ground: groundFor(map, actor) }
     }
     const seenFrom = (actor: PlacedEntity) => {
-      const home = homeOf(actor)
-      return home ? { ...actor, state: { ...actor.state, lit: home.lit } } : actor
+      const lit = homeOf(actor)?.lit ?? (byDay(actor) ? false : undefined)
+      return lit === undefined ? actor : { ...actor, state: { ...actor.state, lit } }
     }
     const shining = (actor: PlacedEntity, plan: Placement | null | undefined) =>
       entityLights.has(actor.id) || paintOf(actor) || gallery.picture(actor)
@@ -648,7 +621,7 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
           seed,
           tint,
           strips: cache,
-          shades: horizon.shades(land, air.night),
+          shades: horizon.shades(land, air.night, leaves.snowed),
           cx: x,
           horizon: level,
           time,
@@ -681,7 +654,8 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
       const { flue } = shell
       const smoking = sim.actors(region.bounds, id).some((e) => isHearth(e) && e.state?.lit !== false)
       if (flue && smoking) smoke(world, flue.x, flue.y, time, [0, 4])
-      shell.paint(front, cache, x, y, { palette: land, night: air.night })
+      shell.paint(front, cache, x, y, { palette: land, night: darkness })
+      shell.stir(front, palette, x, x + width, time)
       for (const seam of shell.lights(x - furthest, x + width + furthest)) frame.light(seam)
     } else if (walls) {
       const room = walls
@@ -689,11 +663,12 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
       const lit = around()?.lit ?? true
       room.paint(p, cache, palette, x, y, ground, lit)
       room.windows(glass, x, x + width)
+      room.stir(world, palette, x, x + width, ground, time)
       if (lit || interior === 'cave')
         for (const lamp of room.lamps(x, x + width, ground)) frame.light(lamp)
       scene.windows.push(...room.panes(x, x + width))
     } else {
-      const shades = horizon.shades(palette, air.night)
+      const shades = horizon.shades(palette, air.night, leaves.snowed)
       const level = Math.round(height * 0.56 - (water === 'open' ? (tide - 0.5) * 12 : 0))
       const prospect: Prospect = {
         p,
@@ -702,6 +677,7 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
         shades,
         palette,
         leaves,
+        clothed,
         foam: tint.foam,
         time,
         horizon: level,
@@ -777,7 +753,7 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
         for (const plant of life.flora) {
           const paint = options.flora?.[plant.species]
           if (paint) isolated(front, () => paint(frame, plant))
-          else shrub(world, palette, plant)
+          else shrub(world, palette, plant, leaves.snowed)
         }
       }
       // Whatever an entity holds is drawn right after it.
@@ -817,7 +793,7 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
           if (crowned) scene.crowns.push(crownOf(actor))
           landmark(
             world,
-            actor.kind === 'tree' ? leaves : palette,
+            actor.kind === 'tree' ? leaves : clothed,
             seenFrom(actor),
             time,
             interior,
@@ -897,7 +873,7 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
         }
         const plan = setting.place(actor, present)
         const glow = entityLights.get(actor.id)
-        if (glow) isolated(front, () => glow(frame, actor, plan))
+        if (glow) isolated(pure, () => glow(overNight, actor, plan))
         else
           for (const light of shining(actor, plan)) {
             frame.light(light)
@@ -913,7 +889,7 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
         roam(animal)
       }
       if (id === player.region) {
-        if (options.hero) isolated(front, () => options.hero!(frame))
+        if (options.hero) isolated(pure, () => options.hero!(overNight))
         else figureOut(world)
         if (!player.water)
           scene.mouths.unshift({ x: player.x + player.dir * 6, y: player.y - 14, dir: player.dir })
@@ -921,7 +897,15 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
       for (const pane of scene.windows)
         if (high) sunbeam(world, pane, environment.hour, (1 - 2 * darkness) * (1 - storm))
       drift(world, cache, tint, scene, 'dust', 'leaves', 'moths', 'pollen', 'breath')
-      for (const volume of pools) pool(world, map, volume, seen, time, daylit)
+      for (const volume of pools) {
+        pool(world, map, volume, seen, time, daylit)
+        if (bright)
+          isolated(pure, () => {
+            // The water covers no more of this layer than the hero in it.
+            bright.globalCompositeOperation = 'source-atop'
+            pool(pure, map, volume, seen, time, daylit)
+          })
+      }
       drift(world, cache, tint, scene, 'fish', 'rings')
       if (high && !interior && y + height >= bottom - 36) {
         cache.paint(
@@ -933,7 +917,7 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
           (b, l, r) => undergrowth(b, sward, l, r, seed),
         )
       }
-      if (options.foreground) isolated(front, () => options.foreground!(frame))
+      if (options.foreground) isolated(pure, () => options.foreground!(overNight))
       // Dusk and dawn wash the land in the color low in the sky.
       if (!interior && darkness > 0 && darkness < 1) {
         const { ctx } = front
@@ -945,16 +929,12 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
       }
       lights.push(...lanterns)
       // Everything drawn so far, the hero included, waits in the dark for a light.
-      lamplight.shade(
-        world,
-        lights,
-        interior ? (shell ? 0.1 : 0.2) + 0.3 * darkness : darkness * 0.68,
-        earth,
-      )
+      lamplight.shade(world, lights, gloom, earth)
     })
     isolated(p, () => {
       if (layer) p.ctx.drawImage(layer.canvas, 0, 0)
       lamplight.glow(over, lights, interior ? 0.7 + 0.3 * darkness : darkness, time, high, earth)
+      if (bright) p.ctx.drawImage(bright.canvas, 0, 0)
       drift(over, cache, tint, scene, 'fireflies')
       if (darkness > 0.4) for (const [body, eyes] of eyed) shine(over, body, eyes, lights)
       if (!interior) fallingWeather(wet)
@@ -995,6 +975,14 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
           (isPerson(speaker) ? people.crown(bearing(speaker)) : Math.round(speaker.y) - 24) - y,
           p.ctx.canvas,
           prompted && options.markers !== false ? promptAt(prompted.x - x, prompted.y - y) : undefined,
+          id === player.region
+            ? {
+                left: player.x - x - 9,
+                right: player.x - x + 9,
+                top: player.y - y - 32,
+                bottom: player.y - y,
+              }
+            : undefined,
         )
       for (const actor of options.markers === false ? [] : actors) {
         // A line of speech takes the place of the mark over a head.

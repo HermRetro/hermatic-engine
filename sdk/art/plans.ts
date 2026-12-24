@@ -220,7 +220,6 @@ export function ceilingOf(plan: Plan, x: number, y: number) {
 export const isFloor = ({ storeys }: Plan, surface: { points: [number, number][] }) =>
   storeys.some(
     ({ y, left, right }) =>
-      Math.abs(heightAt(surface as never, surface.points[0][0]) - y) <= 2 &&
       surface.points[0][0] >= left - 2 &&
       surface.points.at(-1)![0] <= right + 2 &&
       surface.points.every(([, height]) => Math.abs(height - y) <= 2),

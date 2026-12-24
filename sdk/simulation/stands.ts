@@ -2,7 +2,7 @@ import { facing, furnishing, isHearth, offers, turnOf, type Use } from '../world
 import { authored, depthOf } from '../world/traits.ts'
 import type { CompiledWorld, PlacedEntity, Seat } from '../world/types.ts'
 import type { Character, Spot, StoryDefinition } from '../story/types.ts'
-import { during } from './environment.ts'
+import { during, nightHours } from './environment.ts'
 import type { Place, Wayfinder } from './routes.ts'
 
 /** Where one person stands at a location, beside anyone else who is there. */
@@ -34,8 +34,6 @@ type Hours = readonly [number, number] | undefined
 const elbow = 20
 /** A second person at a bed gets the floor beside it, with room to lie down. */
 const berth = 48
-/** When someone at home indoors goes to bed. */
-const night = [18, 6] as const
 /** How far from the spot someone looks for a place at a piece of furniture. */
 const search = 48
 /** Two people this close would stand in each other. */
@@ -172,7 +170,7 @@ export function seat(map: CompiledWorld, definition: StoryDefinition, ways: Wayf
     for (const { location, when, activity } of schedule) visit(location, when?.hours, activity)
     if (home !== undefined) {
       visit(home, undefined)
-      visit(home, night, 'sleep')
+      visit(home, nightHours, 'sleep')
     }
     return [...doing].flatMap(([location, activities]) => {
       const { spot } = locations.get(location)!

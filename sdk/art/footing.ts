@@ -1,4 +1,4 @@
-import type { Pixels } from './pixels.ts'
+import { Pixels } from './pixels.ts'
 import type { Palette } from './palette.ts'
 
 export type Ground = (x: number) => number | undefined
@@ -43,6 +43,29 @@ export function sampleFooting(left: number, right: number, ground: Ground): Foot
 /** Trim a private scenery layer to the terrain. Never clear the destination scene. */
 export function trimFooting(ctx: Pixels['ctx'], footing: Footing, bottom: number) {
   for (const { x, y, width } of footing.runs) if (y < bottom) ctx.clearRect(x, y, width, bottom - y)
+}
+
+/** Paints only what stands clear of rising ground. `rises` has its height over y for the columns around x. */
+export class Sunk extends Pixels {
+  private x: number
+  private y: number
+  private rises: readonly number[]
+
+  constructor(p: Pixels, x: number, y: number, rises: readonly number[]) {
+    super(p.ctx, p.originX, p.originY)
+    this.x = x - (rises.length - 1) / 2
+    this.y = y
+    this.rises = rises
+  }
+
+  override rect(color: string, x: number, y: number, width = 1, height = 1) {
+    ;[x, y, width, height] = [x, y, width, height].map(Math.round)
+    for (let at = x; at < x + width; at++) {
+      const ground = this.y - (this.rises[at - this.x] ?? 0)
+      const tall = this.rises[at - this.x] ? Math.min(height, ground - y) : height
+      if (tall > 0) super.rect(color, at, y, 1, tall)
+    }
+  }
 }
 
 /** Continue the sill down to each contact, leaving intentional gaps between supports open. */

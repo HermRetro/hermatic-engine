@@ -1,11 +1,14 @@
 import { depthOf } from '../world/traits.ts'
 import { defaultRadius, heightAt } from '../world/spatial.ts'
 import type { Bounds, CompiledWorld, PlacedEntity } from '../world/types.ts'
-import { mix } from './environment.ts'
+import { seedOf } from './environment.ts'
 import { readClimb } from './save.ts'
 import { footing } from './routes.ts'
 import type { Routines, Stray } from './routines.ts'
 import { HZ, type Player } from './types.ts'
+
+/** The furthest anyone on a patrol goes from where they stand, each way. */
+export const roamLimit = 128
 
 // A patrol that starts on dry, open ground stays there.
 function patrol(
@@ -21,8 +24,7 @@ function patrol(
   ] as const
   const open = clear(surface.id, entity.x, entity.x) && stretch(surface.id, entity.x, ...ends)
   const [left, right] = open || ends
-  let phase = map.world.seed
-  for (const char of entity.id) phase = mix(phase, char.codePointAt(0)!)
+  const phase = seedOf(map.world.seed, entity.id)
   const speed = entity.kind === 'wildlife' ? 44 : 17
   const travel = Math.max(1, Math.round(((right - left) / speed) * HZ))
   const half = travel + HZ / 2 + (phase % HZ)
@@ -155,7 +157,7 @@ export function population(
     if (entity.kind !== 'npc' && entity.kind !== 'wildlife') continue
     const roam = entity.data?.roam
     if (typeof roam !== 'number' || !(roam > 0)) continue
-    const distance = Math.min(128, roam)
+    const distance = Math.min(roamLimit, roam)
     const { sample, vertical } = patrol(map, ground, entity, distance)
     movers.set(entity.id, sample)
     const margin = reach.get(entity.region) ?? { x: 0, y: 0 }

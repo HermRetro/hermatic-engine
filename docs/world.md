@@ -85,7 +85,7 @@ Ask how a person would get from one place to the other, and build that. The play
 | Two banks                         | A bridge or a boardwalk. Give a `deck` surface the exact end points of both banks. A wide crossing is a boat: a `boat` at each shore, joined by a link.                       |
 | Two places in the open            | A path that runs off the edge. Put a `sign` near the edge of each region, on the ground, and link the two both ways.                                                          |
 | Outside and inside                | A door. Put a `house`, `door` or `tower` outside and a `door` inside, on the ground at both ends, and link them both ways.                                                    |
-| A hillside and what is in it      | A cave mouth or a cellar door at the foot of a rise, with a few level pixels in front, linked to the matching opening inside.                                                 |
+| A hillside and what is in it      | A cave mouth or a cellar door at the foot of a rise or in the slope itself, linked to the matching opening inside.                                                            |
 | Floors of one building            | [Stairs](#stairs-ladders-and-lifts) in sight, with a link `via` `stairs`. A stair door on each floor when there is no room for the flight.                                    |
 | A cliff foot and its top          | A path that climbs in stages, a stair cut into the rock, or a lift with a landing at each end.                                                                                |
 

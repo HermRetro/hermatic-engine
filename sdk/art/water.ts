@@ -3,6 +3,7 @@ import { spans } from '../world/traits.ts'
 import type { Bounds, CompiledWorld, Volume } from '../world/types.ts'
 import type { Palette } from './palette.ts'
 import type { Pixels } from './pixels.ts'
+import { hex, mix, rgb } from './sky.ts'
 
 /** Screen columns to paint, or the whole view. */
 export interface Columns {
@@ -56,15 +57,23 @@ export function chasmMist(
 ) {
   const { height } = p.ctx.canvas
   if (right <= left) return
-  for (let i = 0; i < 4; i++) {
-    const top = line + i * 17
-    if (top - 5 >= height) return
-    p.rect(c.haze + '3c', left, top + 5, right - left, height - top - 5)
-    // Two pixel steps along the top of each bank drift with the air.
-    for (let x = Math.floor(left / 12) * 12; x < right; x += 12) {
-      const rise = 2 * Math.round(1.2 + 1.2 * Math.sin(x / 31 + i * 2.1 + time * 0.2))
+  for (const [i, veil] of ['3c', '4c', '66', '8c'].entries()) {
+    const top = line + 5 + i * 17
+    if (top - 16 >= height) return
+    // Each bank is darker than the one over it, down to where no light reaches.
+    const color = hex(mix(rgb(c.haze), rgb(c.deep), i * 0.3)) + veil
+    for (let x = Math.floor(left / 4) * 4; x < right; x += 4) {
+      const billow =
+        Math.sin(x / 27 + i * 2.1 + time * 0.2) + 0.6 * Math.sin(x / 11 + i * 4 - time * 0.13)
+      const y = top - 2 * Math.round(2 + 3 * billow)
       const start = Math.max(x, left)
-      p.rect(c.haze + '3c', start, top + 5 - rise, Math.min(x + 12, right) - start, rise)
+      p.rect(color, start, y, Math.min(x + 4, right) - start, height - y)
+      // A checkered edge blends it into the air.
+      for (const [dx, up] of [
+        [0, 2],
+        [2, 4],
+      ])
+        if (x + dx >= left && x + dx + 2 <= right) p.rect(color, x + dx, y - up, 2, 2)
     }
   }
 }
@@ -85,7 +94,7 @@ export function pool(
   const bottom = Math.min(bounds.bottom, view.bottom)
   if (left >= right || bounds.top >= bottom) return
   const beds = map
-    .surfacesIn(region, { left, right, top: bounds.top, bottom: bounds.bottom })
+    .surfacesIn(region, { left, right, top: map.regions.get(region)!.bounds.top, bottom: bounds.bottom })
     .filter((surface) => !spans(surface))
   const depth = (x: number) => {
     let floor = bottom

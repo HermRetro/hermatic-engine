@@ -1,10 +1,9 @@
 import { mix } from '../simulation/environment.ts'
-import { lengthOf, wayfinder, type Place } from '../simulation/routes.ts'
+import { lengthOf, pointAt, wayfinder, type Place } from '../simulation/routes.ts'
 import { HZ } from '../simulation/types.ts'
 import { setOff } from '../simulation/walks.ts'
-import { doorsFrom, flightsOf, pointOn } from '../world/flights.ts'
+import { doorsFrom } from '../world/flights.ts'
 import { furnishing } from '../world/furniture.ts'
-import { heightAt } from '../world/spatial.ts'
 import { natures } from '../world/species.ts'
 import { authored, depthOf } from '../world/traits.ts'
 import type { CompiledWorld, PlacedEntity } from '../world/types.ts'
@@ -48,6 +47,8 @@ const sills: Record<string, { up: number; lift: number }> = {
 
 /** Steps from the usual place by a fire, tried in turn while a seat is in the way. */
 const aside = [0, 6, 12, 18, 24, -6, -10]
+/** Half the length of a cat, which it keeps clear of the furniture it jumps past. */
+const girth = 10
 /** The room a cat needs beside a person. */
 const elbow = 18
 
@@ -149,24 +150,41 @@ export function cattery(
     return options.length ? options[(roll >>> 8) % options.length] : nooks.at(-1)!
   }
 
-  const pointAt = ({ surface, x, climb }: Place) =>
-    climb
-      ? pointOn(flightsOf(map).get(climb.link)!, climb)
-      : { x, y: heightAt(map.surfaces.get(surface)!, x) }
-
   function lying(cat: Cat, { on, outdoors }: Nook, turn: number, up: boolean): Pose['activity'] {
     if (!up) return 'rest'
     return outdoors || mix(cat.seed, turn) % 3 === 0 ? 'sit' : on ? 'rest' : 'sit'
   }
 
+  // The floor beside whatever stands under a place, on one side of it or else the other.
+  function foot({ surface, x }: Place, side: number): Place {
+    const under = [...map.entities.values()].flatMap((other) => {
+      const piece = furnishing(other.kind, map.world.art)
+      const stands = other.surface === surface && piece?.place === 'floor' && !authored(other)?.mount
+      const half = stands ? piece.width / 2 + girth : 0
+      return Math.abs(other.x - x) < half ? [{ left: other.x - half, right: other.x + half }] : []
+    })
+    const sides = [Math.max(x + girth, ...under.map(({ right }) => right))]
+    sides.push(Math.min(x - girth, ...under.map(({ left }) => left)))
+    if (side < 0) sides.reverse()
+    const { points } = map.surfaces.get(surface)!
+    const free = sides.find(
+      (at) => at >= points[0][0] && at <= points.at(-1)![0] && ways!.clear(surface, x, at),
+    )
+    return { surface, x: free ?? x }
+  }
+
   /** A way from one place to another: down to the floor, along it and up again. */
   function outing(from: Footing, to: Nook, start: number) {
     const drop = from.up ? spring : 0
-    const walk = setOff(map, ways!.route(from, to) ?? [], {
+    const way = ways!.route(from, to) ?? []
+    const [first, last] = [way[0], way.at(-1)]
+    const off = from.up && first ? foot(from, first.to - first.from) : from
+    const on = to.up && last ? foot(to, last.from - last.to) : to
+    const walk = setOff(map, ways!.route(off, on) ?? [], {
       depart: start + drop,
-      start: from,
+      start: off,
       facing: from.dir,
-      end: { surface: to.surface, x: to.x, dir: to.dir },
+      end: { surface: on.surface, x: on.x, dir: to.dir },
       weather: () => ({ wet: false, until: Infinity }),
       pace: natures.cat.walk,
     })
@@ -180,12 +198,30 @@ export function cattery(
         if (clock >= arrive) return { surface, x, up, dir }
         if (clock < start + drop) {
           const t = Math.max(0, (clock - start) / drop)
-          return { ...from, up: from.up * (1 - t * t), leap: true }
+          const across = off.x - from.x
+          const dir = across ? (across > 0 ? 1 : -1) : from.dir
+          // Out past the edge before it falls.
+          const clear = Math.min(1, t / 0.6)
+          return {
+            surface: from.surface,
+            x: from.x + across * clear,
+            dir,
+            up: from.up * (1 - t ** 3),
+            leap: true,
+          }
         }
         if (clock >= walk.arrive) {
           const t = (clock - walk.arrive) / spring
-          // A little over the edge and down onto it.
-          return { surface, x, dir, up: to.up * t + 14 * t * (1 - t), leap: true }
+          const across = x - on.x
+          // Up beside it first, then a little over the edge and down onto it.
+          const clear = Math.max(0, 1 - (1 - t) / 0.6)
+          return {
+            surface,
+            x: on.x + across * clear,
+            dir: across ? (across > 0 ? 1 : -1) : dir,
+            up: to.up * (1 - (1 - t) ** 3) + 14 * t * (1 - t),
+            leap: true,
+          }
         }
         return { ...walk.at(clock), up: 0 }
       },
@@ -211,7 +247,7 @@ export function cattery(
   /** How a cat looks at a clock on its way. */
   function show(cat: Cat, way: Outing, clock: number): Pose {
     const { up: lift, leap, walking, absent, ...place } = way.at(clock)
-    const point = pointAt(place)
+    const point = pointAt(map, place)
     const turn = turnAt(clock)
     const there = clock >= way.arrive
     const up = awake(cat, clock / hourTicks)

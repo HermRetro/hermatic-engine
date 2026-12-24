@@ -1,6 +1,7 @@
 import * as project from '#project'
 import { backdrops, interiors, landmarkKinds, palettes } from '../../lib/art/index.js'
 import { ecologyOf } from '../../lib/ecology/index.js'
+import { hoursUp } from '../../lib/ecology/life.js'
 import { pace } from '../../lib/world/flights.js'
 import { defaultRadius } from '../../lib/world/index.js'
 import { speciesOf } from '../../lib/world/species.js'
@@ -390,14 +391,15 @@ function homeOf(world, { fauna = [] }, id) {
   section.append(element('summary', 'Animals here'))
   const list = element('ul')
   for (const { id: name, species, home, nocturnal, migration = {} } of fauna) {
-    const { body, hours } = speciesOf(world, species)
+    const kin = speciesOf(world, species)
+    const { body } = kin
     // A cat keeps to its house all year.
     const seasons = Object.keys(body === 'cat' ? {} : migration).filter(
       (season) => migration[season] === id,
     )
     if (home !== id && !seasons.length) continue
     const parts = [name, species === body ? species : species + ', a ' + body]
-    const [from, to] = nocturnal === undefined ? hours : nocturnal ? [18, 6] : [6, 18]
+    const [from, to] = hoursUp(kin, nocturnal)
     parts.push('up ' + clock(from) + '–' + clock(to))
     if (home !== id) parts.push('in ' + seasons.join(' and '))
     list.append(element('li', parts.join(' · ')))

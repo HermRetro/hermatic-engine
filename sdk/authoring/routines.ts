@@ -1,5 +1,5 @@
 import { activities } from '../art/looks.ts'
-import { during } from '../simulation/environment.ts'
+import { dark } from '../simulation/environment.ts'
 import { createRoutines, type RoutineOptions } from '../simulation/routines.ts'
 import { placeOf, standFor } from '../simulation/stands.ts'
 import { HZ } from '../simulation/types.ts'
@@ -109,7 +109,7 @@ export function validateRoutines(
     seed: world.seed,
     forecast(clock) {
       const hour = ((clock % period) / period) * 24
-      return { hour, weather: 'clear', night: during([18, 6], hour) }
+      return { hour, weather: 'clear', night: dark(hour) }
     },
   }
   // Follow the day the story opens with, and then one for each entry that waits for something

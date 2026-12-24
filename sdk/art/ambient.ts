@@ -96,7 +96,7 @@ export interface Scene {
   pools: readonly Volume[]
   /** Sources in view, added as they are drawn. */
   lamps: Source[]
-  windows: (Source & { half: number; floor: number })[]
+  windows: (Source & { half: number; floor: number; color?: string })[]
   crowns: Crown[]
   mouths: Source[]
   disturbances: readonly Disturbance[]
@@ -534,7 +534,7 @@ export function grass(p: Pixels, cache: ArtCache, c: Palette, scene: Scene) {
 /** The light that falls through a window by day, down to the floor. */
 export function sunbeam(
   p: Pixels,
-  { x, y, half, floor }: Scene['windows'][number],
+  { x, y, half, floor, color = '#ffd9a0' }: Scene['windows'][number],
   hour: number,
   level: number,
 ) {
@@ -542,12 +542,6 @@ export function sunbeam(
   const lean = slant(hour)
   for (let row = 0; row < floor - y; row += 2) {
     const at = Math.round((x + lean * row) / 2) * 2
-    p.rect(
-      veil('#ffd9a0', 0.11 * level * (1 - (0.6 * row) / (floor - y))),
-      at - half,
-      y + row,
-      2 * half,
-      2,
-    )
+    p.rect(veil(color, 0.11 * level * (1 - (0.6 * row) / (floor - y))), at - half, y + row, 2 * half, 2)
   }
 }

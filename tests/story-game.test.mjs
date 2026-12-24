@@ -6,6 +6,9 @@ import { compileWorld } from '../lib/world/index.js'
 import { explore } from '../tools/cli/explore.mjs'
 import { journey } from '../tools/cli/expedition.mjs'
 import { runScenario } from '../tools/cli/scenario.mjs'
+import { standard } from '../tools/native/standard.mjs'
+import { host } from './support/raster.mjs'
+import { village } from './support/village.mjs'
 
 const story = {
   id: 'market',
@@ -416,4 +419,25 @@ test('a villager stays put while their conversation is open and walks on without
   assert.ok(actors.paused.sol > 600)
   resumed.load(older)
   assert.notEqual(where(resumed), previous)
+})
+
+test('The native game saves after a reply, not only when a prompt opens', (t) => {
+  host(t)
+  const saves = new Map()
+  globalThis.localStorage = {
+    getItem: (key) => saves.get(key) ?? null,
+    setItem: (key, v) => saves.set(key, v),
+  }
+  t.after(() => delete globalThis.localStorage)
+  const { world, story } = village()
+  world.entities.find(({ id }) => id === 'arrival').x = 420
+  const canvas = Object.assign(document.createElement('canvas'), { width: 480, height: 270 })
+  const game = standard(world, { story, simulation: { hour: 10 } })({ canvas })
+  const flags = () => JSON.parse(saves.get('lane.save.v1')).story
+  for (let i = 0; i < 5; i++) game.step({}, {})
+  game.step({}, { use: true })
+  assert.ok(flags().conversation, 'saved as it opens')
+  game.step({}, { use: true })
+  assert.ok(!game.inspect().story.conversation)
+  assert.ok(!flags().conversation, 'and as it ends')
 })

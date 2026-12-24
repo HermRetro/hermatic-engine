@@ -201,6 +201,7 @@ export function runScenario(map, steps, options, budget) {
         sim.setHour(value)
         break
       case 'rest':
+        if (!(value >= 0 && value <= 24)) throw new ProjectError('Rest for 0 to 24 hours')
         return advance({ waitHours: value })
       case 'wait':
         return repeat(value)

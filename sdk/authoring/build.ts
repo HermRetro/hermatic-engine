@@ -3,6 +3,7 @@ import { drawBase, placeArt } from '../art/placement.ts'
 import type { Palette } from '../art/palette.ts'
 import { frameAt } from '../art/pixels.ts'
 import type { RendererOptions } from '../art/index.ts'
+import type { TransitionStyle } from '../art/transition.ts'
 import type { LookChoice } from '../art/looks.ts'
 import { meets, type Condition } from '../simulation/conditions.ts'
 import type { Behavior, Effect, SimulationOptions, StoryStart } from '../simulation/types.ts'
@@ -178,6 +179,19 @@ export function buildAuthoredOptions(world: World) {
   return { art, simulation }
 }
 
+const passages: Partial<Record<string, TransitionStyle>> = {
+  entrance: 'cave',
+  falls: 'waterfall',
+  waterfall: 'waterfall',
+}
+
+/** The way through to another region looks like whatever stands at either end of it. */
+const passage: RendererOptions['passage'] = ({ id, to }, { map }) => {
+  const [from, into] = [id, to!].map((end) => map.entities.get(end)!)
+  if (from.region === into.region) return
+  return { style: passages[from.kind] ?? passages[into.kind] ?? 'door' }
+}
+
 /** Combine authored data with trusted game hooks. Explicit project hooks win on conflicts. */
 export function projectOptions(
   world: World,
@@ -200,6 +214,7 @@ export function projectOptions(
   if (project.ecology) simulation.ecology = project.ecology
   return {
     art: {
+      passage,
       ...art,
       ...project.art,
       palette: { ...art.palette, ...project.art?.palette },

@@ -52,8 +52,8 @@ export interface Moment {
 
 /** At most this many animals are away from their plan. */
 export const crowd = 12
-/** Animals further from the player than this are out of sight. */
-const sight = 340
+/** Animals further from the player than this are out of sight, even where the view stops at the edge of a region. */
+const sight = 480
 /** Nobody comes nearer to a person than this. */
 const berth = 16
 /** A fled animal runs this far when it has no cover. */

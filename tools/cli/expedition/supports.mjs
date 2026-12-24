@@ -55,7 +55,7 @@ function bears(deck, block) {
 
 /** Whether a deck or ledge meets land, a block or the side of its region, itself or through
  * the decks it joins, or has something below it within reach of a post. */
-export function heldUp(map, deck) {
+function heldUp(map, deck) {
   const { bounds } = map.regions.get(deck.region)
   const queue = [deck]
   const seen = new Set(queue)

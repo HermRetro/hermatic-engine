@@ -514,3 +514,26 @@ test('a running dusk repaints the sky a few times a second and one layer of land
   }
   assert.ok(skies > 40 && skies < 90, skies + ' skies')
 })
+
+test('a game that paints its own light, foreground or hero keeps its colors at night', (t) => {
+  host(t)
+  const ink = '#40e0a0'
+  const color = [0x40, 0xe0, 0xa0]
+  const patch = (x) => (frame) => frame.pixels.rect(ink, x, 60, 6, 6)
+  const map = world({ lamp: 400 })
+  const plain = shot(map, 23, { entityLights: { lamp() {} } })
+  const hooks = {
+    hero: patch(40),
+    foreground: patch(80),
+    entityLights: {
+      lamp(frame, actor) {
+        patch(120)(frame)
+        frame.light({ x: actor.x - 300, y: 180, radius: 60 })
+      },
+    },
+  }
+  const night = shot(map, 23, hooks)
+  for (const x of [40, 80, 120]) assert.deepEqual(at(night, x + 2, 62), color, 'painted at ' + x)
+  // The light it asks for still clears the dark on the ground below.
+  assert.ok(luminance(at(night, 100, 196), 0) > luminance(at(plain, 100, 196), 0) + 5)
+})

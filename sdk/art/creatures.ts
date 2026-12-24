@@ -296,6 +296,9 @@ function wings(sheet: Sheet, { wing }: Beast, raise: number, splay: number) {
     }
 }
 
+/** The steepest a body lies or sits. */
+const steepest = 0.5
+
 /** Paint one frame around the feet of a body, on ground given in rows below them. */
 function compose(body: Body, pose: CreaturePose, beat: Beat, size: number, ground: Level): Frame {
   const beast = beasts[body]
@@ -320,9 +323,17 @@ function compose(body: Body, pose: CreaturePose, beat: Beat, size: number, groun
   const [from, to] = [ground(Math.round(left)), ground(Math.round(right))]
   // A head beyond the feet keeps to the line of the back, but one at the grass has to reach it.
   const far = down.has(pose) ? 2 : 1.4
+  // Sitting on a bank it leans no further than a body can, and rests on the lower end of itself.
+  const across = right - left
+  const tilt = Math.max(-steepest, Math.min(steepest, (to - from) / across))
+  const low = Math.max(from, to - tilt * across)
   const lean = (x: number) => {
     if (flying) return 0
-    if (!legged) return ground(Math.round(Math.max(left, Math.min(right, x))))
+    const at = Math.max(left, Math.min(right, x))
+    if (!legged)
+      return Math.abs(to - from) > steepest * across
+        ? Math.round(low + tilt * (at - left))
+        : ground(Math.round(at))
     return Math.round(from + (to - from) * Math.max(-0.4, Math.min(far, (x - left) / (right - left))))
   }
 

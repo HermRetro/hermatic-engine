@@ -71,10 +71,7 @@ export async function scaffold(root, name, template = 'shore') {
   const html = await readFile(file('index.html'), 'utf8')
   const { id } = JSON.parse(await readFile(file('world.json'), 'utf8'))
   const world = { ...starter.world, id }
-  await writeFile(
-    file('index.html'),
-    html.replace('<title>First Light</title>', `<title>${name}</title>`),
-  )
+  await writeFile(file('index.html'), html.replace(/<title>.*<\/title>/, `<title>${name}</title>`))
   await writeFile(file('README.md'), readme(name, starter))
   await writeFile(file('AGENTS.md'), instructions(name, starter), { flag: 'wx' })
   await writeFile(file('MEMORY.md'), memory(name, starter), { flag: 'wx' })

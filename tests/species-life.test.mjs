@@ -401,3 +401,48 @@ test('another region starts undisturbed', () => {
   assert.equal(sim.player.region, 'room')
   assert.equal(sim.disturbances.length, 0)
 })
+
+test('an animal that fled keeps out of sight before it returns, at the edge of a region too', () => {
+  const { sim } = play(only('gil', 'gull-2', 'finch', 'croak'))
+  // The camera stops at the edge of a region, so a view there reaches 480 px past the player.
+  const input = (i) => [{ right: true }, {}, { left: true }, {}, {}][Math.floor(i / 420) % 5]
+  let last = new Map()
+  for (let i = 0; i < 240 * HZ; i++) {
+    sim.step(input(i))
+    const left = Math.max(0, Math.min(1600 - 480, sim.player.x - 240))
+    const { fauna } = sim.ecology.sample({ ...everywhere, left, right: left + 480 })
+    for (const { id, x, y } of fauna) {
+      const from = last.get(id)
+      if (from) assert.ok(Math.hypot(x - from.x, y - from.y) < 4, `${id} at ${sim.tick}`)
+    }
+    last = new Map(fauna.map((animal) => [animal.id, animal]))
+  }
+})
+
+test('a bird comes down beside whoever works there and not on top of them', () => {
+  const story = {
+    id: 'wilds',
+    characters: [
+      { id: 'nell', actor: 'nell', schedule: [{ when: {}, location: 'bank', activity: 'fish' }] },
+    ],
+    locations: [{ id: 'bank', spot: { surface: 'path', x: 1000 } }],
+  }
+  const world = wilds((world) => {
+    only('gil', 'gull-2')(world)
+    world.entities.push({ id: 'nell', surface: 'path', x: 1000, kind: 'npc' })
+  })
+  const { simulation } = projectOptions(world, { story })
+  const sim = createSimulation(compileWorld(world), simulation)
+  let grounded = 0
+  for (let hour = 0; hour < 24 * 8; hour += 0.25) {
+    if (hour && hour % 24 === 0) sim.step({ waitHours: 0.25 })
+    sim.setHour(hour % 24)
+    const nell = sim.actors(everywhere, 'shore').find(({ id }) => id === 'nell')
+    for (const { id, x, y, on } of sim.ecology.sample(everywhere, 'shore').fauna) {
+      if (on || Math.abs(y - nell.y) > 6) continue
+      grounded++
+      assert.ok(Math.abs(x - nell.x) >= 16, `${id} stands in Nell at ${hour}`)
+    }
+  }
+  assert.ok(grounded > 0)
+})

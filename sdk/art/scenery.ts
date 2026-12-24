@@ -1,6 +1,7 @@
 import type { Palette } from './palette.ts'
 import { noise, Pixels } from './pixels.ts'
-import { hex, light, mix, nightfall, rgb, sky, type Body, type SkyFrame } from './sky.ts'
+import { snowInks } from './snow.ts'
+import { hex, light, mix, nightfall, nightShade, rgb, sky, type Body, type SkyFrame } from './sky.ts'
 import type { ArtCache } from './cache.ts'
 
 interface Range {
@@ -139,11 +140,13 @@ interface Stand {
   rim?: string
   /** Color the slope falls away to. Further ranks of trees grow down it. */
   deep?: string
+  /** Snow on the tips of the branches, deepest on the west side. */
+  snow?: string
 }
 
 // A wooded slope of tiered conifers. The ground below fills the rest of the strip.
 export function conifers(p: Pixels, left: number, right: number, seed: number, stand: Stand) {
-  const { color, spacing, tall, floor, rim, deep } = stand
+  const { color, spacing, tall, floor, rim, deep, snow } = stand
   const ground = (x: number) => floor - Math.round(7 * Math.sin((x + (seed % 97)) / 61))
   for (let x = left; x < right; x++) p.rect(color, x, ground(x), 1, p.ctx.canvas.height)
   const reach = Math.ceil(tall / 4 / spacing) + 1
@@ -156,6 +159,12 @@ export function conifers(p: Pixels, left: number, right: number, seed: number, s
       const w = Math.floor(((j % 12) + 4 + j / 5) / 2)
       p.rect(color, x - w, top + j, 2 * w + 1, 2)
       if (rim && j % 12 < 4) p.rect(rim, x - w, top + j, Math.ceil(w / 2), 1)
+      if (snow && j % 12 > 4) {
+        // The bough stays dark around its snow, which would melt into the haze.
+        const lies = 1 + Math.floor(noise(i * 31 + j, seed + 2) * 0.4 * w)
+        p.rect(snow, x - w + 1, top + j, lies, 2)
+        p.rect(snow, x + w - lies, top + j, Math.ceil(lies / 2), 2)
+      }
     }
   }
   if (!deep) return
@@ -166,6 +175,7 @@ export function conifers(p: Pixels, left: number, right: number, seed: number, s
       spacing: spacing - i * 2,
       tall: tall * 0.7,
       floor: floor + i * 27,
+      snow: snow && hex(mix(rgb(snow), rgb(shade), 0.2 + i * 0.2)),
     })
   }
 }
@@ -264,6 +274,8 @@ export interface Shade {
   tone: string
   /** How far into the night this step is, 0 to 1. */
   night: number
+  /** The snow on the woods, when it lies deep. */
+  snow?: string
 }
 
 /** Distant land in the light of the hour. */
@@ -272,12 +284,18 @@ export class Horizon {
 
   // Cached strips are drawn again for each step into the night. The layers take
   // their steps in turn, so no frame repaints more than one of them.
-  shades(c: Palette, night: number): Record<Layer, Shade> {
+  shades(c: Palette, night: number, snowed = false): Record<Layer, Shade> {
     const shades = layerNames.map((name, i) => {
       const step = Math.min(1, Math.floor(night * 8 + (night > 0 ? i / 3 : 0)) / 8)
-      if (!step) return [name, { c, tone: '', night: 0 }]
-      if (!this.steps.has(step)) this.steps.set(step, nightfall(c, step))
-      return [name, { c: this.steps.get(step)!, tone: '@' + step, night: step }]
+      if (step && !this.steps.has(step)) this.steps.set(step, nightfall(c, step))
+      const shade = this.steps.get(step) ?? c
+      const snow = snowed
+        ? hex(mix(rgb(shade.shore), nightShade(rgb(snowInks.lit), step), 0.85))
+        : undefined
+      return [
+        name,
+        { c: shade, tone: (step ? '@' + step : '') + (snow ? '/snow' : ''), night: step, snow },
+      ]
     })
     return Object.fromEntries(shades)
   }
@@ -304,11 +322,11 @@ function land(
   layer: Layer,
   speed: number,
   top: number,
-  paint: (p: Pixels, c: Palette, left: number, right: number) => void,
+  paint: (p: Pixels, c: Palette, left: number, right: number, snow?: string) => void,
 ) {
-  const { c, tone } = shades[layer]
+  const { c, tone, snow } = shades[layer]
   strips.paint(p, layer + tone, Math.round(cx * speed), top, H, (b, left, right) =>
-    paint(b, c, left, right),
+    paint(b, c, left, right, snow),
   )
 }
 
@@ -382,16 +400,30 @@ const layers: Record<Backdrop, (v: Vista, body: Body, forest: boolean) => void> 
   woods(v) {
     const { seed, horizon } = v
     earth(v)
-    land(v, 'far', 0.12, horizon - 70, (b, c, l, r) =>
-      conifers(b, l, r, seed, { color: c.far, spacing: 11, tall: 26, floor: 40 }),
+    land(v, 'far', 0.12, horizon - 70, (b, c, l, r, snow) =>
+      conifers(b, l, r, seed, { color: c.far, spacing: 11, tall: 26, floor: 40, snow }),
     )
     mist(v, 34, 18)
-    land(v, 'near', 0.26, horizon - 62, (b, c, l, r) =>
-      conifers(b, l, r, seed + 15, { color: c.shadow, spacing: 19, tall: 52, floor: 58, rim: c.ridge }),
+    land(v, 'near', 0.26, horizon - 62, (b, c, l, r, snow) =>
+      conifers(b, l, r, seed + 15, {
+        color: c.shadow,
+        spacing: 19,
+        tall: 52,
+        floor: 58,
+        rim: c.ridge,
+        snow,
+      }),
     )
     v.beyond?.()
-    land(v, 'shore', 0.46, horizon - 46, (b, c, l, r) =>
-      conifers(b, l, r, seed + 31, { color: c.shore, spacing: 31, tall: 92, floor: 96, deep: c.deep }),
+    land(v, 'shore', 0.46, horizon - 46, (b, c, l, r, snow) =>
+      conifers(b, l, r, seed + 31, {
+        color: c.shore,
+        spacing: 31,
+        tall: 92,
+        floor: 96,
+        deep: c.deep,
+        snow,
+      }),
     )
   },
   peaks(v) {
@@ -405,13 +437,14 @@ const layers: Record<Backdrop, (v: Vista, body: Body, forest: boolean) => void> 
     )
     mist(v, 26, 46)
     v.beyond?.()
-    land(v, 'shore', 0.46, horizon - 24, (b, c, l, r) =>
+    land(v, 'shore', 0.46, horizon - 24, (b, c, l, r, snow) =>
       conifers(b, l, r, seed + 31, {
         color: c.shore,
         spacing: 23,
         tall: 44,
         floor: 58,
         deep: c.deep,
+        snow,
       }),
     )
   },

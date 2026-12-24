@@ -13,6 +13,8 @@ interface Nature {
   /** The ground it needs so that nobody stands inside it. */
   room: number
   flies?: boolean
+  /** How large it is beside the hero, 1 as drawn. */
+  size?: number
 }
 
 export const natures: Record<Body, Nature> = {
@@ -39,18 +41,26 @@ export const natures: Record<Body, Nature> = {
   },
   hare: { hours: [6, 18], temperament: 'shy', walk: 30, haste: 170, nerve: 65, room: 36 },
   deer: { hours: [4, 21], temperament: 'shy', walk: 30, haste: 190, nerve: 96, room: 56 },
-  cat: { hours: [6, 22], temperament: 'curious', walk: 36, haste: 130, nerve: 40, room: 36 },
+  cat: {
+    hours: [6, 22],
+    temperament: 'curious',
+    walk: 36,
+    haste: 130,
+    nerve: 40,
+    room: 36,
+    size: 0.8,
+  },
 }
 
 export const bodies = Object.keys(natures) as Body[]
-export const temperaments = ['shy', 'curious', 'settled'] as const
 
 export interface Kin extends Required<Omit<Species, 'palette' | 'hours'>>, Pick<Species, 'palette'> {
   name: string
   hours: readonly [number, number]
 }
 
-const own = <T>(table: Record<string, T> | undefined, name: string) =>
+/** An entry a table has of its own, never one it inherits. */
+export const own = <T>(table: Record<string, T> | undefined, name: string) =>
   table && Object.hasOwn(table, name) ? table[name] : undefined
 
 /** Whether a world has an animal by this name, among its own species or the eight built in. */
@@ -61,6 +71,6 @@ export const knownSpecies = ({ species }: Pick<World, 'species'>, name: string) 
 export function speciesOf({ species }: Pick<World, 'species'>, name = 'hare'): Kin {
   const entry = own<Species>(species, name)
   const body = entry?.body ?? (own(natures, name) ? (name as Body) : 'hare')
-  const { hours, temperament } = natures[body]
-  return { name, size: 1, hours, temperament, call: body, ...entry, body }
+  const { hours, temperament, size = 1 } = natures[body]
+  return { name, size, hours, temperament, call: body, ...entry, body }
 }

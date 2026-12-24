@@ -1,11 +1,12 @@
-import { mix } from '../simulation/environment.ts'
+import { mix, seedOf } from '../simulation/environment.ts'
 import { HZ } from '../simulation/types.ts'
 import { heightAt } from '../world/spatial.ts'
 import { spans } from '../world/traits.ts'
 import type { CompiledWorld, PlacedEntity } from '../world/types.ts'
 import { natures } from '../world/species.ts'
+import type { Place } from '../simulation/routes.ts'
 import type { Season } from './climate.ts'
-import { awake, seedOf, type Pose, type Rain, type Resident, type Site } from './life.ts'
+import { awake, type Pose, type Rain, type Resident, type Site } from './life.ts'
 import type { percher } from './perches.ts'
 
 /** A place a bird comes down on. */
@@ -40,6 +41,9 @@ const tastes: Record<string, [perch: number, water: number]> = {
 
 /** How far from a plant or the anchor a bird lands, where the others graze. */
 const aside = 18
+
+/** The room a bird leaves beside a person. */
+const elbow = 20
 
 /** How far over a hill or a deck a flight passes, and at how many points that is looked at. */
 const clearance = 6
@@ -117,14 +121,17 @@ export function aviary(
     look,
     rain,
     seasonOf,
+    people,
   }: {
     hourTicks: number
     perches: ReturnType<typeof percher>
     look: (entity: PlacedEntity) => PlacedEntity | null
     rain: Rain
     seasonOf: (hours: number) => Season
+    people: () => readonly Place[]
   },
 ) {
+  const standing = [...map.entities.values()].filter(({ kind }) => kind === 'npc')
   const grounds = new Map<Site, Landing[]>()
   const posts = [...new Set(birds.flatMap((bird) => [...bird.posts.values()].flat()))]
   // The stretch of each region a bird can be in.
@@ -182,8 +189,16 @@ export function aviary(
     const { id: surface, region } = site.surface
     const { left, right } = site
     const spots = [...site.plants.map(({ x }) => x + aside), site.x - aside, left + 30, right - 30]
-    const open = spots.filter((x, i) => x >= left && x <= right && spots.indexOf(x) === i)
-    const found = (open.length ? open : [site.x]).map((x) =>
+    const open = spots.filter((x) => x >= left && x <= right)
+    const others = [...standing, ...people()].filter((person) => person.surface === surface)
+    const vacant = (x: number) => others.every((person) => Math.abs(person.x - x) >= elbow)
+    // Where someone spends their time, it comes down as near to them as it can.
+    const beside = (spot: number) => {
+      for (let away = 0; away <= right - left; away++)
+        for (const x of [spot + away, spot - away]) if (x >= left && x <= right && vacant(x)) return x
+      return spot
+    }
+    const found = [...new Set((open.length ? open : [site.x]).map(beside))].map((x) =>
       tagged({ kind: 'ground', region, surface, x, y: heightAt(site.surface, x) }),
     )
     const room = map.regions.get(region)!.bounds

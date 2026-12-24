@@ -1,18 +1,34 @@
 // One validation pass for a project: the world, its authored data and,
 // when the game has them, its story, ecology and art hooks.
+import { givesLight } from '../../lib/art/glows.js'
 import { landmarkKinds } from '../../lib/art/index.js'
+import { isWindow } from '../../lib/art/windows.js'
 import { createEcology, ecologyOf } from '../../lib/ecology/index.js'
 import { projectOptions, validateEcology, validateRoutines } from '../../lib/authoring/index.js'
 import { variantsOf } from '../../lib/authoring/kinds.js'
 import { createStory, validateStory } from '../../lib/story/index.js'
+import { roamLimit } from '../../lib/simulation/actors.js'
 import { statesOf } from '../../lib/world/traits.js'
 import { compileWorld, validateWorld, WorldValidationError } from '../project.mjs'
 
 // The kinds the renderer draws without help. Every other kind draws as a gem in
 // a ring of stones unless the game supplies a sprite or an artist.
 export const drawnKinds = new Set([...landmarkKinds, 'pickup', 'crystal'])
-// Patrols stay within this many pixels each way. See simulation/actors.
-export const roamLimit = 128
+
+const pairs = (word) => [...word.slice(1)].map((letter, i) => word[i] + letter)
+
+/** The built-in kinds whose names have the most in common with a word. */
+function closest(kind) {
+  const own = new Set(pairs(kind.toLowerCase()))
+  const alike = (name) =>
+    (2 * pairs(name).filter((pair) => own.has(pair)).length) / (own.size + name.length - 1)
+  return [...drawnKinds]
+    .map((name) => ({ name, score: alike(name) }))
+    .filter(({ score }) => score > 0.3)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3)
+    .map(({ name }) => `"${name}"`)
+}
 
 const warning = (path, code, message) => ({ path, code, message, severity: 'warning' })
 const isError = (d) => d.severity === 'error'
@@ -25,15 +41,17 @@ function checkActors(world, art, diagnostics) {
       Object.hasOwn(art?.artists ?? {}, e.kind) ||
       Object.hasOwn(art?.entityArtists ?? {}, e.id) ||
       e.data?.hermatic?.sprite
-    if (!known)
+    if (!known) {
+      const near = closest(e.kind)
       diagnostics.push(
         warning(
           `$.entities[${i}].kind`,
           'unknown-kind',
-          `"${e.id}" has kind "${e.kind}", which draws as a gem in a ring of stones. Use a built-in kind, draw it under "art", give it a sprite or register an artist.` +
+          `"${e.id}" has kind "${e.kind}", which draws as a gem in a ring of stones. Use a built-in kind${near.length ? ' such as ' + near.join(', ') : ''}, draw it under "art", give it a sprite or register an artist. The drawing guide, docs/art.md, lists every kind.` +
             (art ? '' : ' If the game already has an artist for it, validate with --config.'),
         ),
       )
+    }
     const roam = e.data?.roam
     if (roam === undefined) continue
     const path = `$.entities[${i}].data.roam`
@@ -121,12 +139,6 @@ function checkConditions(world, { story, simulation, art, ...hooks }, diagnostic
     }
 }
 
-// The built-in kinds that a job can light and put out.
-const lightKinds = new Set([
-  ...['lamp', 'lantern', 'campfire', 'hearth', 'tower', 'beacon'],
-  ...['house', 'door', 'tavern', 'pickup'],
-])
-
 // Whether the game's own code draws an entity, so that the map cannot say what it looks like.
 const handDrawn = (e, art) =>
   Object.hasOwn(art?.artists ?? {}, e.kind) || Object.hasOwn(art?.entityArtists ?? {}, e.id)
@@ -141,7 +153,10 @@ function checkCast(world, { story, art }, diagnostics) {
       Object.hasOwn(art?.entityLights ?? {}, e.id) ||
       (world.art?.[e.kind]
         ? [look, ...Object.values(variants)].some(({ lit }) => lit)
-        : lightKinds.has(e.kind))
+        : isWindow(e.kind) ||
+          [undefined, ...(variantsOf(world, e.kind) ?? [])].some((variant) =>
+            givesLight(e.kind, false, variant),
+          ))
     )
   }
   for (const [i, { id, actor, schedule = [] }] of (story.characters ?? []).entries()) {

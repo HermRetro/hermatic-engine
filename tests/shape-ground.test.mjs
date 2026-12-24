@@ -238,3 +238,45 @@ test('Shaping leaves a stone walk level and keeps the flights cut into the groun
     )
   assert.ok([100, 200, 300].some((x) => heightAt({ points }, x) !== heightAt(world.surfaces[0], x)))
 })
+
+test('A rock at the foot of a knoll follows the slope, and buildings that must share a shelf say so', () => {
+  const knoll = (entities) => ({
+    ...vale(),
+    surfaces: [
+      {
+        id: 'field',
+        region: 'vale',
+        points: [
+          [0, 190],
+          [360, 190],
+          [420, 160],
+          [1200, 160],
+        ],
+      },
+    ],
+    entities: [vale().entities[0], ...entities.map((e) => ({ ...e, surface: 'field' }))],
+    links: [],
+  })
+  const rock = { id: 'boulder', x: 350, kind: 'rock' }
+  const mill = { id: 'mill', x: 440, kind: 'windmill' }
+  const alone = shapeWorld(knoll([rock, mill]), 'field', { profile: 'rolling' })
+  assert.equal(compileWorld(alone.world).entities.get('mill').y, 160)
+  assert.ok(!alone.report.findings.some(({ code }) => code === 'moved-ground'))
+  // The inn is wider, so the mill moves down to it.
+  const inn = { id: 'inn', x: 330, kind: 'house', label: 'Enter' }
+  const { world, report } = shapeWorld(knoll([inn, mill]), 'field', { profile: 'rolling' })
+  const map = compileWorld(world)
+  assert.equal(map.entities.get('inn').y, 190)
+  assert.equal(map.entities.get('mill').y, 190)
+  const [moved, ...more] = report.findings.filter(({ code }) => code === 'moved-ground')
+  assert.deepEqual([moved.id, more.length], ['mill', 0])
+  assert.match(moved.message, /sank 30 px/)
+  // The same holds with the inn on the right, at the top.
+  const swapped = [
+    { ...mill, x: 330 },
+    { ...inn, x: 440 },
+  ]
+  const above = shapeWorld(knoll(swapped), 'field', { profile: 'rolling' })
+  assert.equal(compileWorld(above.world).entities.get('inn').y, 160)
+  assert.equal(above.report.findings.find(({ code }) => code === 'moved-ground').id, 'mill')
+})

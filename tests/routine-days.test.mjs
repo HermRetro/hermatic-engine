@@ -545,3 +545,32 @@ test('an unknown actor or spot stops the game with its name', () => {
   other.locations[1].spot = { entity: 'cellar' }
   assert.throws(() => start({ story: other }), /"loft" has a spot that is not on the map/)
 })
+
+test('a person who stays in one place costs no more after years than on the first day', () => {
+  const lights = { entities: ['lamp-a'], set: { lit: true } }
+  const schedules = [
+    [{ when: {}, location: 'lamps' }],
+    [{ when: {}, location: 'lamps', affects: lights }],
+    [{ when: { weather: 'gale' }, location: 'square' }, { location: 'lamps' }],
+  ]
+  for (const schedule of schedules) {
+    const story = townsfolk()
+    story.characters[1].schedule = schedule
+    let forecasts = 0
+    const climate = () => {
+      forecasts++
+      return clear()
+    }
+    const sim = start({ story, climate, hour: 12 })
+    const later = sim.save()
+    later.clock = Math.round((3000 + 23.99 / 24) * 24 * hour)
+    forecasts = 0
+    sim.load(later)
+    find(sim, story.characters[1].actor)
+    run(sim, 600)
+    assert.equal(find(sim, story.characters[1].actor).x, 760)
+    assert.equal(sim.environment.day, 3001)
+    // Reading back through all those days takes about a hundred for each of them.
+    assert.ok(forecasts < 24 * 100, forecasts + ' forecasts')
+  }
+})

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createSimulation, HZ } from '../lib/simulation/index.js'
 import { compileWorld } from '../lib/world/index.js'
+import { natures } from '../lib/world/species.js'
 import { wilds } from './support/wilds.mjs'
 
 const everywhere = { left: 0, top: -200, right: 1600, bottom: 300 }
@@ -110,4 +111,31 @@ test('a cat waits for someone in its way and does not mind being passed on the b
     side = now
     last = cat
   }
+})
+
+test('a cat leaps past the furniture under a sill, not through it, and is small beside a person', () => {
+  assert.ok(natures.cat.size < 0.9)
+  const sim = createSimulation(
+    compileWorld(
+      wilds((world) => {
+        world.ecology.fauna = world.ecology.fauna.filter(({ id }) => id === 'tabby')
+        world.entities.push({ id: 'basin', surface: 'floor', x: 120, kind: 'sink' })
+      }),
+    ),
+  )
+  let leaps = 0
+  for (let day = 0; day < 8; day++) {
+    sim.setHour(6)
+    for (let i = 0; i < 17 * 1200; i++) {
+      sim.step({})
+      const [cat] = sim.ecology.sample(everywhere, 'room').fauna
+      // Anywhere between the sill and the floor, but for the bed further on.
+      if (!cat || cat.on || cat.y > 192 || cat.y < 178 || Math.abs(cat.x - 120) > 45) continue
+      leaps++
+      assert.ok(Math.abs(cat.x - 120) > 14, `through the basin at x ${cat.x}, y ${cat.y}`)
+    }
+    sim.setHour(23)
+    sim.step({ waitHours: 1 })
+  }
+  assert.ok(leaps > 0, 'it was on the sill')
 })

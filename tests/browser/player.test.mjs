@@ -367,9 +367,10 @@ test(`the shell soundscape waits for Play, stops on pause and mutes with its swi
   await page.clock.runFor(64)
   assert.equal(await sources(), muted, 'the switch mutes footsteps, cues and the score')
 
+  // The switch shows on once the game can play, which may be a moment after the browser's audio runs.
+  const on = page.getByRole('button', { name: 'Sound', pressed: true })
   await toggle.click()
-  await settled('running')
-  assert.equal(await toggle.getAttribute('aria-pressed'), 'true')
+  await on.waitFor()
   await walk(400)
   assert.ok((await sources()) > muted)
   assert.equal(await page.evaluate(() => localStorage.getItem('first-light.save.v1.sound')), 'on')
@@ -405,9 +406,8 @@ test(`the shell soundscape waits for Play, stops on pause and mutes with its swi
   assert.equal(await toggle.getAttribute('aria-pressed'), 'false')
   assert.equal(await beds(), 0)
   await toggle.click()
-  await settled('running')
+  await on.waitFor()
   await page.clock.runFor(64)
-  assert.equal(await toggle.getAttribute('aria-pressed'), 'true')
   assert.ok((await beds()) > 0)
   assert.equal(await page.evaluate(() => localStorage.getItem('first-light.save.v1.sound')), 'on')
   assert.deepEqual(errors, [])

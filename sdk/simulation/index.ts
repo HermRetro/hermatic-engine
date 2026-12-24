@@ -31,6 +31,7 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
       look: (entity) => look(entity),
       daySeconds: options.daySeconds,
       weatherAt: (hours) => forecast(Math.round((hours / 24) * waitTicks(24))).weather,
+      people: () => routines?.haunts ?? [],
     })
   const { environment, setHour, update, waitTicks } = calendar(
     map.world.seed,

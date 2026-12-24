@@ -23,15 +23,15 @@ Keep the canvas at game resolution. Scale its CSS box while preserving the aspec
 
 Set a region's `theme` to `coast` (default), `forest`, `dusk`, `alpine` or `desert`. The renderer exports these colors as `palettes`. Set its `backdrop` to choose the scenery behind the terrain. Any theme works with any backdrop, so a `desert` theme over a `lake` gives a canyon reservoir.
 
-| Backdrop | Region   | Scenery                                                               |
-| -------- | -------- | --------------------------------------------------------------------- |
-| `lake`   | Outdoor  | Default. Two mountain ranges across the water and a wooded far shore  |
-| `ocean`  | Outdoor  | Open sea to the horizon, low islands and sea stacks in the near water |
-| `woods`  | Outdoor  | Three ranks of conifers with mist between them                        |
-| `peaks`  | Outdoor  | Snow summits over a darker spur, valley mist and a conifer slope      |
-| `dunes`  | Outdoor  | Stepped buttes behind two ranks of wind-shaped dunes                  |
-| `cabin`  | Interior | Default. A timber room with its own furniture, windows and lamps      |
-| `cave`   | Interior | A cavern opening into depth, pillars, dripstone and glowing crystals  |
+| Backdrop | Region   | Scenery                                                                    |
+| -------- | -------- | -------------------------------------------------------------------------- |
+| `lake`   | Outdoor  | Default. Two mountain ranges across the water and a wooded far shore       |
+| `ocean`  | Outdoor  | Open sea to the horizon, low islands and sea stacks in the near water      |
+| `woods`  | Outdoor  | Three ranks of conifers with mist between them                             |
+| `peaks`  | Outdoor  | Snow summits over a darker spur, valley mist and a conifer slope           |
+| `dunes`  | Outdoor  | Stepped buttes behind two ranks of wind-shaped dunes                       |
+| `cabin`  | Interior | Default. A timber room with its own furniture, windows and lamps           |
+| `cave`   | Interior | A cavern with depth: crystals, pools, ferns, mushrooms and cracks of light |
 
 The windows of a cabin show the land its doors lead to, at the hour it is there: the `backdrop` and theme of the nearest outdoor region by way of links. Every room is furnished in its own way, chosen by its ID and the seed, and its posts, shelves and lamps leave room for the doors and other tall things you put in front of the wall. The pillars and crystals of a cave do the same.
 
@@ -41,7 +41,7 @@ The exported `backdrops` and `interiors` list these names. The `palette` option 
 - Everything raised is held up. A `deck` stands on timber posts and a `stone` walk on arched piers, spaced along its length and reaching the ground, the bed of the water or the bottom of the region. An end that meets land is braced into the bank. A deck or walk cut into steps is one piece, with its string under every riser. The broken end of a `ground` surface is a cliff with ledges.
 - A `solid` volume is drawn as masonry in the region's theme. One with air under it stands on pillars, or hangs on chains when a roof or beam is closer. A `water` volume tints everything in it down to the first `ground` surface, so the banks of a pool stay dry, and its top ripples. Its bed is silt with stones and weed, without the grass and flowers of the bank. Dig the pool into the terrain and let the water volume span the hollow.
 - In outdoor regions, leave roughly 70 pixels from the ground to the bottom of the region. The near waterline rises from 35 to 59 pixels above the bottom with the tide, and a gap or suspended deck reveals the water. The dry backdrops `peaks` and `dunes` show the slope beyond, sinking into mist. This layer is decorative. Use the `low-tide` condition to gate an action.
-- In an `interior` region set the main floor near 70 pixels above the bottom. A cave hangs its roof 150 pixels above that floor. Rain stays outdoors.
+- In an `interior` region set the main floor near 70 pixels above the bottom. A cave hangs its roof 150 pixels above that floor. Rain stays outdoors. Its pillars, falls, pools and light cracks fill the wall for themselves, so a cave needs no props to be more than bare rock.
 - Keep every region at least as wide as the widest view, 480 pixels in the default player. A narrower region shows scenery past its bounds.
 
 | Entity kind                                         | Default drawing                                                                                                                                                                                                                                                |
@@ -53,11 +53,12 @@ The exported `backdrops` and `interiors` list these names. The `palette` option 
 | `tavern`                                            | Two storeys, a long roof and a hanging sign                                                                                                                                                                                                                    |
 | `stall`, `mooring`                                  | Market stall with an awning, mooring post with a rope                                                                                                                                                                                                          |
 | `lantern`                                           | Small lantern, made to be mounted                                                                                                                                                                                                                              |
-| `entrance`                                          | Way into a hillside, a cellar or a stair                                                                                                                                                                                                                       |
+| `entrance`                                          | Way into a hillside, a cellar or a stair. On a slope it is cut into the rising side                                                                                                                                                                            |
 | `npc`, `wildlife`                                   | [Person](#people), and [animal](#animals) of `data.species` or a hare                                                                                                                                                                                          |
 | `checkpoint`, `flag`                                | Waving pennant                                                                                                                                                                                                                                                 |
-| `portal`, `sign`, `lamp`, `chest`, `boat`, `bridge` | Landmark or prop                                                                                                                                                                                                                                               |
+| `portal`, `sign`, `lamp`, `chest`, `boat`, `bridge` | Landmark or prop. A sign near the edge of its region points out of it                                                                                                                                                                                          |
 | `tree`                                              | `oak`, `orchard`, `pine` and `poplar`. The theme and the place of the tree pick one by default. `hollow` has a door and windows, and a tree whose link leads into a `tree` room is hollow by itself. `snag` is a dead, broken trunk, where an owl likes to sit |
+| `rock`, `flower`                                    | A mossy boulder, and a single flower that leaves its seed head in winter                                                                                                                                                                                       |
 | `cactus`, `mushroom`                                | Saguaro and a pair of toadstools                                                                                                                                                                                                                               |
 | `windmill`                                          | Stone mill with turning sails, about 90 pixels tall                                                                                                                                                                                                            |
 | `well`, `ruin`, `statue`, `tent`                    | Roofed well, broken colonnade, robed figure, camp tent                                                                                                                                                                                                         |
@@ -68,6 +69,8 @@ The exported `backdrops` and `interiors` list these names. The `palette` option 
 | `table`, `plant`                                    | A table laid for a meal, and a bush in a clay pot                                                                                                                                                                                                              |
 | [Furniture](#rooms-and-furniture) and windows       | Everything else a room holds                                                                                                                                                                                                                                   |
 
+Bushes are plants: put them in the `flora` of an [ecology](ecology.md), where they flower, fruit and wither with the year. Any kind missing here needs [art of its own](#art-for-a-kind).
+
 Use `entrance` or `door` for a way in that a person built. The violet `portal` is for magic.
 
 Drawings use the entity's surface anchor. A bridge prop needs a walkable surface. Set up behavior and links in the [world](world.md). Gold arrows mark authored interactions. The current action shows an exclamation or lock. Set `markers: false` for a custom prompt.
@@ -76,23 +79,24 @@ Drawings use the entity's surface anchor. A bridge prop needs a walkable surface
 
 A `variant` in an [entity state](authoring.md#states) picks a look by name. `landmarkVariants` lists them. An unknown name keeps the usual look.
 
-| Kind            | Variants                                                                                           |
-| --------------- | -------------------------------------------------------------------------------------------------- |
-| `house`, `door` | `cottage`, `barn` and `gabled` outdoors. The place of the house picks one by default               |
-| `entrance`      | `hillside` (default outdoors and in a cave), `stairwell` (default in a room), `cellar` and `stair` |
-| `tree`          | `oak`, `orchard`, `pine` and `poplar`. The theme and the place of the tree pick one by default     |
-| `pickup`        | `crystal` (default) and `coin`                                                                     |
-| `bed`, `bunk`   | Quilts in `teal`, `red`, `gold` and `blue`. The place of the bed picks one by default              |
-| `chair`         | `left` and `right`, the way it faces. By default it turns to the nearest table, desk or fire       |
-| `hearth`        | `brick` and `stone`. Stone rooms and caves get `stone` by default                                  |
-| `table`         | `meal` (default), `desk` with a scroll and quill, and `bare`                                       |
-| `painting`      | `sea`, `hills` and `portrait`. The place of the painting picks one by default                      |
+| Kind            | Variants                                                                                                          |
+| --------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `house`, `door` | `cottage`, `barn` and `gabled` outdoors. The place of the house picks one by default                              |
+| `entrance`      | `hillside` (default outdoors and in a cave), `stairwell` (default in a room), `cellar` and `stair`                |
+| `tree`          | `oak`, `orchard`, `pine` and `poplar`. The theme and the place of the tree pick one by default                    |
+| `pickup`        | `crystal` (default) and `coin`                                                                                    |
+| `bed`, `bunk`   | Quilts in `teal`, `red`, `gold` and `blue`. The place of the bed picks one by default                             |
+| `chair`         | `left` and `right`, the way it faces. By default it turns to the nearest table, desk or fire                      |
+| `sign`          | `right` and `left`, the way it points. Within 160 pixels of the left edge of its region it points left by default |
+| `hearth`        | `brick` and `stone`. Stone rooms and caves get `stone` by default                                                 |
+| `table`         | `meal` (default), `desk` with a scroll and quill, and `bare`                                                      |
+| `painting`      | `sea`, `hills` and `portrait`. The place of the painting picks one by default                                     |
 
 ```json
 { "data": { "hermatic": { "states": [{ "when": {}, "set": { "variant": "cellar" } }] } } }
 ```
 
-Towers, beacons, lamps, lanterns, houses, taverns, hollow trees, campfires and hearths are lit unless their state sets `lit` to false. Unlit glass turns to slate, a fire goes to ash, a chimney stops smoking and the light goes out.
+Towers, beacons, houses, taverns, hollow trees, campfires and hearths are lit unless their state sets `lit` to false. So are lamps and lanterns in a room. Outdoors those burn from dusk to dawn. A state that sets `lit` to true or false decides instead, by day too. Unlit glass turns to slate, a fire goes to ash, a chimney stops smoking and the light goes out.
 
 A tree left to choose suits the theme of its region: only pines in `alpine`, mostly pines in `forest`, poplars and orchard trees in `desert`, and any of the four elsewhere. The ground does the same. Meadow flowers grow in `coast`, `forest` and `dusk`, fir seedlings and bare twigs with red berries stand in the snow of `alpine`, and `desert` sand has low tufts and dry stalks.
 
@@ -246,9 +250,9 @@ All hooks draw in world pixels with positive y pointing down. Each receives an `
 2. `entityArtists[id](frame, entity)` takes priority over `artists[kind](frame, entity)`. The selected function replaces that entity's art and its default light. The renderer queries nearby actors with 70 pixels of horizontal overscan and 170 pixels of vertical space above their feet, or more where a mount raises its art higher. Entities further out still add their built-in, authored or `entityLights` light, so a glow never pops into view. An artist that calls `frame.light` itself only runs once its entity is this close, so give a wide light to `entityLights` instead.
 3. `entityLights[id](frame, entity)` runs after the entity is drawn and replaces its default light. Call `frame.light` to add lights.
 4. `hero(frame)` replaces the player and any hero in world data. It draws its own outline.
-5. `foreground(frame)` draws above the player and near foliage, before the night, rain and markers.
+5. `foreground(frame)` draws above the player and near foliage, and under the rain and markers.
 
-Everything the hooks draw outdoors sits under the night, so a figure is dark until it steps into light. The hero carries a small one that clears the dark without a glow. After dark the land, actors, hero and hooks share a transparent layer of their own, which keeps the night off the sky and open water. A hook that reads pixels back or uses a blend mode there sees that layer, not the sky.
+What `background` and the artists draw outdoors sits under the night, so a figure is dark until it steps into light. What `entityLights`, `hero` and `foreground` draw goes over the night and keeps its own colors, so a glow painted there shines. The built-in hero carries a small light that clears the dark without a glow. After dark the land, the actors and their artists share a transparent layer, which keeps the night off the sky and open water, and the three hooks over the night share another. A hook that reads pixels back or uses a blend mode there sees its layer, not the sky.
 
 For a variation on a built-in, import `landmark`, `hero`, `marker`, `villager`, `wildlife` or [`creature`](#animals) from the art module. For instance, a custom keeper can call `villager(frame.pixels, entity.x, entity.y, frame.time, entity.dir)` before drawing an accessory. For data-only projects, see [authored sprites and lighting](authoring.md).
 
@@ -256,7 +260,7 @@ Use `pixels.rect(color, x, y, width, height)`, `line(color, x, y, endX, endY)`, 
 
 ## Light and sky
 
-Each frame keeps one list of lights. Lamps, towers, beacons, the windows of houses and outdoor doors, campfires, hearths, pickups, the wall lamps of a cabin, the crystal seams of a cave and authored `data.hermatic.light` add to it as they are drawn. Any hook can add one with `frame.light({ x, y, radius, color, power, glow, flicker, embers })` in world pixels.
+Each frame keeps one list of lights. Lamps, towers, beacons, the windows of houses and outdoor doors, campfires, hearths, pickups, the wall lamps of a cabin, the crystals, pools, mushrooms and light cracks of a cave and authored `data.hermatic.light` add to it as they are drawn. Any hook can add one with `frame.light({ x, y, radius, color, power, glow, flicker, embers })` in world pixels.
 
 | Field     | Meaning                                                                             |
 | --------- | ----------------------------------------------------------------------------------- |
@@ -275,7 +279,7 @@ The sky is eight flat bands joined by a checkered dither, six pixels deep outdoo
 
 ## Seasons and wildlife
 
-A game with an [ecology](ecology.md) is drawn with it. Settled snow lies along every surface outdoors, patchy when thin, and snow falls with the wind. Each plant is a shrub that blossoms, carries berries, stands bare of fruit, drops its leaves for winter or wilts in a degraded habitat. Trees turn red in autumn. In winter their crowns thin out to twigs with a few leaves, without fruit, and carry the snow that lies. Pines stay green all year. The grass goes dry in autumn and pale in winter, and flowers open in spring and summer only. The ground of `desert` and `alpine` keeps its color. Each animal is drawn from its [body](#animals) and shows a heart to a friend. Footprints fade in snow and mud. The prompt marker points at whatever the action would tend.
+A game with an [ecology](ecology.md) is drawn with it. Settled snow lies along every surface outdoors, patchy when thin, and snow falls with the wind. Each plant is a shrub that blossoms, carries berries, stands bare of fruit, drops its leaves for winter or wilts in a degraded habitat. Trees turn red in autumn. In winter their crowns thin out to twigs with a few leaves, without fruit, and carry the snow that lies. So do roofs, props and the conifers of the backdrop, by the shape of their tops. A sprite or [kind art](#art-for-a-kind) of your own stays as you drew it, so give it a snowy `variant` where it stands out in winter. Pines stay green all year. The grass goes dry in autumn and pale in winter, and flowers open in spring and summer only. The ground of `desert` and `alpine` keeps its color. Each animal is drawn from its [body](#animals) and shows a heart to a friend. Footprints fade in snow and mud. The prompt marker points at whatever the action would tend.
 
 Draw a species your own way with `flora` and `fauna`, keyed by the species name. Each receives the frame and the plant or animal sampled for it.
 
@@ -388,7 +392,7 @@ Cues are `pickup`, `jump`, `step`, `door` and `locked`. Use `audio.play([440, 66
 
 ### Travel through a doorway
 
-Use the same passage hook for keyboard, gamepad and touch. Return an effect only for links that should animate. Choose the style from the source entity, the destination or game state.
+A link to another region plays a short passage: `cave` with an `entrance` at either end, `waterfall` with `falls` or a `waterfall`, and `door` for the rest. A link within one region plays none. Give a `passage` hook to choose for yourself, from the source entity, the destination or game state. It serves keyboard, gamepad and touch alike. Return an effect only for links that should animate, or use `passage: () => undefined` for none at all.
 
 ```js
 play(canvas, sim, {
@@ -404,6 +408,6 @@ play(canvas, sim, {
 })
 ```
 
-The standalone renderer accepts `renderer.travel(sim, action)` immediately after a successful step, before the destination draw. The player does this automatically. One temporary pixel buffer holds the departing frame. It is released on completion, resize, free-camera selection, reduced motion or invalidation. Call `invalidate()` after an external save restore. No animation runs without a buffer or with reduced motion enabled. Travel commits immediately and gameplay continues.
+The standalone renderer has no passage of its own. It accepts `renderer.travel(sim, action)` immediately after a successful step, before the destination draw. The player does this automatically. One temporary pixel buffer holds the departing frame. It is released on completion, resize, free-camera selection, reduced motion or invalidation. Call `invalidate()` after an external save restore. No animation runs without a buffer or with reduced motion enabled. Travel commits immediately and gameplay continues.
 
 For custom art supply `paint({ pixels, action, progress, cover, departing, x, y })` on the effect. Paint in screen pixels around the supplied departure or arrival point. Cover is zero at the ends and one at the change of scene. Keep the painter free of game-state mutations. The duration defaults to 60 ticks at 120 Hz.

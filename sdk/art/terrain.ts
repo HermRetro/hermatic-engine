@@ -3,6 +3,7 @@ import { indoors, poolsIn, spans } from '../world/traits.ts'
 import type { Bounds, CompiledWorld, Region, Surface } from '../world/index.ts'
 import type { Palette } from './palette.ts'
 import { noise, Pixels } from './pixels.ts'
+import { hex, mix, rgb } from './sky.ts'
 import { climbsIn, drawClimb, showsIn, type Climb } from './flights.ts'
 import { isFloor, planOf } from './plans.ts'
 import { type ArtCache, TILE } from './cache.ts'
@@ -121,6 +122,28 @@ function silt(p: Pixels, c: Palette, seed: number, x: number, y: number, bottom:
   p.rect(c.soil, x, y, 1, depth + 6 + Math.floor(noise(Math.floor(x / 5), seed + 10) * 7))
   p.rect(c.stone, x, y, 1, depth)
   if (noise(x >> 1, seed + 12) < 0.7) p.rect('#ba886e', x, y, 1, 1 + grain)
+}
+
+// Bare rock with a worn edge, the floor of a cave.
+function bedrock(p: Pixels, c: Palette, seed: number, x: number, y: number, bottom: number) {
+  const grain = noise(x, seed)
+  const depth = 9 + noise(x >> 2, seed) * 6 + noise(x >> 4, seed + 10) * 9 + grain * 3
+  p.rect(c.deep, x, y, 1, bottom - y)
+  p.rect(c.soil, x, y, 1, depth)
+  p.rect(c.stone, x, y, 1, 2 + grain * 2 + noise(x >> 3, seed + 11) * 2)
+  if (noise(x >> 2, seed + 12) < 0.4) p.rect('#ba886e', x, y)
+}
+
+// Stones caught in the rock under a cave, fainter with depth.
+function boulder(p: Pixels, c: Palette, seed: number, x: number, y: number) {
+  if (x % 13) return
+  const grain = noise(x, seed + 41)
+  const deep = noise(x, seed + 42)
+  if (grain < 0.35) return
+  const [at, half] = [y + 20 + deep * 58, 3 + grain * 6]
+  const fade = (color: string) => hex(mix(rgb(color), rgb(c.deep), 0.45 + 0.5 * deep))
+  p.oval(fade(c.soil), x, at, half, half * 0.5)
+  p.rect(fade(c.stone), x - half * 0.6, at - half * 0.4, half)
 }
 
 // Pebbles, stones and weed that stops short of the surface.
@@ -261,6 +284,7 @@ export function terrain(
   for (let top = Math.floor(cy / size) * size; top < cy + p.ctx.canvas.height; top += size) {
     strips.paint(p, ['land', c.grass, top].join('/'), cx, top - cy, size, (strip, left, right) => {
       const bottom = top + size
+      const cave = indoors(region) === 'cave'
       const surfaces = map
         .surfacesIn(region.id, {
           left: left - 40,
@@ -302,17 +326,12 @@ export function terrain(
             b.rect(x % 13 ? c.stone : c.soil, x, y, 1, 9)
             b.rect('#dcb792', x, y, 1, 2)
           } else if (region.kind === 'interior') {
-            b.rect(c.deep, x, y, 1, bottom - y)
-            // Boards in a room, bare rock in a cave.
-            const cave = indoors(region) === 'cave'
-            b.rect(
-              cave ? c.soil : x % 23 ? '#895044' : '#543548',
-              x,
-              y,
-              1,
-              10 + (cave ? noise(x >> 2, seed) * 6 : 0),
-            )
-            b.rect(cave ? c.stone : '#e5955a', x, y, 1, 2)
+            if (cave) bedrock(b, c, seed, x, y, bottom)
+            else {
+              b.rect(c.deep, x, y, 1, bottom - y)
+              b.rect(x % 23 ? '#895044' : '#543548', x, y, 1, 10)
+              b.rect('#e5955a', x, y, 1, 2)
+            }
           } else if (sunk(x, y)) silt(b, c, seed, x, y, bottom)
           else turf(b, c, seed, x, y, bottom)
         }
@@ -323,6 +342,8 @@ export function terrain(
               edge > left - 40 && edge < right + 40 ? drop(map, region, surface, side) : undefined
             if (face) cliff(b, c, seed, face, side, tile, sunk)
           }
+        if (cave && !style)
+          for (let x = start; x < end; x++) boulder(b, c, seed, x, Math.round(heightAt(surface, x)))
         if (high && region.kind === 'outdoor' && !spans(surface)) {
           for (let x = start; x < end; x++) {
             const y = Math.round(heightAt(surface, x))

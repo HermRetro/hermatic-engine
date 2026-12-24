@@ -19,6 +19,8 @@ interface Plan {
 
 // Room for the tallest art there is, a lighthouse with its pennant.
 const headroom = 170
+/** How far from the edge of a region its signs stand. */
+const verge = 160
 
 /** Part of a wall with something before it. */
 export interface Front {
@@ -108,11 +110,14 @@ export class Setting {
   }
 
   // What is around an entity or behind its door settles the look of a few kinds.
-  private fitting(entity: PlacedEntity, { room }: Region) {
+  private fitting(entity: PlacedEntity, { room, bounds }: Region) {
     const { map } = this
     switch (entity.kind) {
       case 'chair':
         return turnOf(map, entity) < 0 ? 'left' : 'right'
+      case 'sign':
+        // Near the edge of a region it points the way out.
+        return entity.x - bounds.left < verge ? 'left' : undefined
       case 'hearth':
         return room?.material === 'stone' || room?.material === 'cave' ? 'stone' : undefined
       case 'tree': {

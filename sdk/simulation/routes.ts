@@ -1,6 +1,6 @@
 import { heroSize } from '../../engine/physics/collision.js'
 import { wading } from './motion.ts'
-import { doorsFrom, flightsOf, pace } from '../world/flights.ts'
+import { doorsFrom, flightsOf, pace, pointOn } from '../world/flights.ts'
 import { heightAt } from '../world/spatial.ts'
 import { depthOf } from '../world/traits.ts'
 import type { Bounds, Climbing, CompiledWorld, PlacedEntity } from '../world/types.ts'
@@ -55,6 +55,12 @@ interface Step {
 
 export const keyOf = ({ surface, x, climb }: Place) =>
   surface + '@' + x + (climb ? '/' + climb.link + '/' + climb.at : '')
+
+/** The point of a place, on its floor or partway up a flight. */
+export const pointAt = (map: CompiledWorld, { surface, x, climb }: Place) =>
+  climb
+    ? pointOn(flightsOf(map).get(climb.link)!, climb)
+    : { x, y: heightAt(map.surfaces.get(surface)!, x) }
 
 /** What closes the ground to a walker: solid blocks, and water too deep to wade unless they `swim`. */
 export function footing(map: CompiledWorld, swim = false) {

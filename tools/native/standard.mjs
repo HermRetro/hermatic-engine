@@ -32,6 +32,14 @@ export function standard(world, config) {
     }
     let notice = '',
       remaining = 0
+    function store() {
+      try {
+        localStorage.setItem(key, JSON.stringify(sim.save()))
+      } catch {
+        notice = 'Save unavailable'
+        remaining = 180
+      }
+    }
     let pick = 0
     // Replies the story allows right now. Up and down move between them.
     const replies = (line) => line.choices.filter((choice) => !choice.blocked)
@@ -78,6 +86,7 @@ export function standard(world, config) {
           if (press.use || press.enter) {
             sim.step(open.length ? { choose: open[pick].command.choice } : { leave: true })
             pick = 0
+            store()
           } else sim.step({})
           return
         }
@@ -95,12 +104,10 @@ export function standard(world, config) {
           if (!muted) sound.action(action)
           notice = (action.locked ? action.reason : action.label) ?? ''
           remaining = 180
-          if (!action.locked)
-            try {
-              localStorage.setItem(key, JSON.stringify(sim.save()))
-            } catch {
-              notice = 'Save unavailable'
-            }
+          if (!action.locked) {
+            renderer.travel(sim, action)
+            store()
+          }
         }
       },
       draw() {

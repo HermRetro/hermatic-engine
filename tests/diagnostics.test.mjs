@@ -345,6 +345,7 @@ test('One validation pass checks the world, story, ecology and art hooks togethe
     alone[1].message,
     /"cart" has kind "lantern-cart", which draws as a gem in a ring of stones/,
   )
+  assert.match(alone[1].message, /such as "lantern".*docs\/art\.md/)
   assert.match(alone[3].message, /"stall" is a market\. Only npc and wildlife/)
   assert.match(alone[4].message, /at most 128 pixels each way, not 300/)
 

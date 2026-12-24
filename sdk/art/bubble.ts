@@ -146,14 +146,15 @@ const tail = 5
 
 /**
  * Place a line of speech over a head at (x, y) on a screen of this size. It stays inside the
- * view and off `avoid`, and is left out when there is no room for both.
+ * view, off the prompt and off the hero, and is left out when there is no room for all of them.
  */
 export function bubbleFor(
   text: string,
   x: number,
   y: number,
   view: { width: number; height: number },
-  avoid?: Bounds,
+  prompt?: Bounds,
+  hero?: Bounds,
 ): Bubble | undefined {
   if (x < margin + 6 || x > view.width - margin - 6) return
   const lines = wrap(text)
@@ -162,17 +163,14 @@ export function bubbleFor(
   if (width > view.width - 2 * margin) return
   const left = Math.max(margin, Math.min(view.width - margin - width, Math.round(x - width / 2)))
   const tip = { x, y: y - 1 }
-  const clear = (top: number) =>
-    !avoid ||
-    left + width < avoid.left ||
-    left > avoid.right ||
-    top + height + 1 < avoid.top ||
-    top > avoid.bottom
   let top = tip.y - tail - height
-  if (!clear(top)) {
-    // Over the prompt instead, as long as the tail does not cross it.
-    if (Math.abs(x - (avoid!.left + avoid!.right) / 2) < (avoid!.right - avoid!.left) / 2 + 4) return
-    top = avoid!.top - height - 2
+  // Over whatever it would cover, from the lowest up.
+  for (const box of [hero, prompt].sort((a, b) => (b?.top ?? 0) - (a?.top ?? 0))) {
+    if (!box || left + width < box.left || left > box.right) continue
+    if (top + height + 1 < box.top || top > box.bottom) continue
+    // The tail may pass before the hero, but not across the prompt.
+    if (box === prompt && x > box.left - 4 && x < box.right + 4) return
+    top = box.top - height - 2
   }
   if (top < margin) return
   return { text, lines, left, top, width, height, tip }

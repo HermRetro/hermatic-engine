@@ -1,7 +1,6 @@
 import type { Call, Soundscape } from '../../engine/core/soundscape.js'
-import { seedOf } from '../ecology/life.ts'
 import type { Animal, EcologyFrame } from '../ecology/types.ts'
-import { mix } from '../simulation/environment.ts'
+import { mix, seedOf } from '../simulation/environment.ts'
 import { HZ, type Simulation } from '../simulation/types.ts'
 import { natures, speciesOf } from '../world/species.ts'
 

@@ -1,4 +1,5 @@
-import { footing } from '../simulation/routes.ts'
+import { seedOf } from '../simulation/environment.ts'
+import { footing, type Place } from '../simulation/routes.ts'
 import { HZ, type Simulation } from '../simulation/types.ts'
 import { defaultRadius, heightAt } from '../world/spatial.ts'
 import { natures, speciesOf } from '../world/species.ts'
@@ -11,7 +12,6 @@ import { aviary, type Bird } from './flocks.ts'
 import {
   footfalls,
   onFoot,
-  seedOf,
   stage,
   visible,
   type Pose,
@@ -66,6 +66,8 @@ export interface Host {
   daySeconds?: number
   /** The weather at a number of hours since the first day began. */
   weatherAt?: (hours: number) => string
+  /** Where people who follow a story spend their time. Everyone else is found on the map. */
+  people?: () => readonly Place[]
 }
 
 function populate(map: CompiledWorld, options: EcologyOptions) {
@@ -220,7 +222,7 @@ function populate(map: CompiledWorld, options: EcologyOptions) {
 export function createEcology(
   map: CompiledWorld,
   given: EcologyOptions = {},
-  { look = (entity) => entity, daySeconds = 240, weatherAt }: Host = {},
+  { look = (entity) => entity, daySeconds = 240, weatherAt, people = () => [] }: Host = {},
 ): Ecology {
   const options = ecologyOf(map.world, given)!
   const { seed, id: world } = map.world
@@ -253,7 +255,7 @@ export function createEcology(
     return false
   }
 
-  const flock = aviary(map, birds, { hourTicks, perches: percher(map), look, rain, seasonOf })
+  const flock = aviary(map, birds, { hourTicks, perches: percher(map), look, rain, seasonOf, people })
   const house = cattery(map, { hourTicks, look, rain })
   const household: Cat[] = cats.map((cat) => ({ ...cat, nooks: house.nooksOf(cat.anchor) }))
   let changes = new Map<string, number>()

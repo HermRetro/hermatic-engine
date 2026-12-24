@@ -1,4 +1,4 @@
-import { mix as scramble } from '../simulation/environment.ts'
+import { seedOf } from '../simulation/environment.ts'
 import { indoors } from '../world/traits.ts'
 import type { Region } from '../world/types.ts'
 import { ink, strut, trim } from './buildings.ts'
@@ -21,10 +21,6 @@ const furniture: readonly Furnishing[] = ['shelves', 'dresser', 'shelves', 'char
 
 const bayWidth = 120
 
-/** Every room is furnished in its own way. */
-export const seedOf = ({ id }: Region, seed: number) =>
-  [...id].reduce((n, letter) => scramble(n, letter.codePointAt(0)!), seed)
-
 /** The back wall of an interior: what stands along it, what lights it and what shows through its windows. */
 export class Room {
   readonly floor: number
@@ -36,7 +32,7 @@ export class Room {
   /** `fronts` are the things that stand before the wall, which it leaves room for. */
   constructor(region: Region, seed: number, fronts: Front[], outlook: Outlook) {
     this.floor = Math.round(region.bounds.bottom - 70)
-    this.seed = seedOf(region, seed)
+    this.seed = seedOf(seed, region.id)
     this.fronts = fronts
     this.outlook = outlook
     if (indoors(region) === 'cave') this.cavern = new Cavern(this.floor, this.seed, fronts)
@@ -61,7 +57,10 @@ export class Room {
     for (let top = Math.floor(y / TILE) * TILE; top < y + p.ctx.canvas.height; top += TILE)
       strips.paint(p, 'room' + (lit ? '' : '/dark') + top, x, top - y, TILE, (b, left, right) =>
         this.cavern
-          ? this.cavern.paint(b, c, left, right, floor - top, (x) => (bed(x) ?? Infinity) - top)
+          ? this.cavern.paint(b, c, left, right, floor - top, (x) => {
+              const foot = bed(x)
+              return foot === undefined ? undefined : foot - top
+            })
           : this.wall(b, left, right, floor - top, lit),
       )
   }
@@ -82,10 +81,10 @@ export class Room {
     return lights
   }
 
-  /** The panes that daylight comes in by, from the middle of the sill. */
+  /** The panes or cracks that daylight comes in by, from the middle of the sill. */
   panes(left: number, right: number) {
+    if (this.cavern) return this.cavern.shafts(left, right)
     const found: { x: number; y: number; half: number; floor: number }[] = []
-    if (this.cavern) return found
     for (let i = Math.ceil((left - 88) / bayWidth); i * bayWidth + 32 < right; i++)
       if (this.bay(i) === 'window')
         found.push({ x: i * bayWidth + 60, y: this.floor - 60, half: 24, floor: this.floor })
@@ -104,6 +103,11 @@ export class Room {
       for (const dx of [17, 37]) p.rect('#543548', x + dx, y, 3, 68)
       p.rect('#543548', x, y + 32, 56, 3)
     }
+  }
+
+  /** Whatever moves along the wall. */
+  stir(p: Pixels, c: Palette, left: number, right: number, bed: Bed, time: number) {
+    this.cavern?.pour(p, c, left, right, bed, time)
   }
 
   private wall(p: Pixels, left: number, right: number, floor: number, lit: boolean) {

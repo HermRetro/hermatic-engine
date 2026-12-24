@@ -1,3 +1,4 @@
+import { settle, snowInks } from './snow.ts'
 import type { Animal, Disturbance, Plant, Track } from '../ecology/types.ts'
 import { heightAt, type Body, type Bounds, type CompiledWorld } from '../world/index.ts'
 import { limits } from '../simulation/disturbances.ts'
@@ -38,13 +39,16 @@ const blossom = '#ffe4ef'
 const berry = '#e0344d'
 const dry = { k: outline, g: '#8f8150', l: '#ab9a62', d: '#6d5f3e', s: '#4a3a2c', b: '#8f8150' }
 
-/** A shrub that flowers, fruits, is picked bare of berries, drops its leaves or wilts. */
-export function shrub(p: Pixels, c: Palette, { x, y, stage }: Plant) {
-  if (stage === 'dormant') return p.sprite(twigs, { k: outline, s: c.soil }, x - 9, y - 8)
+/** A shrub that flowers, fruits, is picked bare of berries, drops its leaves or wilts, and carries deep snow. */
+export function shrub(p: Pixels, c: Palette, { x, y, stage }: Plant, snowed = false) {
   const spot = stage === 'bloom' ? blossom : stage === 'fruit' ? berry : c.leaf
   const ink =
     stage === 'wilted' ? dry : { k: outline, g: c.leaf, l: c.grass, d: c.moss, s: c.soil, b: spot }
-  p.sprite(bush, ink, x - 9, y - 11)
+  const rows = stage === 'dormant' ? twigs : bush
+  const [left, top] = [Math.round(x) - 9, Math.round(y) - rows.length]
+  const paint = (p: Pixels) => p.sprite(rows, ink, left, top)
+  paint(p)
+  if (snowed) settle(p, left, top, rows[0].length, rows.length, paint)
 }
 
 const heart = ['r.r', 'rrr', '.r.']
@@ -170,8 +174,8 @@ export function snowcap(
       const depth = 1 + Math.round(cover * 2 + patch)
       const y = Math.round(heightAt(surface, x + 1))
       if (pools.some(({ bounds: b }) => x >= b.left && x < b.right && y > b.top)) continue
-      p.rect('#f3f9ff', x, y - depth + 1, 2, depth)
-      p.rect('#c9d8ea', x, y + 1, 2)
+      p.rect(snowInks.lit, x, y - depth + 1, 2, depth)
+      p.rect(snowInks.shade, x, y + 1, 2)
     }
   }
 }

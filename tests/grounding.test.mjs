@@ -11,6 +11,8 @@ import {
   trimFooting,
 } from '../lib/art/index.js'
 import { drawBase, placeArt } from '../lib/art/placement.js'
+import { groundFor } from '../lib/art/support.js'
+import { pool } from '../lib/art/water.js'
 import { compileWorld, heightAt } from '../lib/world/index.js'
 import { authoredOptions } from '../lib/authoring/index.js'
 
@@ -227,4 +229,101 @@ test('Every built-in kind and variant meets flat ground, both slopes and a deck 
         }
       }
   }
+})
+
+test('A cave mouth paints no part of its mound over the slope it is set in', () => {
+  const map = compileWorld({
+    version: 1,
+    id: 'hill',
+    seed: 1,
+    spawn: 'start',
+    regions: [
+      {
+        id: 'vale',
+        name: 'Vale',
+        kind: 'outdoor',
+        bounds: { left: 0, top: 0, right: 500, bottom: 270 },
+      },
+    ],
+    surfaces: [
+      {
+        id: 'hill',
+        region: 'vale',
+        points: [
+          [0, 200],
+          [216, 200],
+          [260, 150],
+          [500, 150],
+        ],
+      },
+    ],
+    entities: [
+      { id: 'start', kind: 'spawn', surface: 'hill', x: 20 },
+      { id: 'way', kind: 'entrance', surface: 'hill', x: 200 },
+    ],
+    links: [],
+  })
+  const way = map.entities.get('way')
+  const cells = []
+  const ctx = {
+    fillRect(x, y, w, h) {
+      for (let u = x; u < x + w; u++) for (let v = y; v < y + h; v++) cells.push([u, v])
+    },
+  }
+  const placement = placeArt(map, way, undefined, 'hillside')
+  landmark(new Pixels(ctx), palettes.coast, way, 0, false, 1, undefined, placement, 'hillside')
+  const ground = groundFor(map, way)
+  const uphill = cells.filter(([x]) => x > 218)
+  assert.ok(uphill.length > 100, 'the mound still shows over the slope')
+  assert.ok(uphill.every(([x, y]) => y < ground(x)))
+})
+
+test('Water keeps out of a bank that rises above it', () => {
+  const map = compileWorld({
+    version: 1,
+    id: 'bank',
+    seed: 1,
+    spawn: 'start',
+    regions: [
+      {
+        id: 'vale',
+        name: 'Vale',
+        kind: 'outdoor',
+        bounds: { left: 0, top: 0, right: 500, bottom: 270 },
+      },
+    ],
+    surfaces: [
+      {
+        id: 'bank',
+        region: 'vale',
+        points: [
+          [0, 120],
+          [200, 120],
+        ],
+      },
+      {
+        id: 'bed',
+        region: 'vale',
+        points: [
+          [200, 240],
+          [500, 240],
+        ],
+      },
+    ],
+    volumes: [
+      {
+        id: 'pool',
+        kind: 'water',
+        region: 'vale',
+        bounds: { left: 150, top: 180, right: 400, bottom: 260 },
+      },
+    ],
+    entities: [{ id: 'start', kind: 'spawn', surface: 'bank', x: 20 }],
+    links: [],
+  })
+  let left = Infinity
+  const ctx = { canvas: { width: 500, height: 270 }, fillRect: (x) => (left = Math.min(left, x)) }
+  const view = { left: 0, top: 0, right: 500, bottom: 270 }
+  pool(new Pixels(ctx), map, map.volumes.get('pool'), view, 0, palettes.coast)
+  assert.equal(left, 200)
 })

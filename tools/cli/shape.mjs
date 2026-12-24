@@ -22,6 +22,10 @@ export const wavelengths = [32, 4000]
 const apron = 6
 // Narrower bases follow the hillside well enough on their own.
 const wide = 16
+// A prop up to this wide goes with the slope where a building beside it stands at another height.
+const small = 30
+// Ground that moves further than this under something it was kept for is worth a word.
+const settled = 4
 // The relief grows to full height over this distance from ground that stays put.
 const blend = 56
 // Keep the walk clear of the region's edges.
@@ -95,16 +99,24 @@ function keepLevel(map, surface) {
       to: Math.min(right, Math.ceil(e.x + to + apron)),
       y: Math.round(e.y),
       holds: [e.id],
+      weight: to - from + (linked.has(e.id) ? 4096 : 0),
     })
   }
-  shelves.sort((a, b) => a.from - b.from)
+  // No walkable slope fits between these two.
+  const crowded = (a, b) =>
+    Math.max(a.from, b.from) - Math.min(a.to, b.to) < 2 * Math.max(4, Math.abs(a.y - b.y))
   const merged = []
-  for (const shelf of shelves) {
+  for (const shelf of shelves.sort((a, b) => a.from - b.from)) {
+    const yields =
+      shelf.weight <= small &&
+      shelves.some((s) => s.weight > small && s.y !== shelf.y && crowded(s, shelf))
+    if (yields) continue
     const last = merged.at(-1)
-    // Neighbours share a shelf when no walkable slope fits between them.
-    if (last && shelf.from - last.to < 2 * Math.max(4, Math.abs(shelf.y - last.y))) {
+    // Neighbours share a shelf at the height of a way in, or else of the widest of them.
+    if (last && crowded(last, shelf)) {
       last.to = Math.max(last.to, shelf.to)
       last.holds.push(...shelf.holds)
+      if (shelf.weight > last.weight) [last.y, last.weight] = [shelf.y, shelf.weight]
     } else merged.push(shelf)
   }
   return merged
@@ -284,7 +296,20 @@ export function shapeWorld(world, id, options) {
     surfaces: map.world.surfaces.map((s) => (s.id === id ? { ...s, points } : s)),
   }
   const findings = []
-  checkSupports(compileWorld(shaped), (code, details) => {
+  const after = compileWorld(shaped)
+  for (const kept of summary.kept.flatMap(({ holds }) => holds)) {
+    const [was, is] = [map, after].map(({ entities }) => entities.get(kept))
+    const drop = is && Math.round(is.y - was.y)
+    if (Math.abs(drop) > settled)
+      findings.push({
+        code: 'moved-ground',
+        id: kept,
+        surface: id,
+        region: summary.region,
+        message: `The ground under "${kept}" ${drop > 0 ? 'sank' : 'rose'} ${Math.abs(drop)} px to share a level shelf with its neighbor. Move them further apart first to keep both heights.`,
+      })
+  }
+  checkSupports(after, (code, details) => {
     if (details.surface === id) findings.push({ code, ...details })
   })
   return { report: { ...summary, points, findings }, world: shaped }

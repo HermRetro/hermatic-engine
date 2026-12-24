@@ -195,6 +195,9 @@ export function footprint(kind: string, interior: Indoors, variant?: string): Be
 export const entranceIn = (interior: Indoors) =>
   interior && interior !== 'cave' ? 'stairwell' : 'hillside'
 
+/** Half the width of the opening in a hillside. The mound to either side may run into rising ground. */
+export const mouth = 17
+
 const ungrounded = new Set(['spawn', 'habitat', 'npc', 'wildlife'])
 
 const spriteOf = (entity: PlacedEntity) => authored(entity)?.sprite
@@ -248,6 +251,11 @@ export function inspectSupport(map: CompiledWorld, entity: PlacedEntity) {
   const y = Math.round(entity.y)
   // A built-in bridge follows the path at each column, without a level sill.
   const followsPath = entity.kind === 'bridge' && !spriteOf(entity)
+  const { kind, state } = entity
+  const mound =
+    kind === 'entrance' &&
+    !spriteOf(entity) &&
+    (state?.variant ?? entranceIn(indoors(map.regions.get(entity.region)!))) === 'hillside'
   let unsupported = 0
   let cut = 0
   let fill = 0
@@ -256,7 +264,7 @@ export function inspectSupport(map: CompiledWorld, entity: PlacedEntity) {
       const at = ground(x + dx)
       if (at === undefined) unsupported++
       else if (!followsPath) {
-        cut = Math.max(cut, y - at)
+        if (!mound || Math.abs(dx) <= mouth) cut = Math.max(cut, y - at)
         fill = Math.max(fill, at - y)
       }
     }

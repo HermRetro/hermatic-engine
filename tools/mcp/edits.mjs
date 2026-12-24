@@ -9,6 +9,8 @@ const target = {
   id: z.string().regex(/\S/),
 }
 
+const record = z.record(z.string(), z.unknown()).nullable().optional()
+
 export const operationSchema = z.discriminatedUnion('op', [
   z.strictObject({
     ...target,
@@ -27,14 +29,17 @@ export const operationSchema = z.discriminatedUnion('op', [
         .optional(),
       seed: z.int().min(0).max(4294967295).optional(),
       spawn: z.string().min(1).optional(),
-      art: z
-        .record(z.string(), z.unknown())
-        .nullable()
-        .optional()
-        .describe('Art by entity kind, replaced as a whole. Null removes it.'),
+      art: record.describe('Art by entity kind, replaced as a whole. Null removes it.'),
+      species: record.describe('Kinds of animal, replaced as a whole. Null removes them.'),
+      ecology: record.describe(
+        'Seasons, weather, plants, animals and habitats, replaced as a whole. Null removes them.',
+      ),
     }),
   }),
 ])
+
+// Parts of a world that are replaced as a whole.
+const whole = ['art', 'species', 'ecology']
 
 const batch = z.array(operationSchema).min(1).max(256)
 
@@ -56,9 +61,10 @@ export function editWorld(previous, { operations, world }) {
   const draft = structuredClone(previous)
   for (const { collection, op, id, value } of batch.parse(operations)) {
     if (op === 'set') {
-      if (!Object.keys(value).length) throw new ProjectError('Set id, spawn, seed or art')
+      if (!Object.keys(value).length)
+        throw new ProjectError('Set id, spawn, seed, art, species or ecology')
       Object.assign(draft, value)
-      if (value.art === null) delete draft.art
+      for (const key of whole) if (value[key] === null) delete draft[key]
       continue
     }
     // Volumes are optional, so the first one creates its collection.

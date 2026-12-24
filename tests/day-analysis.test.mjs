@@ -5,7 +5,7 @@ import { analysisOptions, passes, validateProject } from '../tools/cli/validate.
 import { compileWorld } from '../tools/project.mjs'
 import { village } from './support/village.mjs'
 
-const codes = ['empty-hour', 'crowd', 'never-met', 'quest-hours']
+const codes = ['empty-hour', 'crowd', 'never-met', 'quest-hours', 'spot-in-furniture']
 
 /** Findings about the people after a change to the village. */
 function findings(change = () => {}) {
@@ -50,6 +50,36 @@ test('empty-hour finds a village street that is empty for most of the day', () =
     })
     assert.ok(!left.some(({ code }) => code === 'empty-hour'), String(spare))
   }
+})
+
+test('spot-in-furniture finds someone standing in a table and names the nearest free place', () => {
+  const at =
+    (kind, x, activity = 'read') =>
+    (parts) => {
+      parts.world.entities.push({ id: 'piece', surface: 'cobbles', x, kind })
+      parts.story.locations.find(({ id }) => id === 'corner').spot = { surface: 'cobbles', x: 500 }
+      parts.ida.schedule = [
+        { when: { hours: [6, 21] }, location: 'corner', activity },
+        { location: 'bed', activity: 'sleep' },
+      ]
+    }
+  const [found, ...rest] = findings(at('table', 512))
+  assert.deepEqual(
+    [found.code, found.id, found.location, rest],
+    ['spot-in-furniture', 'ida', 'corner', []],
+  )
+  const [, x] = /Move the spot to x (\d+)/.exec(found.message)
+  assert.deepEqual(
+    findings((parts) => {
+      at('table', 512)(parts)
+      parts.story.locations.find(({ id }) => id === 'corner').spot.x = Number(x)
+    }),
+    [],
+  )
+  // A cupboard stands behind whoever is before it, and a workbench is there to be worked at.
+  assert.deepEqual(findings(at('cupboard', 512)), [])
+  assert.deepEqual(findings(at('workbench', 512, 'work')), [])
+  assert.equal(findings(at('workbench', 512)).length, 1)
 })
 
 test('crowd names the people with no room beside the others', () => {

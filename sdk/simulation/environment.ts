@@ -15,7 +15,16 @@ export function mix(seed: number, key: number) {
   return (value ^ (value >>> 16)) >>> 0
 }
 
-export const dark = (hour: number) => hour < 6 || hour >= 18
+/** A seed of its own for each name, from the seed of the world. */
+export function seedOf(world: number, id: string) {
+  let seed = world
+  for (const c of id) seed = mix(seed, c.codePointAt(0)!)
+  return seed
+}
+
+/** The hours of the night, from dusk to dawn. */
+export const nightHours = [18, 6] as const
+export const dark = (hour: number) => during(nightHours, hour)
 
 // How dark the hour is, easing over the two hours around six.
 export const twilight = (hour: number) => Math.min(1, Math.max(0, (Math.abs(hour - 12) - 5) / 2))

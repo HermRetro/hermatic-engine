@@ -6,7 +6,7 @@ import { inksOf } from './kinds.ts'
 import { landmark, smoke } from './landmarks.ts'
 import type { Light } from './light.ts'
 import { mountOf } from './mounts.ts'
-import type { Palette } from './palette.ts'
+import type { Foliage, Palette } from './palette.ts'
 import { noise, Pixels } from './pixels.ts'
 import type { PixelSprite } from '../authoring/build.ts'
 import type { Layer, Shade } from './scenery.ts'
@@ -57,9 +57,10 @@ export interface Prospect {
   cache: ArtCache
   setting: Setting
   shades: Record<Layer, Shade>
-  /** The palette before the hour changes it, and the leaves of the season over it. */
+  /** The palette before the hour changes it, with the leaves of the season, and with its grass and snow. */
   palette: Palette
-  leaves: Palette
+  leaves: Foliage
+  clothed: Foliage
   foam: string
   /** Ambient seconds, for smoke. */
   time: number
@@ -197,7 +198,7 @@ export function drawDistant(view: Prospect, entity: PlacedEntity, holder?: Place
     } else
       landmark(
         brush,
-        entity.kind === 'tree' ? view.leaves : palette,
+        entity.kind === 'tree' ? view.leaves : view.clothed,
         entity,
         0,
         false,

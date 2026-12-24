@@ -256,6 +256,14 @@ test('speech stays inside the view, ends at the head and keeps off the prompt', 
   const moved = bubbleFor(text, 240, 150, view, prompt)
   assert.ok(moved.top + moved.height < prompt.top)
   assert.equal(bubbleFor(text, 210, 150, view, prompt), undefined)
+  // The hero beside the speaker on higher ground keeps her head clear, tail or no tail.
+  const hero = { left: 250, right: 268, top: 118, bottom: 150 }
+  for (const x of [230, 259]) {
+    const raised = bubbleFor(text, x, 150, view, undefined, hero)
+    assert.ok(raised.top + raised.height < hero.top, 'x ' + x)
+  }
+  const both = bubbleFor(text, 240, 150, view, prompt, hero)
+  assert.ok(both.top + both.height < prompt.top)
 })
 
 test('every printable character has a letter of its own, and accents fall back to the plain one', () => {

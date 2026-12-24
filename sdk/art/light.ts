@@ -35,7 +35,7 @@ const spread = 1.5
 export const reachOf = (light: Light) => light.radius * spread
 
 // World 4-04 breathes each light at two frequencies, offset by its position.
-export function pulse(light: Light, time: number) {
+function pulse(light: Light, time: number) {
   const phase = light.x
   const warm = (light.color ?? lamplight) === lamplight ? 0.06 : 0.035
   const breath = warm * Math.sin(time * 4 + phase) + 0.025 * Math.sin(time * 8 + phase)

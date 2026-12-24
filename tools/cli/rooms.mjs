@@ -1,5 +1,6 @@
 // The shape of a room and what stands in it, for furnishing it and for judging what is there.
 import { climbsIn } from '../../lib/art/flights.js'
+import { givesLight } from '../../lib/art/glows.js'
 import { mountOf } from '../../lib/art/mounts.js'
 import { overhead } from '../../lib/art/pillars.js'
 import { breastOn, ceilingOf, planOf, storeyAt } from '../../lib/art/plans.js'
@@ -25,8 +26,8 @@ export { isWindow, mountOf }
 export const pieceOf = (kind, art) =>
   // Windows are part of the wall, so the furniture table leaves them out.
   isWindow(kind) ? { ...windowSize(kind), place: 'wall', anchors: [] } : furnishing(kind, art)
-/** Built-in kinds that light a room after dark. */
-export const lampKinds = new Set(['lamp', 'lantern', 'campfire', 'hearth', 'stove', 'crystal'])
+/** Whether a built-in kind lights a room after dark. */
+export const lightsRoom = (kind) => givesLight(kind, 'cabin')
 
 /** The level stretches of a region's floors, lowest first. */
 export function storeysOf(map, region) {

@@ -296,5 +296,10 @@ test('A journey waits for a prompt that a state brings at night', () => {
   )
   const result = journey(compileWorld(world), {}, { target: 'moth' })
   assert.equal(result.found, true)
-  assert.ok(result.routes.items[0].steps.some((step) => step.waitHours || step.input?.rest || step.rest))
+  assert.ok(result.routes.items[0].steps.some((step) => step.rest))
+})
+
+test('A rest longer than a day says how long one may be', () => {
+  for (const rest of [25, -1, 'long'])
+    assert.throws(() => runScenario(map, [{ rest }]), /Rest for 0 to 24 hours/)
 })

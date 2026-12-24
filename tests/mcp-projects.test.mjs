@@ -262,6 +262,19 @@ test('Kind art is set and removed as a whole and other fields survive every edit
   assert.ok(!('art' in set({ art: null }).world))
 })
 
+test('Animals and weather are set and removed without sending the rest of the world', (t) => {
+  const { store } = fixture(t)
+  const set = (value) =>
+    store.apply('isle', { revision: store.read('isle').revision, operations: [{ op: 'set', value }] })
+  const species = { mouse: { body: 'hare', size: 0.75 } }
+  const ecology = { ...starter.ecology, seasonDays: 3 }
+  const { world } = set({ species, ecology })
+  assert.deepEqual([world.species, world.ecology], [species, ecology])
+  assert.deepEqual(world.entities, starter.entities)
+  assert.ok(!('species' in set({ species: null }).world))
+  assert.deepEqual(set({ seed: 9 }).world.ecology, ecology)
+})
+
 test('The full scale benchmark world fits in one editable project and can be restored', async (t) => {
   const { valleyRing } = await import('../tools/scale.mjs')
   const { store } = fixture(t)

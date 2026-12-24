@@ -1,4 +1,4 @@
-import { mix } from '../simulation/environment.ts'
+import { nightHours } from '../simulation/environment.ts'
 import { heightAt } from '../world/spatial.ts'
 import type { Kin } from '../world/species.ts'
 import type { Bounds, Surface } from '../world/types.ts'
@@ -77,9 +77,14 @@ export function stage(
 
 const onClock = (hours: number) => ((hours % 24) + 24) % 24
 
+const [dusk, dawn] = nightHours
+/** When an animal is up: by the hours of its species, unless it is said to keep to the night or the day. */
+export const hoursUp = ({ hours }: Pick<Kin, 'hours'>, nocturnal?: boolean) =>
+  nocturnal === undefined ? hours : nocturnal ? nightHours : ([dawn, dusk] as const)
+
 /** When an animal gets up, and for how many hours. */
 function dayOf({ kin, nocturnal }: Resident) {
-  const [start, end] = nocturnal === undefined ? kin.hours : nocturnal ? [18, 6] : [6, 18]
+  const [start, end] = hoursUp(kin, nocturnal)
   return { start, length: onClock(end - start) || 24 }
 }
 
@@ -211,11 +216,4 @@ export function footfalls(
         })
     }
   }
-}
-
-/** A seed of its own for each name, from the seed of the world. */
-export function seedOf(world: number, id: string) {
-  let seed = world
-  for (const c of id) seed = mix(seed, c.codePointAt(0)!)
-  return seed
 }

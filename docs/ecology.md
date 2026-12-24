@@ -79,10 +79,15 @@ Where an animal is follows from the seed, the day, the hour, the season, the wea
 
 `sim.step` lets the animals within 340 pixels of the player notice them.
 
-- A **shy** animal runs or flies from a running player who comes close: a deer at 96 pixels, a hare at 65, a frog at 40. For a bird on a perch, height counts half, so songbirds burst out of a tree as somebody runs by below. One that takes off sets off the shy birds of its kind beside it. It makes for its burrow, the water, another perch or open ground, and returns after eight seconds or more, once the player has moved off or stands still.
+- A **shy** animal runs or flies from a running player who comes close: a deer at 96 pixels, a hare at 65, a frog at 40. For a bird on a perch, height counts half, so songbirds burst out of a tree as somebody runs by below. A bird that comes down picks a place clear of the people there. One that takes off sets off the shy birds of its kind beside it. It makes for its burrow, the water, another perch or open ground, and returns after eight seconds or more, once the player has moved off or stands still.
 - A **curious** one comes to a player who has stood still beside it for a second and a half, sits down in front of them and goes back when they move on.
 - A **settled** one goes on with its day. It and a curious one leave only when a runner is about a third as far away as that.
-- An animal that has been fed never runs away. To feed a shy one, wait for it.
+- An animal that has been fed never runs away. To feed a shy one, wait for it. A [route](cli.md) that ran up to a hare and fed it at once now stops where it was and lets the hare come back, here in 20 seconds. Wait much longer and it has gone on with its day:
+
+  ```json
+  [{ "input": ["right"], "ticks": 25 }, { "wait": 2400 }, { "use": "pip" }]
+  ```
+
 - A walking animal stops for a person in its way and never passes through them. A cat on a bed or a sill stays there.
 
 None of this is saved. Loading, waiting, setting the hour or going to another region puts every animal back where the hour has it. At most 12 animals are away from their plan at a time. [`sim.disturbances`](simulation.md#disturbances) tells the renderer and the sound what they stirred up.

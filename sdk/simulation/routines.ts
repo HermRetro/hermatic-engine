@@ -1,9 +1,9 @@
-import { flightsOf, pointOn, shareFlight } from '../world/flights.ts'
+import { shareFlight } from '../world/flights.ts'
 import { heightAt } from '../world/spatial.ts'
 import type { CompiledWorld, PlacedEntity, Seat } from '../world/types.ts'
 import type { Appointment, Job, StoryContext, StoryDefinition } from '../story/types.ts'
 import { mix } from './environment.ts'
-import { keyOf, lengthOf, wayfinder, type Place } from './routes.ts'
+import { keyOf, lengthOf, pointAt, wayfinder, type Place } from './routes.ts'
 import { seat, standFor, type Cast, type Stand } from './stands.ts'
 import { HZ, type Player, type Station } from './types.ts'
 import {
@@ -79,7 +79,12 @@ interface Log {
 
 interface Person extends Cast {
   entity: PlacedEntity
+  /** Whether they have jobs, and whether every day of theirs is alike until the story changes. */
+  works: boolean
+  steady: boolean
   days: Map<number, Stint[]>
+  /** The day they came to where a day opens, for the last one asked about. */
+  settled?: { day: number; since: number }
   usual?: Log
   strayed?: Log
 }
@@ -90,6 +95,12 @@ export interface Whereabouts extends Position {
   /** The furniture they have settled at. */
   seat?: Seat
 }
+
+/** What a day can bring that the one before it did not. */
+const sky = ['weather', 'season', 'snow', 'night'] as const
+
+/** The days from one through another. */
+const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i)
 
 const placed = ({ surface, x, climb }: Place): Place => ({ surface, x, ...(climb && { climb }) })
 
@@ -110,8 +121,16 @@ export function createRoutines(
 ) {
   const ways = wayfinder(map)
   const people = new Map<string, Person>()
-  for (const cast of seat(map, definition, ways))
-    people.set(cast.actor, { ...cast, entity: map.entities.get(cast.actor)!, days: new Map() })
+  for (const cast of seat(map, definition, ways)) {
+    const { schedule = [] } = cast.character
+    people.set(cast.actor, {
+      ...cast,
+      entity: map.entities.get(cast.actor)!,
+      works: schedule.some(({ affects }) => affects),
+      steady: schedule.every(({ when = {} }) => sky.every((key) => when[key] === undefined)),
+      days: new Map(),
+    })
+  }
   const actorOf = new Map([...people.values()].map(({ character, actor }) => [character.id, actor]))
   const strays = new Map<string, Stray>()
 
@@ -146,10 +165,6 @@ export function createRoutines(
   }
 
   const regionOf = ({ surface }: Place) => map.surfaces.get(surface)!.region
-  const pointAt = ({ surface, x, climb }: Place) =>
-    climb
-      ? pointOn(flightsOf(map).get(climb.link)!, climb)
-      : { x, y: heightAt(map.surfaces.get(surface)!, x) }
   const dayOf = (clock: number) => Math.floor(clock / period)
 
   function weather(clock: number) {
@@ -199,9 +214,9 @@ export function createRoutines(
     return plan
   }
 
-  function stints(person: Person, from: number, to: number) {
+  function stints(person: Person, days: Iterable<number>) {
     const plan: Stint[] = []
-    for (let day = from; day <= to; day++)
+    for (const day of days)
       for (const stint of planOf(person, day)) if (!alike(plan.at(-1), stint)) plan.push(stint)
     return plan
   }
@@ -209,19 +224,29 @@ export function createRoutines(
   // Someone who stays in one place all day came there on an earlier one, and the work done on the
   // way there still holds.
   function sinceOf(person: Person, day: number) {
-    while (day > 0) {
-      const [first, next] = planOf(person, day)
-      if (next || !alike(planOf(person, day - 1).at(-1), first)) break
-      day--
+    if (!person.works) return day
+    let since = day
+    while (since > 0) {
+      if (person.settled?.day === since) {
+        since = person.settled.since
+        break
+      }
+      const [first, next] = planOf(person, since)
+      if (next || !alike(planOf(person, since - 1).at(-1), first)) break
+      since = person.steady ? 0 : since - 1
     }
-    return day
+    person.settled = { day, since }
+    return since
   }
 
   // Follow the plan from a place and clock. The two days after are read too, since a long
   // walk to a short appointment starts before its hour.
   function follow(person: Person, day: number, stray?: Stray): Log {
     const origin = stray?.clock ?? sinceOf(person, day - 1) * period
-    const plan = stints(person, dayOf(origin), day + 2)
+    // Nothing changes on the days between the first of a long stay and the last.
+    const first = dayOf(origin)
+    const next = stray ? first + 1 : Math.max(first + 1, day - 1)
+    const plan = stints(person, [first, ...range(next, day + 2)])
     // The story may have dropped the appointment they had set off early for.
     const toward = plan.find(({ start }) => start === stray?.toward)?.start ?? -Infinity
     const outings: Outing[] = []
@@ -333,7 +358,7 @@ export function createRoutines(
   function meetOnFlight(at: Whereabouts, player: Readonly<Player>) {
     const { climb, surface } = at
     if (!shareFlight(map, { climb, floor: surface }, { ...player, floor: player.ground })) return false
-    const { x, y } = pointAt(at)
+    const { x, y } = pointAt(map, at)
     return Math.abs(x - player.x) <= near && Math.abs(y - player.y) <= near
   }
 
@@ -413,7 +438,7 @@ export function createRoutines(
   function reset() {
     for (const person of people.values()) {
       person.days.clear()
-      person.usual = person.strayed = undefined
+      person.usual = person.strayed = person.settled = undefined
     }
   }
 
@@ -463,7 +488,7 @@ export function createRoutines(
     const { surface: id, dir, walking, stop, activity, climb, seat } = at
     if (at.absent) return null
     const surface = map.surfaces.get(id)!
-    const { x, y } = pointAt(at)
+    const { x, y } = pointAt(map, at)
     const greeting = (!walking || (pauses.get(person.actor) ?? 0) < manners) && greets(at, player)
     // Nobody starts on the next piece of work before getting there. A load stays in the arms.
     const midway = stop || (walking && greeting)
@@ -482,9 +507,7 @@ export function createRoutines(
     } satisfies Partial<PlacedEntity>
   }
 
-  const workers = [...people.values()].filter(({ character }) =>
-    character.schedule?.some(({ affects }) => affects),
-  )
+  const workers = [...people.values()].filter(({ works }) => works)
   const worked = new Set(
     workers.flatMap(({ character }) =>
       character.schedule!.flatMap(({ affects }) =>
@@ -565,6 +588,12 @@ export function createRoutines(
 
   return {
     people,
+    /** Everywhere the people of the story spend their time. */
+    haunts: [...people.values()].flatMap(({ own, stands, seats }) => [
+      own,
+      ...stands.values(),
+      ...seats.values(),
+    ]),
     has: (id: string) => people.has(id),
     stations,
     show,

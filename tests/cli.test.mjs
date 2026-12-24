@@ -38,6 +38,9 @@ test('A fresh project is navigable and exports no tools, validation code or hidd
   }
   run(['create', 'coast'])
   assert.match(run(['create', 'coast'], 1).error, /EEXIST/)
+  // The game goes by the name of its directory from the first run.
+  assert.match(readFileSync(join(project, 'index.html'), 'utf8'), /<title>Coast<\/title>/)
+  assert.match(readFileSync(join(project, 'README.md'), 'utf8'), /^# Coast\n/)
   const modules = join(project, 'node_modules/@hermretro')
   mkdirSync(modules, { recursive: true })
   symlinkSync(resolve('.'), join(modules, 'hermatic-engine'), 'junction')

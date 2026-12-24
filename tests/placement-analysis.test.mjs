@@ -401,3 +401,23 @@ test('A way in is judged by the width it is drawn at, indoors and out', () => {
       [38, 24, 22, 22],
     )
 })
+
+test('A cave mouth can be set into rising ground, but not on a ledge that falls away', () => {
+  const codes = (points) => {
+    const map = scene(
+      [surface('hill', points)],
+      [{ id: 'way', surface: 'hill', kind: 'entrance', x: 200 }],
+    )
+    return analyze(map)
+      .findings.items.filter(({ id }) => id === 'way')
+      .map(({ code }) => code)
+  }
+  const [flat, foot] = [
+    [-100, 100],
+    [216, 100],
+  ]
+  assert.deepEqual(codes([flat, foot, [260, 50], [500, 40]]), [])
+  assert.deepEqual(codes([flat, foot, [260, 150], [500, 160]]), ['steep-footing'])
+  // The opening itself still needs level ground.
+  assert.deepEqual(codes([flat, [196, 100], [240, 40], [500, 40]]), ['steep-footing'])
+})

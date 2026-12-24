@@ -194,3 +194,15 @@ test('two runs of a wood at night draw identical pixels', (t) => {
   }
   assert.ok(run().equals(run()))
 })
+
+test('a body that lies or sits keeps its shape on a steep bank', () => {
+  const tall = (cells) => Math.max(...cells.map(({ y }) => y)) - Math.min(...cells.map(({ y }) => y))
+  for (const body of ['frog', 'cat', 'hare'])
+    for (const slope of [-1.6, 1.6]) {
+      const flat = draw({ body, pose: 'rest' }).cells
+      const steep = draw({ body, pose: 'rest' }, 0, hill(slope)).cells
+      const across = Math.max(...flat.map(({ x }) => x)) - Math.min(...flat.map(({ x }) => x))
+      assert.ok(tall(steep) <= tall(flat) + across / 2 + 1, `${body} is ${tall(steep)} tall on ${slope}`)
+      assert.ok(contacts(steep, hill(slope), 2).length > 0, body + ' touches the bank')
+    }
+})

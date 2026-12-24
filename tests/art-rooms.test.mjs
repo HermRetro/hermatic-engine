@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createRenderer } from '../lib/art/index.js'
+import { Cavern } from '../lib/art/caverns.js'
+import { createRenderer, palettes, Pixels } from '../lib/art/index.js'
 import { projectOptions } from '../lib/authoring/index.js'
 import { createSimulation } from '../lib/simulation/index.js'
 import { compileWorld } from '../lib/world/index.js'
@@ -111,10 +112,48 @@ test('a cave has depth behind it and leaves its mouths clear', (t) => {
   const shades = new Set()
   for (let y = 60; y < 196; y++) for (let x = 0; x < 480; x += 3) shades.add(at(empty, x, y))
   assert.ok(shades.size > 14, shades.size + ' colors')
-  // Well above any mouth, only a pillar that makes way for one can change the picture.
-  const row = (data) => area(data, [0, 120, 480, 124])
-  const cleared = [100, 140, 180, 220, 260, 300, 340].filter(
-    (x) => row(cave([{ id: 'way', kind: 'entrance', x }])) !== row(empty),
-  )
-  assert.ok(cleared.length > 0 && cleared.length < 7, cleared.join())
+  // Above any mouth or glow, a pillar or a fall that makes way for one leaves the picture.
+  let cleared = 0
+  for (const mouth of [100, 140, 180, 220, 260, 300, 340]) {
+    const open = cave([{ id: 'way', kind: 'entrance', x: mouth }])
+    for (let x = 0; x < 480; x++)
+      if (at(open, x, 68) !== at(empty, x, 68)) {
+        cleared++
+        assert.ok(
+          Math.abs(x - mouth) < 90,
+          `the mouth at ${mouth} clears only what is behind it, not ${x}`,
+        )
+      }
+  }
+  assert.ok(cleared > 0)
+  // Mushrooms and crystals light it along the ground, and nothing glows over a hole in the floor.
+  const pit = (x) => (x >= 400 && x < 460 ? undefined : 200)
+  const glows = new Cavern(200, 5, []).lights(0, 960, pit)
+  assert.ok(glows.length > 6, glows.length + ' lights')
+  assert.ok(new Set(glows.map(({ color }) => color)).size > 1, 'in more than one color')
+  assert.ok(glows.every(({ x }) => x < 400 || x >= 460))
+})
+
+test('No crystal grows into a lamp that hangs over it', () => {
+  const bed = () => 200
+  let tall = 0
+  for (let seed = 0; seed < 12; seed++) {
+    const { x } = new Cavern(200, seed, []).lights(0, 480, bed).find(({ radius }) => radius === 70)
+    const lamp = { left: x - 6, right: x + 6, top: 118, bottom: 140 }
+    const highest = (fronts) => {
+      let top = 200
+      const ctx = {
+        canvas: { width: 480, height: 270 },
+        fillRect(left, y, width) {
+          const glass = ['#d9c8ff', palettes.coast.foam].includes(ctx.fillStyle)
+          if (glass && left < x + 9 && left + width > x - 9) top = Math.min(top, y)
+        },
+      }
+      new Cavern(200, seed, fronts).paint(new Pixels(ctx), palettes.coast, 0, 480, 200, bed)
+      return top
+    }
+    tall += highest([]) < lamp.bottom
+    assert.ok(highest([lamp]) > lamp.bottom, 'seed ' + seed)
+  }
+  assert.ok(tall > 0)
 })

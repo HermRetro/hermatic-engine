@@ -11,6 +11,7 @@ import {
 import { projectOptions } from '../lib/authoring/index.js'
 import { createSimulation } from '../lib/simulation/index.js'
 import { compileWorld } from '../lib/world/index.js'
+import { Setting } from '../lib/art/setting.js'
 import { host } from './support/raster.mjs'
 import { village } from './support/waterside.mjs'
 
@@ -102,8 +103,15 @@ for (const kind of ['tower', 'beacon', 'lamp', 'lantern', 'house', 'tavern', 'ca
 
 test('an entity without a state is lit, so older worlds look the same', (t) => {
   host(t)
-  for (const kind of ['tower', 'lamp', 'house'])
-    assert.ok(shot(world(kind)).data.equals(shot(world(kind, set({ lit: true }))).data))
+  const alike = (kind, state, hour) =>
+    shot(world(kind), { hour }).data.equals(shot(world(kind, set(state)), { hour }).data)
+  for (const kind of ['tower', 'house']) assert.ok(alike(kind, { lit: true }, 12), kind)
+  // A lamp out of doors burns at night, and by day only where the world says so.
+  for (const kind of ['lamp', 'lantern']) {
+    assert.ok(alike(kind, { lit: true }, 23), kind)
+    assert.ok(alike(kind, { lit: false }, 12), kind)
+    assert.ok(!alike(kind, { lit: true }, 12), kind)
+  }
 })
 
 test('every built-in variant has a look of its own and an unknown name keeps the usual one', () => {
@@ -234,4 +242,44 @@ test('the whole village draws the same pixels twice, by day, at night and at low
     assert.ok(
       shot(village(), { ...options, x: 60 }).data.equals(shot(village(), { ...options, x: 60 }).data),
     )
+})
+
+test('a sign points out of the region it stands at the edge of, unless it says otherwise', () => {
+  const variant = (x, state) => {
+    const source = world('sign', state && set(state))
+    source.entities.find(({ id }) => id === 'it').x = x
+    const map = compileWorld(source)
+    const entity = map.entities.get('it')
+    const setting = new Setting(map, palettes.coast, 5, () => undefined)
+    return setting.variant(state ? { ...entity, state } : entity)
+  }
+  assert.deepEqual(
+    [80, 1200, 2320].map((x) => variant(x)),
+    ['left', 'right', 'right'],
+  )
+  assert.equal(variant(80, { variant: 'right' }), 'right')
+})
+
+test('a way to another region passes behind a door, a cave mouth or a fall by itself', () => {
+  const source = world('house')
+  const place = { ...source.regions[0], id: 'far', name: 'Far' }
+  source.regions.push(place)
+  source.surfaces.push({ ...source.surfaces[0], id: 'far-ground', region: 'far' })
+  const [{ surface }] = source.entities
+  source.entities.push(
+    { id: 'mouth', kind: 'entrance', surface, x: 500 },
+    { id: 'fall', kind: 'falls', surface, x: 700 },
+    { id: 'near', kind: 'door', surface, x: 900 },
+    ...['a', 'b', 'c'].map((id, i) => ({ id, kind: 'door', surface: 'far-ground', x: 100 + i * 100 })),
+  )
+  const sim = createSimulation(compileWorld(source))
+  const { passage } = projectOptions(source).art
+  const style = (id, to) => passage({ id, to }, sim)?.style
+  assert.deepEqual(
+    [style('it', 'a'), style('mouth', 'b'), style('fall', 'c'), style('c', 'fall')],
+    ['door', 'cave', 'waterfall', 'waterfall'],
+  )
+  assert.equal(style('it', 'near'), undefined, 'within a region the camera glides')
+  const off = () => undefined
+  assert.equal(projectOptions(source, { art: { passage: off } }).art.passage, off)
 })

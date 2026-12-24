@@ -5,6 +5,7 @@ import { landmark, landmarkKinds, palettes } from '../lib/art/index.js'
 import { hold, mountOf, Silhouette } from '../lib/art/mounts.js'
 import { ceilingOf, planOf } from '../lib/art/plans.js'
 import { Setting } from '../lib/art/setting.js'
+import { Shell } from '../lib/art/shells.js'
 import { windowKinds } from '../lib/art/windows.js'
 import { furniture, turnOf } from '../lib/world/furniture.js'
 import { compileWorld } from '../lib/world/index.js'
@@ -538,4 +539,44 @@ test('A lantern goes out when everyone in the house is asleep, unless it keeps h
   assert.ok(shine(kept, 3) > shine(inn(), 3) * 1.4, 'Its own hours do not hold')
   // Nobody lives here to put it out.
   assert.ok(shine(chamber('timber'), 3) > shine(set(chamber('timber'), 'lantern', false), 3) * 1.4)
+})
+
+test('Nothing glows in the rock around a cave, or in the spur behind its door', () => {
+  const map = compileWorld(chamber('cave'))
+  const plan = planOf(map, map.regions.get('inside'))
+  const { left, right } = plan.storeys[0]
+  const door = { left: 200, right: 224, top: 152, bottom: 200 }
+  const shine = (seed, fronts) => new Shell(plan, seed, fronts).lights(-200, 600).map(({ x }) => x)
+  let behind = 0
+  for (let seed = 0; seed < 20; seed++) {
+    assert.ok(shine(seed, []).every((x) => x >= left && x <= right))
+    behind += shine(seed, []).filter((x) => x > 181 && x < 243).length
+    // Rock comes forward 20 pixels or more to either side of the door.
+    assert.ok(shine(seed, [door]).every((x) => x < 181 || x > 243))
+  }
+  assert.ok(behind > 0)
+})
+
+test('The tiles of a house darken one after the other as the sun goes down', (t) => {
+  host(t)
+  const { sim, draw } = stage(homestead(), { hour: 17.2 })
+  const { paint } = Shell.prototype
+  let fresh = 0
+  t.mock.method(Shell.prototype, 'paint', function (p, cache, ...rest) {
+    const { misses } = cache.stats()
+    paint.call(this, p, cache, ...rest)
+    fresh = cache.stats().misses - misses
+  })
+  draw(inside())
+  const tiles = fresh
+  let all = 0
+  // The night deepens by an eighth in this time.
+  while (sim.environment.hour < 17.4) {
+    for (let i = 0; i < 4; i++) sim.step({})
+    draw(inside())
+    assert.ok(fresh <= 1, fresh + ' in one frame at ' + sim.environment.hour)
+    all += fresh
+  }
+  assert.ok(tiles > 4)
+  assert.equal(all, tiles, 'each tile takes the step')
 })

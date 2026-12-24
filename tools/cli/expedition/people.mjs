@@ -1,6 +1,8 @@
-import { during } from '../../../lib/simulation/environment.js'
+import { dark, during } from '../../../lib/simulation/environment.js'
 import { wayfinder } from '../../../lib/simulation/routes.js'
-import { seat } from '../../../lib/simulation/stands.js'
+import { furnishing, offers } from '../../../lib/world/furniture.js'
+import { authored, depthOf } from '../../../lib/world/traits.js'
+import { seat, standFor } from '../../../lib/simulation/stands.js'
 
 // Two of these make an outdoor region a village, where a visitor expects company.
 const dwellings = new Set(['house', 'tavern', 'stall'])
@@ -25,7 +27,6 @@ function plansAt({ character }, hour) {
 }
 
 function society(map, story, shut) {
-  const night = (hour) => hour < 6 || hour >= 18
   const regionOf = ({ surface }) => map.surfaces.get(surface).region
   const people = seat(map, story, wayfinder(map))
   // The regions where a person is awake and within the player's reach at an hour.
@@ -39,7 +40,7 @@ function society(map, story, shut) {
         (activity === undefined &&
           location !== undefined &&
           location === person.character.home &&
-          night(hour) &&
+          dark(hour) &&
           map.regions.get(region).kind === 'interior')
       if (!asleep && !shut.has(region) && !shut.has(stand.surface)) regions.add(region)
     }
@@ -98,6 +99,53 @@ function checkCrowds({ people }, report) {
   }
 }
 
+// Half the width of someone on their feet.
+const shoulders = 6
+// Anything lower is stepped over, and anything higher stands behind whoever is before it.
+const waist = [10, 30]
+
+// Someone at a spot inside a table or a crate looks as if they grew out of it.
+function checkSpots(map, { people }, report) {
+  const pieces = [...map.entities.values()].filter((e) => {
+    const piece = furnishing(e.kind, map.world.art)
+    return (
+      piece?.place === 'floor' &&
+      piece.height >= waist[0] &&
+      piece.height <= waist[1] &&
+      depthOf(e) === 1 &&
+      !authored(e)?.mount
+    )
+  })
+  const inside = (surface, x, e) =>
+    e.surface === surface && Math.abs(e.x - x) < furnishing(e.kind).width / 2 + shoulders
+  const told = new Set()
+  for (const person of people)
+    for (const { location, activity } of person.character.schedule ?? []) {
+      const stand = standFor(person, location, activity)
+      if (!stand || stand.seat || told.has(location)) continue
+      const { surface, x } = stand
+      const piece = pieces.find(
+        (e) => inside(surface, x, e) && !(activity === 'work' && offers(e, 'work')),
+      )
+      if (!piece) continue
+      told.add(location)
+      const [[left], [right]] = [0, -1].map((i) => map.surfaces.get(surface).points.at(i))
+      let free
+      for (let step = 1; step <= right - left && free === undefined; step++)
+        free = [Math.round(x) - step, Math.round(x) + step].find(
+          (at) => at >= left && at <= right && !pieces.some((e) => inside(surface, at, e)),
+        )
+      const move = free === undefined ? `Move "${piece.id}" away.` : `Move the spot to x ${free}.`
+      report('spot-in-furniture', {
+        id: person.actor,
+        location,
+        surface,
+        region: piece.region,
+        message: `"${person.character.id}" stands inside "${piece.id}" at x ${Math.round(x)} of "${surface}" while at "${location}". ${move}`,
+      })
+    }
+}
+
 // Every rule that moves a quest on, with the command that opens it and the hours it allows.
 function* steps(story) {
   for (const { id, when, nodes } of story.dialogues ?? [])
@@ -146,5 +194,6 @@ export function checkPeople(map, story, shut, report) {
   const missing = checkNeverMet(village, report)
   checkEmptyHours(map, village, report)
   checkCrowds(village, report)
+  checkSpots(map, village, report)
   checkQuestHours(map, story, village, missing, report)
 }

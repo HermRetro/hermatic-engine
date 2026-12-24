@@ -1,8 +1,10 @@
 import { drawBase, type Placement } from './placement.ts'
-import { entranceIn, type Indoors } from './support.ts'
+import { entranceIn, mouth, type Indoors } from './support.ts'
+import { Sunk, type Footing } from './footing.ts'
 import type { Bounds, PlacedEntity } from '../world/index.ts'
 import type { ArtCache } from './cache.ts'
-import type { Palette } from './palette.ts'
+import type { Foliage, Palette } from './palette.ts'
+import { settle } from './snow.ts'
 import {
   chimneys,
   door,
@@ -130,6 +132,7 @@ export const landmarkVariants: Record<string, readonly string[]> = {
   table: tableShapes,
   chair: ['right', 'left'],
   entrance: entranceShapes,
+  sign: ['right', 'left'],
   pickup: ['crystal', 'coin'],
 }
 
@@ -148,7 +151,7 @@ export function variantOf(entity: PlacedEntity, interior: Indoors, seed: number,
   if (!names) return undefined
   if (chosen !== undefined && names.includes(chosen)) return chosen
   if (kind === 'entrance') return entranceIn(interior)
-  if (['pickup', 'table', 'chair', 'hearth'].includes(kind)) return names[0]
+  if (['pickup', 'table', 'chair', 'hearth', 'sign'].includes(kind)) return names[0]
   const wild = kind === 'tree' ? (Object.hasOwn(groves, theme) && groves[theme]) || treeShapes : names
   return wild[Math.floor(noise(Math.round(x), seed + 5) * wild.length)]
 }
@@ -255,6 +258,53 @@ function bench(p: Pixels, x: number, y: number) {
   p.rect(ink, x - 25, y - 7, 50, 5)
   p.rect(wood, x - 24, y - 6, 48, 3)
   p.rect(trim, x - 24, y - 6, 48)
+}
+
+function rock(p: Pixels, x: number, y: number, c: Palette) {
+  p.oval(c.soil, x, y - 6, 13, 5)
+  p.rect(c.soil, x - 12, y - 4, 25, 4)
+  p.oval(c.stone, x - 2, y - 7, 9, 5)
+  p.rect('#ba886e', x - 7, y - 11, 9, 2)
+}
+
+// The board of a sign, with an arrow to the right.
+function board(p: Pixels, x: number, y: number) {
+  p.rect(ink, x - 13, y - 26, 27, 14)
+  p.rect(trim, x - 11, y - 24, 23, 10)
+  p.rect(wood, x - 6, y - 20, 12, 2)
+  p.line(wood, x + 3, y - 23, x + 7, y - 19)
+  p.line(wood, x + 3, y - 15, x + 7, y - 19)
+}
+
+function chest(p: Pixels, x: number, y: number) {
+  p.rect(ink, x - 12, y - 16, 25, 16)
+  p.rect(wood, x - 10, y - 14, 21, 12)
+  p.rect(trim, x - 10, y - 14, 21, 4)
+  p.rect(ink, x - 10, y - 10, 21, 2)
+  for (let i = -8; i <= 8; i += 16) p.rect(gold, x + i, y - 14, 2, 12)
+  p.rect(gold, x - 2, y - 11, 5, 6)
+  p.rect(ink, x, y - 9, 1, 3)
+}
+
+function fence(p: Pixels, x: number, y: number) {
+  for (const dy of [-13, -7]) {
+    p.rect(ink, x - 24, y + dy - 1, 49, 4)
+    p.rect(trim, x - 24, y + dy, 49, 2)
+  }
+  for (let i = -22; i <= 22; i += 22) {
+    p.rect(ink, x + i - 3, y - 18, 6, 18)
+    p.rect(wood, x + i - 2, y - 17, 4, 17)
+    p.rect(trim, x + i - 2, y - 17, 1, 17)
+  }
+}
+
+function barrel(p: Pixels, x: number, y: number) {
+  p.rect(ink, x - 8, y - 19, 17, 19)
+  p.rect(ink, x - 9, y - 15, 19, 11)
+  p.rect(wood, x - 7, y - 18, 15, 17)
+  p.rect('#ab6254', x - 8, y - 14, 5, 9)
+  for (const dy of [-16, -5]) p.rect(gold, x - 7, y + dy, 15, 2)
+  for (let i = -3; i <= 5; i += 4) p.rect(ink, x + i, y - 13, 1, 7)
 }
 
 function sails(p: Pixels, x: number, y: number, time: number) {
@@ -413,9 +463,22 @@ export function smoke(
   }
 }
 
+/** How far the ground stands over a cave mouth at y, for each column of its mound. */
+function risesBeside({ runs }: Footing, x: number, y: number) {
+  const rises = Array<number>(81).fill(0)
+  for (const run of runs)
+    for (let at = run.x; at < run.x + run.width; at++)
+      if (Math.abs(at - x) > mouth && Math.abs(at - x) <= 40) rises[at - x + 40] = Math.max(0, y - run.y)
+  return rises
+}
+
+/**
+ * Draw a built-in kind. `c` has the colors its land wears in this season, with `snowed` while snow
+ * lies on everything out of doors.
+ */
 export function landmark(
   p: Pixels,
-  c: Palette,
+  c: Foliage,
   entity: PlacedEntity,
   time: number,
   interior: Indoors,
@@ -438,13 +501,18 @@ export function landmark(
     id: string,
     half: number,
     height: number,
-    paint: (p: Pixels, x: number, y: number, c: Palette) => void,
+    paint: (p: Pixels, x: number, y: number, c: Foliage) => void,
     below = 0,
   ) => {
-    if (!cache) return paint(p, x, y, c)
-    cache.stamp(p, id, x - half, y - height, 2 * half + 1, height + below + 1, (b) =>
-      paint(b, half, height, c),
-    )
+    const [left, top, width, tall] = [x - half, y - height, 2 * half + 1, height + below + 1]
+    const snowy = !interior && c.snowed
+    const draw = (p: Pixels, x: number, y: number) => {
+      paint(p, x, y, c)
+      if (snowy) settle(p, x - half, y - height, width, tall, (b) => paint(b, x, y, c))
+    }
+    if (cache)
+      cache.stamp(p, id + (snowy ? '/snow' : ''), left, top, width, tall, (b) => draw(b, half, height))
+    else draw(p, x, y)
   }
   // The wind moves a crown more the higher it is, and never the trunk.
   const crown = (id: string, half: number, height: number, paint: Parameters<typeof stamp>[3]) => {
@@ -508,31 +576,20 @@ export function landmark(
       flag(p, x, y, time)
       break
     case 'rock':
-      p.oval(c.soil, x, y - 6, 13, 5)
-      p.rect(c.soil, x - 12, y - 4, 25, 4)
-      p.oval(c.stone, x - 2, y - 7, 9, 5)
-      p.rect('#ba886e', x - 7, y - 11, 9, 2)
+      stamp('rock', 13, 13, rock)
       break
     case 'sign':
       if (!fixed) p.rect(ink, x - 2, y - 27, 5, 27)
       else y += 12
-      p.rect(ink, x - 13, y - 26, 27, 14)
-      p.rect(trim, x - 11, y - 24, 23, 10)
-      p.rect(wood, x - 6, y - 20, 12, 2)
-      p.line(wood, x + 3, y - 23, x + 7, y - 19)
-      p.line(wood, x + 3, y - 15, x + 7, y - 19)
+      stamp('sign/' + variant, 13, 27, (b, bx, by) =>
+        board(variant === 'left' ? new Mirrored(b, bx) : b, bx, by),
+      )
       break
     case 'chest':
-      p.rect(ink, x - 12, y - 16, 25, 16)
-      p.rect(wood, x - 10, y - 14, 21, 12)
-      p.rect(trim, x - 10, y - 14, 21, 4)
-      p.rect(ink, x - 10, y - 10, 21, 2)
-      for (let i = -8; i <= 8; i += 16) p.rect(gold, x + i, y - 14, 2, 12)
-      p.rect(gold, x - 2, y - 11, 5, 6)
-      p.rect(ink, x, y - 9, 1, 3)
+      stamp('chest', 12, 17, chest)
       break
     case 'lamp':
-      if (fixed) lantern(p, x, y, lit)
+      if (fixed) stamp('lantern' + suffix, 6, 18, (b, bx, by) => lantern(b, bx, by, lit))
       else stamp('lamp' + suffix, 8, 57, (b, bx, by) => lamp(b, bx, by, lit))
       break
     case 'boat':
@@ -568,6 +625,12 @@ export function landmark(
       break
     case 'flower':
       p.rect(c.leaf, x, y - 11, 2, 11)
+      if (c.bare) {
+        // Only the stalk and its head of seed stand through the winter.
+        p.rect(wood, x - 1, y - 13, 3, 3)
+        if (c.snowed) p.rect(c.sunlit, x - 1, y - 14, 3)
+        break
+      }
       p.oval('#ff8195', x, y - 11, 4)
       p.oval(gold, x, y - 11, 2)
       break
@@ -579,7 +642,7 @@ export function landmark(
       stamp('well', 17, 51, well)
       break
     case 'ruin':
-      stamp('ruin', 36, 69, ruin)
+      stamp('ruin' + c.moss, 36, 69, ruin)
       break
     case 'tent':
       stamp('tent', 26, 36, tent)
@@ -588,7 +651,7 @@ export function landmark(
       stamp('cactus', 14, 45, cactus)
       break
     case 'statue':
-      stamp('statue', 14, 45, statue)
+      stamp('statue' + c.moss, 14, 45, statue)
       break
     case 'mushroom':
       p.sprite(toadstool, spotted, x - 9, y - 9)
@@ -598,29 +661,16 @@ export function landmark(
       campfire(p, c, x, y, time, lit)
       break
     case 'fence':
-      for (const dy of [-13, -7]) {
-        p.rect(ink, x - 24, y + dy - 1, 49, 4)
-        p.rect(trim, x - 24, y + dy, 49, 2)
-      }
-      for (let i = -22; i <= 22; i += 22) {
-        p.rect(ink, x + i - 3, y - 18, 6, 18)
-        p.rect(wood, x + i - 2, y - 17, 4, 17)
-        p.rect(trim, x + i - 2, y - 17, 1, 17)
-      }
+      stamp('fence', 25, 19, fence)
       break
     case 'barrel':
-      p.rect(ink, x - 8, y - 19, 17, 19)
-      p.rect(ink, x - 9, y - 15, 19, 11)
-      p.rect(wood, x - 7, y - 18, 15, 17)
-      p.rect('#ab6254', x - 8, y - 14, 5, 9)
-      for (const dy of [-16, -5]) p.rect(gold, x - 7, y + dy, 15, 2)
-      for (let i = -3; i <= 5; i += 4) p.rect(ink, x + i, y - 13, 1, 7)
+      stamp('barrel', 9, 20, barrel)
       break
     case 'bed':
       stamp('bed/' + variant, 25, 22, (b, bx, by) => bed(b, bx, by, variant!))
       break
     case 'bench':
-      bench(p, x, y)
+      stamp('bench', 25, 8, bench)
       break
     case 'table':
       stamp('table/' + variant, 26, 32, (b, bx, by) => table(b, bx, by, variant!))
@@ -642,15 +692,19 @@ export function landmark(
       stamp('stall', 38, 55, stall)
       break
     case 'mooring':
-      mooring(p, x, y)
+      stamp('mooring', 12, 14, mooring)
       break
     case 'lantern':
-      lantern(p, x, y, lit)
+      stamp('lantern' + suffix, 6, 18, (b, bx, by) => lantern(b, bx, by, lit))
       break
     case 'entrance': {
       const shape = variant as keyof typeof entrances
-      const id = 'entrance/' + shape + (interior ? '/in' : '')
-      stamp(id, 40, 66, (b, bx, by) => entrances[shape](b, c, bx, by, !!interior))
+      const id = 'entrance/' + shape + (interior ? '/in' : c.grass)
+      const rises = placement?.bank ? risesBeside(placement.feet[0], x, y) : []
+      const set = rises.some((rise) => rise > 0)
+      stamp(set ? [id, ...rises].join('/') : id, 40, 66, (b, bx, by) =>
+        entrances[shape](set ? new Sunk(b, bx, by, rises) : b, c, bx, by, !!interior),
+      )
       break
     }
     case 'bunk':

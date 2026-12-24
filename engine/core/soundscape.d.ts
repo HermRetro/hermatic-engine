@@ -1,5 +1,8 @@
+/** The names an editor offers. A table of them read from plain JavaScript is a table of strings. */
+type Named<Name extends string> = Name | (string & {})
+
 export interface Tone {
-  wave?: 'sine' | 'triangle' | 'square' | 'sawtooth' | 'noise'
+  wave?: Named<'sine' | 'triangle' | 'square' | 'sawtooth' | 'noise'>
   hz?: number
   to?: number
   duration?: number
@@ -48,15 +51,15 @@ export type Surface =
 export interface Soundscape {
   update(seconds: number, changes?: SoundState): void
   note(tone: Tone, options?: Place): boolean
-  play(cue: Cue, options?: Place): boolean
-  step(surface?: Surface, options?: Place): boolean
+  play(cue: Named<Cue>, options?: Place): boolean
+  step(surface?: Named<Surface>, options?: Place): boolean
   /** Sound an animal from its place, on the chord and the beat of the score. Declined while another is heard. */
-  call(animal: Call, options?: Place): boolean
+  call(animal: Named<Call>, options?: Place): boolean
   stop(): void
   dispose(): void
 }
 
-export const defaultScore: Score<Readonly<SoundState>>
+export function defaultScore(tick: number, state: Readonly<SoundState>, eighth: number): Tone[]
 
 export function createSoundscape(options?: {
   context?: AudioContext

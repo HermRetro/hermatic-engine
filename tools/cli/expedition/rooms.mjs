@@ -12,7 +12,7 @@ import {
   headroom,
   inCellar,
   isWindow,
-  lampKinds,
+  lightsRoom,
   mountOf,
   pieceOf,
   roofedAt,
@@ -306,9 +306,7 @@ function checkOutside(map, report) {
 }
 
 const isLamp = (e) =>
-  lampKinds.has(e.kind) ||
-  !!authored(e)?.light ||
-  !!statesOf(e)?.some(({ set }) => set.lit !== undefined)
+  lightsRoom(e.kind) || !!authored(e)?.light || !!statesOf(e)?.some(({ set }) => set.lit !== undefined)
 
 function checkLight(map, region, storeys, report) {
   // The plain wall and a cavern bring lights of their own.

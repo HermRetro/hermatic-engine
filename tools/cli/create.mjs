@@ -62,6 +62,14 @@ export async function createProject(directory, gameName) {
   try {
     for (const file of files)
       await cp(new URL(file, starter), resolve(target, file), { force: false, errorOnExist: true })
+    const title = name.replace(/(^|-)(.)/g, (_, dash, letter) => (dash && ' ') + letter.toUpperCase())
+    for (const file of ['index.html', 'README.md']) {
+      const page = await readFile(resolve(target, file), 'utf8')
+      await writeFile(
+        resolve(target, file),
+        page.replaceAll('First Light', title).replaceAll('../first-light', '../' + name),
+      )
+    }
     await writeFile(resolve(target, 'package.json'), JSON.stringify(project, null, 2) + '\n', {
       flag: 'wx',
     })

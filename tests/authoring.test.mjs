@@ -111,12 +111,17 @@ test('animated pixels use the active palette, camera and reduced motion while pr
   }
   draw()
   assert.ok(draws.some(([color, x, y]) => color === '#bbccaa' && x === 239 && y === 199))
-  const glows = (color) => draws.some(([fill]) => fill === color)
-  assert.equal(glows('#ffbb22') || glows('#ff9a51'), false)
+  // The left and top edge of a glow and its width, or nothing.
+  const glow = (color) => {
+    const rows = draws.filter(([fill]) => fill === color)
+    const least = (i) => Math.min(...rows.map((row) => row[i]))
+    return rows.length ? [least(1), least(2), Math.max(...rows.map((row) => row[3]))] : undefined
+  }
+  assert.equal(glow('#ffbb22') ?? glow('#ff9a51'), undefined)
   sim.setHour(22)
   draw()
-  assert.ok(glows('#ffbb22'), 'the authored light')
-  assert.ok(glows('#ff9a51'), 'the sibling lamp')
+  assert.deepEqual(glow('#ffbb22'), [224, 176, 33], 'the authored light')
+  assert.deepEqual(glow('#ff9a51'), [268, 107, 105], 'the sibling lamp')
   sim.step({})
   draw()
   assert.ok(draws.some(([color, x, y]) => color === '#aabbcc' && x === 240 && y === 199))
@@ -124,7 +129,8 @@ test('animated pixels use the active palette, camera and reduced motion while pr
   renderer.setQuality('low')
   draw()
   assert.ok(draws.some(([color, x]) => color === '#bbccaa' && x === 239))
-  assert.ok(glows('#ffbb22'))
+  assert.deepEqual(glow('#ffbb22'), [222, 174, 37])
+  assert.deepEqual(glow('#ff9a51'), [268, 107, 105])
 })
 
 test('invalid authored fields have stable codes and JSON paths and reject unsafe color inputs', () => {

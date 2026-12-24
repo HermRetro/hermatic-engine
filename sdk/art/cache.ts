@@ -147,12 +147,21 @@ export class ArtCache {
     return ctx.canvas
   }
 
-  paint(p: Pixels, id: string, x: number, y: number, height: number, paint: PaintStrip) {
+  /** Draw a row of tiles. `id` names what is on them, or gives each tile a name by its left edge. */
+  paint(
+    p: Pixels,
+    id: string | ((left: number) => string),
+    x: number,
+    y: number,
+    height: number,
+    paint: PaintStrip,
+  ) {
+    const keyOf = (left: number) => (typeof id === 'string' ? id : id(left)) + '/' + left
     const right = x + p.ctx.canvas.width
     const first = Math.floor(x / TILE) * TILE
     let left = first
     for (; left < right; left += TILE) {
-      const key = id + '/' + left
+      const key = keyOf(left)
       let strip = this.strips.get(key)
       if (strip) {
         this.hits++
@@ -173,7 +182,7 @@ export class ArtCache {
     const gap = this.direction > 0 ? left - right : x - first
     if (gap > 32) return
     const next = this.direction > 0 ? left : first - TILE
-    const key = id + '/' + next
+    const key = keyOf(next)
     if (this.strips.has(key)) return
     this.raster(p, key, next, height, paint)
     this.direction = 0

@@ -10,7 +10,7 @@ import {
   headroom,
   inCellar,
   isWindow,
-  lampKinds,
+  lightsRoom,
   obstaclesOn,
   pieceOf,
   storeysOf,
@@ -373,7 +373,7 @@ function dress(map, region, storey, placed, plan, density, roll) {
   return [...layers.rug, ...layers.wall, ...layers.floor, ...layers.held]
 }
 
-const isLamp = ({ kind }) => lampKinds.has(kind)
+const isLamp = ({ kind }) => lightsRoom(kind)
 
 // The clear stretches between doors, stairs, walls and whatever the author put on the floor.
 function clearings({ left, right, obstacles }) {

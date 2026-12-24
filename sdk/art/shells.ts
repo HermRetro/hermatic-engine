@@ -1,11 +1,11 @@
 import type { Bounds } from '../world/types.ts'
 import { ink } from './buildings.ts'
 import { type ArtCache, TILE } from './cache.ts'
-import { Cavern } from './caverns.ts'
+import { boulders, Cavern, rock, type Bed } from './caverns.ts'
 import { beam, blocks, Dusk, each, knee, peach, post, type Ramp } from './joinery.ts'
 import type { Light } from './light.ts'
 import type { Palette } from './palette.ts'
-import { noise, Pixels } from './pixels.ts'
+import { noise, Pixels, wrap } from './pixels.ts'
 import { breastOn, floorDepth, riseOf, storeyAt, wallDepth, type Plan, type Storey } from './plans.ts'
 import { drawRoof, leanTo } from './roofs.ts'
 import type { Front } from './setting.ts'
@@ -15,10 +15,11 @@ import type { Roofing } from './windows.ts'
 
 /** How much of the outside a building shows by its own light, in eighths of the night. */
 const steps = 8
+/** Neighbouring tiles take each step in turn, all within the first quarter of it. */
+const turns = 16
 const postSpacing = 96
 /** How far the foundations go into the earth. */
 const footing = 26
-const rock = '#0b0a1c'
 const rubble: Ramp = ['#25223f', '#40334e', '#574a6b', '#8a7284']
 const hearthstone: Ramp = ['#4a293f', '#7a3d48', '#9d5250', '#d07c5a']
 const stack: Ramp = ['#25223f', '#3b3555', '#574a6b', '#8a7284']
@@ -78,6 +79,14 @@ export class Shell {
     return { ceiling: top + 9, depth: 24, edge: () => top - 15 }
   }
 
+  /** The floor of a cave where it shows: inside the rock, in front of no spur and over no stairs. */
+  private bedOf(storey: Storey): Bed {
+    const { left, right, y, holes } = storey
+    const covered = [...holes, ...this.spurs(storey).map((spur) => [spur.left, spur.right])]
+    return (x) =>
+      x < left || x > right || covered.some(([from, to]) => x >= from && x < to) ? undefined : y
+  }
+
   /** The seams of a cave, which light it. */
   lights(left: number, right: number) {
     const lights: Light[] = []
@@ -86,24 +95,48 @@ export class Shell {
         ...cavern.lights(
           Math.max(left, storey.left + 20),
           Math.min(right, storey.right - 20),
-          () => storey.y,
+          this.bedOf(storey),
         ),
       )
     return lights
   }
 
+  /** Whatever moves along the walls of a cave. */
+  stir(p: Pixels, c: Palette, left: number, right: number, time: number) {
+    for (const [storey, cavern] of this.caverns)
+      cavern.pour(
+        p,
+        c,
+        Math.max(left, storey.left + 20),
+        Math.min(right, storey.right - 20),
+        this.bedOf(storey),
+        time,
+      )
+  }
+
   /** Paint the building in world-anchored tiles, one set for each step into the night. */
   paint(p: Pixels, strips: ArtCache, x: number, y: number, { palette, night }: Grounds) {
-    // Rock looks the same at every hour.
-    const step = this.plan.material === 'cave' ? 0 : Math.ceil(night * steps) / steps
+    // Rock looks the same at every hour. The tiles of a house darken one after the other, so that no
+    // single frame has to repaint them all.
+    const stepOf = (left: number, top: number) => {
+      if (this.plan.material === 'cave') return 0
+      const turn = wrap(Math.floor(left / TILE) + Math.floor(top / TILE) * 4, turns)
+      return Math.ceil(night * steps - turn / (4 * turns)) / steps
+    }
     for (let top = Math.floor(y / TILE) * TILE; top < y + p.ctx.canvas.height; top += TILE)
-      strips.paint(p, 'shell@' + step + '/' + top, x, top - y, TILE, (b, left, right) =>
-        this.tile(new Pixels(b.ctx, left, b.originY + top), palette, step, {
-          left,
-          right,
-          top,
-          bottom: top + TILE,
-        }),
+      strips.paint(
+        p,
+        (left) => 'shell@' + stepOf(left, top) + '/' + top,
+        x,
+        top - y,
+        TILE,
+        (b, left, right) =>
+          this.tile(new Pixels(b.ctx, left, b.originY + top), palette, stepOf(left, top), {
+            left,
+            right,
+            top,
+            bottom: top + TILE,
+          }),
       )
   }
 
@@ -126,7 +159,13 @@ export class Shell {
       for (const storey of plan.storeys) this.cover(outside, c, storey, view)
     }
     if (plan.material !== 'tree') this.breast(p, view)
-    if (plan.material === 'cave') this.boulders(p, view)
+    if (plan.material === 'cave')
+      // Boulders break the edges of the hollow.
+      boulders(p, this.seed, view, (x, y) =>
+        plan.storeys.some(
+          ({ left, right, top, y: floor }) => x > left && x < right && y > top - 1 && y < floor + 14,
+        ),
+      )
     for (const storey of plan.storeys) this.slab(p, storey, view)
   }
 
@@ -138,27 +177,6 @@ export class Shell {
       top - 90 < view.bottom &&
       y + 40 > view.top
     )
-  }
-
-  // Living rock all round a cave. Boulders break the edges of the hollow.
-  private boulders(p: Pixels, view: Bounds) {
-    const { seed } = this
-    const open = (x: number, y: number) =>
-      this.plan.storeys.some(
-        ({ left, right, top, y: floor }) => x > left && x < right && y > top - 1 && y < floor + 14,
-      )
-    for (let row = Math.floor(view.top / 19) - 1; row * 19 < view.bottom + 19; row++)
-      each(view, Math.floor(view.left / 31) * 31 - 31, view.right + 31, 31, (at) => {
-        const grain = noise(Math.round(at / 31) * 57 + row, seed + 51)
-        const x = at + (row % 2 ? 15 : 0) + grain * 9
-        const y = row * 19 + noise(Math.round(at / 31) + row * 91, seed + 52) * 9
-        if (open(x, y)) return
-        const [rx, ry] = [9 + grain * 9, 5 + grain * 5]
-        p.oval('#07061a', x + 1, y + 2, rx, ry)
-        p.oval(grain > 0.5 ? '#16132c' : '#120f26', x, y, rx, ry)
-        p.rect('#241d3b', x - rx * 0.6, y - ry + 1, rx * 0.9)
-        if (grain > 0.8) p.line('#07061a', x - 3, y - 2, x + 4, y + 3)
-      })
   }
 
   // Turf up to the walls, over the foundations and any cellar.
@@ -314,6 +332,7 @@ export class Shell {
 
   private hollow(p: Pixels, c: Palette, storey: Storey, view: Bounds) {
     const { left, right, top, y } = storey
+    const bed = this.bedOf(storey)
     const ctx = p.ctx
     ctx.save()
     ctx.beginPath()
@@ -327,7 +346,7 @@ export class Shell {
         Math.max(view.left, left - wallDepth),
         Math.min(view.right, right + wallDepth),
         y - p.originY,
-        () => y - p.originY,
+        (x) => (bed(x) === undefined ? undefined : y - p.originY),
       )
     ctx.restore()
     this.outcrops(p, storey, view)
@@ -347,12 +366,23 @@ export class Shell {
   }
 
   // A cave has no wall, so rock stands up behind whatever needs one: a door, a fire, a tall case.
-  private outcrops(p: Pixels, { top, y }: Storey, view: Bounds) {
+  private spurs({ top, y }: Storey) {
     const tall = this.fronts.filter((front) => front.bottom === y && y - front.top > 40)
-    for (const front of tall) {
+    return tall.map((front) => {
       const [near, far] = [front.left, front.right].map((x) => 20 + noise(x, this.seed + 60) * 26)
-      const [left, right] = [Math.round(front.left - near), Math.round(front.right + far)]
-      const rise = Math.min(y - front.top + 17, y - top)
+      return {
+        near,
+        far,
+        left: Math.round(front.left - near),
+        right: Math.round(front.right + far),
+        rise: Math.min(y - front.top + 17, y - top),
+      }
+    })
+  }
+
+  private outcrops(p: Pixels, storey: Storey, view: Bounds) {
+    const { y } = storey
+    for (const { near, far, left, right, rise } of this.spurs(storey)) {
       for (let x = Math.max(left, view.left); x < Math.min(right, view.right); x++) {
         // It slopes away to either side, a ledge at a time.
         const edge = Math.min(1, (x - left + 1) / near, (right - x) / far)

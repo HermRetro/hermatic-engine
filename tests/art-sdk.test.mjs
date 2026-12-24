@@ -204,7 +204,7 @@ test('strip cache reuses stationary scenery, stays bounded on long trips, and re
   renderer.draw(sim)
   assert.equal(renderer.stats().misses, first.misses)
   // Every strip and the grass on top of them.
-  assert.ok(renderer.stats().hits >= first.count)
+  assert.equal(renderer.stats().hits, 56)
   for (let x = 0; x < 9000; x += 750) {
     renderer.setView({ x, y: 0 })
     renderer.draw(sim)
@@ -342,7 +342,7 @@ test('forest, cottage and tower reuse sprites and only illuminate the night', ()
   sim.setHour(12)
   renderer.draw(sim)
   const noon = renderer.stats()
-  assert.ok(noon.sprites > 2 && noon.sprites <= 24, noon.sprites + ' sprites')
+  assert.equal(noon.sprites, 19)
   canvas.commands.length = 0
   sim.step({})
   renderer.draw(sim)
@@ -352,7 +352,7 @@ test('forest, cottage and tower reuse sprites and only illuminate the night', ()
   renderer.draw(sim)
   const night = renderer.stats()
   // Light tiles for each color and size appear only after dark.
-  assert.ok(night.sprites > noon.sprites)
+  assert.equal(night.sprites, noon.sprites + 5)
   renderer.draw(sim)
   assert.equal(renderer.stats().misses, night.misses)
   renderer.invalidate()

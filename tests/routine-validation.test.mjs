@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { validateAuthored, validateRoutines } from '../lib/authoring/index.js'
+import { landmarkKinds } from '../lib/art/index.js'
+import { windowKinds } from '../lib/art/windows.js'
 import { createStory, validateStory } from '../lib/story/index.js'
+import { lightsRoom } from '../tools/cli/rooms.mjs'
+import { validateProject } from '../tools/cli/validate.mjs'
 import { town, townsfolk } from './support/town.mjs'
 
 function check(change, options) {
@@ -278,4 +282,25 @@ test('a look comes from closed lists', () => {
   assert.deepEqual(look({ ...plain, palette: { top: 'red' } }), [['look-color', 'look.palette.top']])
   assert.deepEqual(look({ seed: -1 }), [['look-seed', 'look.seed']])
   assert.deepEqual(look(plain, 'lamp'), [['look-kind', 'look']])
+})
+
+test('a job may light exactly what gives light', () => {
+  const lights = ['lamp', 'lantern', 'campfire', 'hearth', 'stove', 'tower', 'beacon', 'house', 'door']
+  lights.push('tavern', 'tree', 'pickup', ...windowKinds)
+  for (const kind of landmarkKinds.concat('pickup')) {
+    if (kind === 'npc' || kind === 'spawn') continue
+    const [world, story] = [town(), townsfolk()]
+    world.entities.find(({ id }) => id === 'lamp-a').kind = kind
+    const unlit = validateProject(world, { story }).filter(({ code }) => code === 'unlit-kind')
+    assert.equal(unlit.length === 0, lights.includes(kind), kind)
+  }
+})
+
+test('only what lights a room keeps it from being called dark', () => {
+  assert.deepEqual(
+    ['lamp', 'lantern', 'hearth', 'stove', 'campfire', 'pickup', 'crystal', 'table', 'house'].filter(
+      lightsRoom,
+    ),
+    ['lamp', 'lantern', 'hearth', 'stove', 'campfire', 'pickup'],
+  )
 })

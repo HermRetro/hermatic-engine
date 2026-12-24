@@ -20,7 +20,7 @@ import { sampleFooting, type Ground } from './footing.ts'
 import { candle, type Light } from './light.ts'
 import { activityOf, lookOf, type Activity, type Dressed } from './looks.ts'
 import type { Palette } from './palette.ts'
-import { noise, Pixels } from './pixels.ts'
+import { Mirrored, noise, Pixels } from './pixels.ts'
 
 /** Lanterns in the hand that a frame can hold, on top of `lightLimit`. */
 export const lanternLimit = 12
@@ -249,21 +249,9 @@ function castFrom(
 }
 
 /** Paints from a person's own point of view: x counts forward from the spine. */
-class Turned extends Pixels {
-  private at: number
-  private dir: 1 | -1
-
-  constructor(p: Pixels, x: number, dir: 1 | -1) {
-    super(p.ctx, p.originX, p.originY)
-    this.at = x
-    this.dir = dir
-  }
-
-  override rect(color: string, x: number, y: number, width = 1, height = 1) {
-    x = Math.round(x)
-    width = Math.round(width)
-    super.rect(color, this.dir > 0 ? this.at + x : this.at - x - width + 1, y, width, height)
-  }
+function turned(p: Pixels, x: number, dir: 1 | -1) {
+  const forward = new Pixels(p.ctx, p.originX - x, p.originY)
+  return dir > 0 ? forward : new Mirrored(forward, 0)
 }
 
 interface Scene {
@@ -277,7 +265,7 @@ interface Scene {
 function sceneOf(p: Pixels, { x, y, dir }: Bearing, around: Surroundings): Scene {
   const ground = (dx: number) => groundNear(around, x, y, x + dir * dx)
   return {
-    p: new Turned(p, x, dir),
+    p: turned(p, x, dir),
     ground,
     rest(from, to) {
       let top = Infinity

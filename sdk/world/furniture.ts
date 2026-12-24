@@ -1,3 +1,4 @@
+import { own } from './species.ts'
 import { statesOf } from './traits.ts'
 import type { CompiledWorld, Entity, PlacedEntity, World } from './types.ts'
 
@@ -124,9 +125,6 @@ const aliases: Record<string, FurnitureKind> = {
   oven: 'stove',
   counter: 'bar',
 }
-
-const own = <T>(table: Record<string, T>, kind: string) =>
-  Object.hasOwn(table, kind) ? table[kind] : undefined
 
 /**
  * What a kind is to the people around it, or undefined for one nobody uses. A world that draws

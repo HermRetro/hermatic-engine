@@ -5,7 +5,7 @@ export const ink = '#29233e'
 export const wood = '#89484c'
 export const trim = '#dd8b50'
 export const gold = '#ffdc76'
-export const amber = '#f3a14e'
+const amber = '#f3a14e'
 const board = '#ab6254'
 const pale = '#ead4a0'
 
@@ -59,7 +59,7 @@ export function entry(p: Pixels, x: number, y: number) {
 }
 
 /** How high the door of a room is. A grown person walks through with their hat on. */
-export const doorHeight = 45
+const doorHeight = 45
 /** The door of a room, under an arch of pale stone. */
 export function door(p: Pixels, x: number, y: number) {
   for (let up = 1; up <= doorHeight; up++) {
@@ -396,12 +396,12 @@ export function stallFront(p: Pixels, x: number, y: number) {
 
 /** A tarred pile with a coil of rope, for the end of a pier. */
 export function mooring(p: Pixels, x: number, y: number) {
-  stake(p, x, y - 22, 4, 22)
-  for (let j = 0; j < 3; j++) {
-    p.rect(ink, x - 5, y - 14 + j * 3, 11, 3)
-    p.rect(j % 2 ? '#c9895d' : pale, x - 5, y - 13 + j * 3, 11, 2)
+  stake(p, x, y - 12, 4, 12)
+  for (let j = 0; j < 2; j++) {
+    p.rect(ink, x - 5, y - 8 + j * 3, 11, 3)
+    p.rect(j % 2 ? '#c9895d' : pale, x - 5, y - 7 + j * 3, 11, 2)
   }
-  p.line('#c9895d', x + 5, y - 7, x + 8, y - 1)
+  p.line('#c9895d', x + 5, y - 4, x + 8, y - 1)
   p.rect(ink, x + 5, y - 2, 7, 2)
   p.rect(pale, x + 6, y - 2, 5)
 }
