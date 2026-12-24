@@ -1,4 +1,4 @@
-import { ink, wood } from './buildings.ts'
+import { chimney, entry, ink, porthole, wood } from './buildings.ts'
 import type { Palette } from './palette.ts'
 import { noise, type Pixels } from './pixels.ts'
 
@@ -120,6 +120,45 @@ const poplar: Tree = (p, c, x, y, seed) => {
       p.rect(k < 1 ? c.grass : c.moss, x + at, y - h + j, 3, 1)
       p.rect(k < 1 && lit > 0.7 ? c.sunlit : c.deep, x + at, y - h + j + (lit > 0.7 ? 0 : 3), 2)
     }
+}
+
+// Bark in wavering strands, from the roots up into the leaves.
+function bark(p: Pixels, x: number, y: number, height: number, halfAt: (up: number) => number) {
+  for (let up = 0; up < height; up++) {
+    const half = Math.round(halfAt(up))
+    p.rect(ink, x - half - 1, y - up - 1, 2 * half + 3)
+    p.rect('#5a3344', x - half, y - up - 1, 2 * half + 1)
+    for (let k = -4; k <= 4; k++) {
+      const at = (k / 4.6) * half + 1.6 * Math.sin(up / 8 + k * 2)
+      p.rect(k % 3 ? '#7a4549' : '#96584f', x + at, y - up - 1, 2)
+    }
+    p.rect('#c17a63', x - half, y - up - 1)
+  }
+}
+
+/** An old tree with a room in its trunk: a door between the roots, windows and a stovepipe. */
+export function hollow(p: Pixels, c: Palette, x: number, y: number, seed: number, lit: boolean) {
+  bark(p, x, y, 78, (up) => 25 + 12 * Math.exp(-up / 7) + Math.max(0, up - 58) * 0.4)
+  for (const [dx, up] of [
+    [-18, 45],
+    [11, 59],
+  ])
+    porthole(p, x + dx, y - up, lit)
+  entry(p, x, y)
+  // A shelf of fungus keeps the rain off the door.
+  p.rect(ink, x - 14, y - 41, 29, 6)
+  p.rect('#e0a06a', x - 13, y - 40, 27, 3)
+  p.rect('#ffe0a0', x - 13, y - 40, 27)
+  chimney(p, x + 24, y - 100, 34)
+  for (const [j, [dx, up, rx, ry]] of [
+    [-34, 82, 25, 14],
+    [36, 84, 24, 14],
+    [0, 88, 30, 15],
+    [-24, 101, 26, 15],
+    [22, 103, 26, 14],
+    [-3, 115, 25, 13],
+  ].entries())
+    clump(p, c, x + dx, y - up, rx, ry, seed + j * 12)
 }
 
 /** Trees of one footing and about one height, so any of them can hold a lantern where another did. */

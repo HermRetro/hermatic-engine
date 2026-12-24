@@ -6,9 +6,10 @@ const HEIGHT = 270
 // What a person and the tail that points at them take up over and under the ground they stand on.
 const HEAD = 34
 const FOOT = 6
-// Chunky 12 by 12 pixel icons. The arrow points left and turns for right and jump.
+// Chunky 12 by 12 pixel icons. The arrow and the climb point left and turn.
 const icons = {
   arrow: ['M8 2v8H7V9H6V8H5V7H4V5h1V4h1V3h1V2z'],
+  climb: ['M4 1h2v2H5v2H4v2h1v2h1v2H4V9H3V7H2V5h1V3h1z', 'M8 1h2v2H9v2H8v2h1v2h1v2H8V9H7V7H6V5h1V3h1z'],
   pause: ['M3 2h2v8H3zM7 2h2v8H7z'],
   sound: ['M1 5h2V4h1V3h1V2h1v8H5V9H4V8H3V7H1z', 'M8 4h1v4H8zM10 3h1v6h-1z'],
 }
@@ -60,7 +61,8 @@ export function createView(root: HTMLElement, title: string) {
   canvas.tabIndex = -1
   canvas.setAttribute(
     'aria-label',
-    title + '. Move with A and D or the arrow keys, Space to jump, S to dive, E to interact.',
+    title +
+      '. Move with A and D or the arrow keys, Space to jump, W and S to climb, S to dive, E to interact.',
   )
 
   const top = make('div', 'hm-top', stage)
@@ -87,18 +89,22 @@ export function createView(root: HTMLElement, title: string) {
   action.hidden = true
   make('kbd', '', action, 'E')
   const prompt = make('span', 'hm-prompt', action)
+  const climb = make('p', 'hm-climb', talk)
+  climb.hidden = true
 
   const pad = make('nav', 'hm-pad', root)
   pad.setAttribute('aria-label', 'Movement')
   for (const [control, label] of [
     ['left', 'Left'],
     ['right', 'Right'],
+    ['up', 'Up'],
     ['down', 'Dive'],
     ['jump', 'Jump'],
   ])
-    button(pad, 'hm-' + control, label, 'arrow').dataset.control = control
+    button(pad, 'hm-' + control, label, control === 'up' ? 'climb' : 'arrow').dataset.control = control
   const dive = pad.querySelector<HTMLElement>('.hm-down')!
-  dive.hidden = true
+  const rise = pad.querySelector<HTMLElement>('.hm-up')!
+  dive.hidden = rise.hidden = true
 
   const start = make('div', 'hm-start', stage)
   make('h1', '', start, title)
@@ -116,12 +122,26 @@ export function createView(root: HTMLElement, title: string) {
     'p',
     'hm-keys',
     menu,
-    'Move with A and D or the arrow keys. Space jumps and swims up, S dives. E interacts.',
+    'Move with A and D or the arrow keys. Space jumps and swims up, S dives. W and S climb. E interacts.',
   )
   const choices = make('div', 'hm-choices', menu)
   const resume = button(choices, 'hm-resume', 'Resume')
   resume.autofocus = true
   const restart = button(choices, 'hm-restart', 'New game')
+
+  // The keys that climb from here, with where each leads or why it does not.
+  function guide(ways: { input: 'up' | 'down'; text: string }[]) {
+    climb.hidden = !ways.length
+    const text = ways.map(({ input, text }) => input + text).join()
+    if (climb.dataset.ways === text) return
+    climb.dataset.ways = text
+    climb.replaceChildren()
+    for (const { input, text } of ways) {
+      const way = make('span', '', climb)
+      make('kbd', '', way, input === 'up' ? 'W' : 'S')
+      way.append(text)
+    }
+  }
 
   // Whole device pixels per game pixel keep every pixel the same size. A narrow page shows less of the scene.
   function layout() {
@@ -169,6 +189,8 @@ export function createView(root: HTMLElement, title: string) {
     sound,
     pause,
     dive,
+    rise,
+    guide,
     start,
     play,
     fresh,

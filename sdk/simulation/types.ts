@@ -1,6 +1,6 @@
 import type { Movement } from '../../engine/physics/collision.js'
 export type { Movement } from '../../engine/physics/collision.js'
-import type { Bounds, CompiledWorld, PlacedEntity } from '../world/types.ts'
+import type { Bounds, Climbing, CompiledWorld, Link, PlacedEntity } from '../world/types.ts'
 import type { Story, StoryCommand, StoryDefinition, StorySave } from '../story/types.ts'
 import type { EcologyAction, EcologyFrame, EcologyOptions, EcologySave } from '../ecology/types.ts'
 import type { ActorSave } from './actors.ts'
@@ -12,7 +12,9 @@ export interface Input {
   right?: boolean
   jump?: boolean
   held?: boolean
-  /** Dive while swimming. */
+  /** Climb from the foot of a flight, and on up it. Swims up in water. */
+  up?: boolean
+  /** Climb down from the head of a flight. Dive while swimming. */
   down?: boolean
   use?: boolean
   waitHours?: number
@@ -33,6 +35,8 @@ export interface Player {
   ground: string | null
   /** The water volume the player is swimming in. */
   water: string | null
+  /** The stairs, ladder or lift the player is on. There is no `ground` meanwhile. */
+  climb: Climbing | null
   coyote: number
   buffer: number
   landing: number
@@ -58,6 +62,23 @@ export interface Effect {
   to?: string
   /** A story command that runs when the action succeeds. */
   story?: StoryStart
+  /** Hours that pass when the action succeeds, up to 24. */
+  rest?: number
+}
+
+/** A way up or down from where the player is. */
+export interface Climb {
+  /** The link. */
+  id: string
+  /** The entities it leads from and to. */
+  from: string
+  to: string
+  via: Exclude<NonNullable<Link['via']>, 'door'>
+  /** The input that climbs it, held until the player arrives. */
+  input: 'up' | 'down'
+  label: string
+  locked: boolean
+  reason?: string
 }
 
 export interface Action extends Effect {
@@ -160,6 +181,13 @@ export interface Simulation {
   /** The places within bounds where a schedule has people at work, whether or not they are there now. */
   stations(bounds: Bounds, region?: string): Station[]
   action(): Action | null
+  /** Where `up` and `down` lead from here, at most one way each. */
+  climbs(): Climb[]
+  /**
+   * The input that climbs to an entity at the other end of a flight, for the next tick. Null once
+   * the player stands there, or when no open flight leads there from here.
+   */
+  climbTo(id: string): Input | null
   step(input: Input): Action | null
   setHour(hour: number): void
   save(): SimulationSave

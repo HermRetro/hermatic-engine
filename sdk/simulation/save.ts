@@ -1,7 +1,8 @@
 import { heroSize, terminalSpeed } from '../../engine/physics/collision.js'
 import { at } from './motion.ts'
+import { flightsOf, pointOn } from '../world/flights.ts'
 import { heightAt } from '../world/spatial.ts'
-import type { CompiledWorld } from '../world/types.ts'
+import type { Climbing, CompiledWorld } from '../world/types.ts'
 import type { Movement, Player, SimulationSave } from './types.ts'
 
 function digest(hash: number, data: unknown) {
@@ -80,18 +81,32 @@ function buried(map: CompiledWorld, region: string, x: number, y: number) {
     )
 }
 
+/** Read a saved place on a climb, or null when the map no longer has that climb in the region. */
+export function readClimb(map: CompiledWorld, region: string, data: Climbing): Climbing | null {
+  const { link, at } = data
+  valid(typeof link === 'string' && Number.isFinite(at) && at >= 0 && at <= 1, 'climb')
+  return flightsOf(map).get(link)?.lower.region === region ? { link, at } : null
+}
+
 function readPlayer(map: CompiledWorld, movement: Movement, data: unknown): Player | null {
   valid(data && typeof data === 'object', 'player')
-  const { region, x, y, vx, vy, dir, ground, landing, buffer, coyote = 0, lastFloor } = data as Player
+  const saved = data as Player
+  const { region, vx, vy, dir, ground, landing, buffer, coyote = 0, lastFloor } = saved
+  valid(saved.climb === undefined || saved.climb === null || typeof saved.climb === 'object', 'climb')
+  valid(!saved.climb || ground === null, 'climb')
+  // Off a climb that a map revision removed or moved, the player drops to the floor below.
+  const climb = saved.climb ? readClimb(map, region, saved.climb) : null
+  const { x, y } = climb ? pointOn(flightsOf(map).get(climb.link)!, climb) : saved
   const bounds = map.regions.get(region)?.bounds
   valid(typeof region === 'string' && (ground === null || typeof ground === 'string'), 'player location')
   valid([x, y, vx, vy, landing, buffer, lastFloor].every(Number.isFinite), 'player motion')
   valid(dir === 1 || dir === -1, 'player.dir')
   valid(landing >= 0 && landing <= 0.08 && buffer >= 0 && buffer <= 0.115, 'player timers')
   valid(Number.isFinite(coyote) && coyote >= 0 && vy <= terminalSpeed, 'player motion')
-  // Retuned movement can leave an honest snapshot outside the current limits.
-  if (Math.abs(vx) > movement.speed || vy < -movement.jumpSpeed || coyote > (movement.coyoteTime ?? 0))
-    return null
+  // Retuned movement can leave an honest snapshot outside the current limits. A climb may rise
+  // faster than a low jump.
+  const lift = saved.climb ? movement.speed : movement.jumpSpeed
+  if (Math.abs(vx) > movement.speed || vy < -lift || coyote > (movement.coyoteTime ?? 0)) return null
   if (!bounds || x < bounds.left || x > bounds.right || y > bounds.bottom) return null
   const maxRise = movement.jumpSpeed ** 2 / (2 * movement.gravity)
   if (y < bounds.top - maxRise) return null
@@ -99,9 +114,9 @@ function readPlayer(map: CompiledWorld, movement: Movement, data: unknown): Play
     valid(vy === 0 && coyote === 0, 'player.ground motion')
     if (!stands(map, region, x, y, ground)) return null
   }
-  if (buried(map, region, x, y)) return null
+  if (!climb && buried(map, region, x, y)) return null
   // The simulation works out the water again from the position.
-  return { region, x, y, vx, vy, dir, ground, water: null, landing, buffer, coyote, lastFloor }
+  return { region, x, y, vx, vy, dir, ground, water: null, climb, landing, buffer, coyote, lastFloor }
 }
 
 // Project onto known fields before changing the live state. This also keeps

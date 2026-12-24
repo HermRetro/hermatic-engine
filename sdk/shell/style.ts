@@ -40,6 +40,7 @@ export const css = `
 }
 .hm-plaque,
 .hm-message,
+.hm-climb,
 .hermatic button {
   margin: 0;
   background: var(--hm-panel);
@@ -184,6 +185,13 @@ export const css = `
 .hm-action.hm-locked {
   border-style: dashed;
 }
+.hm-climb,
+.hm-climb span {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  white-space: nowrap;
+}
 .hermatic kbd {
   font: inherit;
   padding: 0 0.4em;
@@ -196,6 +204,7 @@ export const css = `
 .hm-pad .hm-right svg {
   transform: scaleX(-1);
 }
+.hm-pad .hm-up svg,
 .hm-pad .hm-jump svg {
   transform: rotate(90deg);
 }
@@ -259,11 +268,8 @@ export const css = `
   min-width: 56px;
   min-height: 56px;
 }
-.hm-touch .hm-pad .hm-down {
-  margin-left: auto;
-}
-.hm-touch .hm-pad .hm-down[hidden] + .hm-jump {
-  margin-left: auto;
+.hm-touch .hm-pad .hm-right {
+  margin-right: auto;
 }
 .hm-touch .hm-pad svg {
   width: 28px;

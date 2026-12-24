@@ -44,28 +44,29 @@ The exported `backdrops` and `interiors` list these names. The `palette` option 
 - In an `interior` region set the main floor near 70 pixels above the bottom. A cave hangs its roof 150 pixels above that floor. Rain stays outdoors.
 - Keep every region at least as wide as the widest view, 480 pixels in the default player. A narrower region shows scenery past its bounds.
 
-| Entity kind                                         | Default drawing                                        |
-| --------------------------------------------------- | ------------------------------------------------------ |
-| `spawn`, `habitat`                                  | Invisible. A habitat anchors an [ecology](ecology.md)  |
-| `pickup`, `crystal`, unknown kinds                  | Gemstone in a ring of stones. The `coin` variant bobs  |
-| `tower`, `beacon`                                   | Striped lighthouse with pennant, about 165 pixels tall |
-| `door`, `house`                                     | One of three houses outside, wooden door inside        |
-| `tavern`                                            | Two storeys, a long roof and a hanging sign            |
-| `stall`, `mooring`                                  | Market stall with an awning, mooring post with a rope  |
-| `lantern`                                           | Small lantern, made to be mounted                      |
-| `entrance`                                          | Way into a hillside, a cellar or a stair               |
-| `npc`, `wildlife`                                   | [Person](#people) and rabbit, respectively             |
-| `checkpoint`, `flag`                                | Waving pennant                                         |
-| `portal`, `sign`, `lamp`, `chest`, `boat`, `bridge` | Landmark or prop                                       |
-| `tree`, `flower`, `rock`                            | Vegetation or stone                                    |
-| `cactus`, `mushroom`                                | Saguaro and a pair of toadstools                       |
-| `windmill`                                          | Stone mill with turning sails, about 90 pixels tall    |
-| `well`, `ruin`, `statue`, `tent`                    | Roofed well, broken colonnade, robed figure, camp tent |
-| `campfire`                                          | Flickering fire that throws embers and lights the dark |
-| `barrel`, `fence`                                   | Small props for yards and docks                        |
-| `bed`, `bench`                                      | A made bed, and a bench for two or three               |
-| `hearth`                                            | Brick fireplace with a clock on its mantel             |
-| `table`, `plant`                                    | A table laid for a meal, and a bush in a clay pot      |
+| Entity kind                                         | Default drawing                                                                                                                                                                                     |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `spawn`, `habitat`                                  | Invisible. A habitat anchors an [ecology](ecology.md)                                                                                                                                               |
+| `pickup`, `crystal`, unknown kinds                  | Gemstone in a ring of stones. The `coin` variant bobs                                                                                                                                               |
+| `tower`, `beacon`                                   | Striped lighthouse with pennant, about 165 pixels tall                                                                                                                                              |
+| `door`, `house`                                     | One of three houses outside, an arched door inside                                                                                                                                                  |
+| `tavern`                                            | Two storeys, a long roof and a hanging sign                                                                                                                                                         |
+| `stall`, `mooring`                                  | Market stall with an awning, mooring post with a rope                                                                                                                                               |
+| `lantern`                                           | Small lantern, made to be mounted                                                                                                                                                                   |
+| `entrance`                                          | Way into a hillside, a cellar or a stair                                                                                                                                                            |
+| `npc`, `wildlife`                                   | [Person](#people) and rabbit, respectively                                                                                                                                                          |
+| `checkpoint`, `flag`                                | Waving pennant                                                                                                                                                                                      |
+| `portal`, `sign`, `lamp`, `chest`, `boat`, `bridge` | Landmark or prop                                                                                                                                                                                    |
+| `tree`                                              | `oak`, `orchard`, `pine` and `poplar`. The theme and the place of the tree pick one by default. `hollow` has a door and windows, and a tree whose link leads into a `tree` room is hollow by itself |
+| `cactus`, `mushroom`                                | Saguaro and a pair of toadstools                                                                                                                                                                    |
+| `windmill`                                          | Stone mill with turning sails, about 90 pixels tall                                                                                                                                                 |
+| `well`, `ruin`, `statue`, `tent`                    | Roofed well, broken colonnade, robed figure, camp tent                                                                                                                                              |
+| `campfire`                                          | Flickering fire that throws embers and lights the dark                                                                                                                                              |
+| `barrel`, `fence`                                   | Small props for yards and docks                                                                                                                                                                     |
+| `bed`, `bench`                                      | A made bed, and a bench for two or three                                                                                                                                                            |
+| `hearth`                                            | Brick fireplace with a clock on its mantel                                                                                                                                                          |
+| `table`, `plant`                                    | A table laid for a meal, and a bush in a clay pot                                                                                                                                                   |
+| [Furniture](#rooms-and-furniture) and windows       | Everything else a room holds                                                                                                                                                                        |
 
 Use `entrance` or `door` for a way in that a person built. The violet `portal` is for magic.
 
@@ -81,14 +82,17 @@ A `variant` in an [entity state](authoring.md#states) picks a look by name. `lan
 | `entrance`      | `hillside` (default outdoors and in a cave), `stairwell` (default in a room), `cellar` and `stair` |
 | `tree`          | `oak`, `orchard`, `pine` and `poplar`. The theme and the place of the tree pick one by default     |
 | `pickup`        | `crystal` (default) and `coin`                                                                     |
-| `bed`           | Quilts in `teal`, `red`, `gold` and `blue`. The place of the bed picks one by default              |
+| `bed`, `bunk`   | Quilts in `teal`, `red`, `gold` and `blue`. The place of the bed picks one by default              |
+| `chair`         | `left` and `right`, the way it faces. By default it turns to the nearest table, desk or fire       |
+| `hearth`        | `brick` and `stone`. Stone rooms and caves get `stone` by default                                  |
 | `table`         | `meal` (default), `desk` with a scroll and quill, and `bare`                                       |
+| `painting`      | `sea`, `hills` and `portrait`. The place of the painting picks one by default                      |
 
 ```json
 { "data": { "hermatic": { "states": [{ "when": {}, "set": { "variant": "cellar" } }] } } }
 ```
 
-Towers, beacons, lamps, lanterns, houses, taverns, campfires and hearths are lit unless their state sets `lit` to false. Unlit glass turns to slate, a fire goes to ash, a chimney stops smoking and the light goes out.
+Towers, beacons, lamps, lanterns, houses, taverns, hollow trees, campfires and hearths are lit unless their state sets `lit` to false. Unlit glass turns to slate, a fire goes to ash, a chimney stops smoking and the light goes out.
 
 A tree left to choose suits the theme of its region: only pines in `alpine`, mostly pines in `forest`, poplars and orchard trees in `desert`, and any of the four elsewhere. The ground does the same. Meadow flowers grow in `coast`, `forest` and `dusk`, fir seedlings and bare twigs with red berries stand in the snow of `alpine`, and `desert` sand has low tufts and dry stalks.
 
@@ -132,7 +136,7 @@ The simulation says what a person is doing, from the [schedule](story.md#people-
 | `lean`                            | Elbow on a rail with its post in the ground                                                                |
 | `sweep`, `serve`, `carry`, `read` | A broom, a tray, a crate or a book                                                                         |
 
-A seat or bed at the spot is used: a `bench`, `chair`, `stool`, `seat` or `sofa` for sitting and a `bed`, `cot` or `bunk` for sleeping. `bed` and `bench` are built in. Draw the others, or your own bed, as [kind art](#art-for-a-kind), and make a bed 40 pixels wide or more. Someone sits anywhere along a seat and lies along the middle of a bed, so draw its head on the left. People sit, lie and serve at the top of the picture. When a chair has a back or a counter has things on it, give the height of the seat or top as [`rest`](authoring.md#kind-art). Without a seat or bed the person has a small stool or unrolls a mat. Someone who serves at a `stall`, `counter` or `bar` stands behind it. A cook turns to a `campfire`, `hearth`, `stove` or `oven` within 26 pixels and hangs the pot over it. Anywhere else the pot has coals of its own, in a pan where there is a floor to keep them off. Someone fishing with no water in reach stands with the rod in hand.
+A seat or bed at the spot is used: a `bench`, `chair`, `stool`, `seat` or `sofa` for sitting and a `bed`, `cot` or `bunk` for sleeping. `bed`, `bunk`, `bench`, `chair` and `stool` are built in. Draw the others, or your own bed, as [kind art](#art-for-a-kind), and make a bed 40 pixels wide or more. Someone sits anywhere along a seat and lies along the middle of a bed, so draw its head on the left. People sit, lie and serve at the top of the picture. When a chair has a back or a counter has things on it, give the height of the seat or top as [`rest`](authoring.md#kind-art). Without a seat or bed the person has a small stool or unrolls a mat. Someone who serves at a `stall`, `counter` or `bar` stands behind it and walks round its end to get there. A cook turns to a `campfire`, `hearth`, `stove` or `oven` within 26 pixels and hangs the pot over it. Anywhere else the pot has coals of its own, in a pan where there is a floor to keep them off. Someone fishing with no water in reach stands with the rod in hand.
 
 The things people work at belong to the place: the pot, block, box of seedlings, easel, rail and stool stay where they are used while their owner is elsewhere. They stand on the side of the person that has ground under it and no furniture in the way, and a second kind of work at the same spot goes on the other side. At the tip of a ledge, where nothing fits, the person just stands. Leave 24 pixels of level ground to one side of a spot where someone works.
 
@@ -141,6 +145,60 @@ A `lantern` prop is a light from dusk on. A frame holds up to `lanternLimit` of 
 What a person says in passing appears in a bubble whose tail ends at their head. It stays inside the view, takes the place of the arrow over the speaker, covers nothing of the prompt over the player's action and is left out when there is no room. The letters are drawn as pixels by the engine, with accents dropped, and any character they lack is shown as a question mark.
 
 Each frame of each look is composed once and kept in the sprite cache. Reduced motion holds one still pose per activity.
+
+## Rooms and furniture
+
+Give an interior region a [`room`](world.md#rooms) and it is drawn as a building cut open. The narrow side of a room never ends in black: the land its doors lead to stands on both sides, under the same sky and weather. Without a `room` the region keeps the plain wall of its `backdrop`.
+
+| Material  | Walls                                                                  | Default roof | Wall height |
+| --------- | ---------------------------------------------------------------------- | ------------ | ----------- |
+| `timber`  | Level boards with knots and joints, posts with knees                   | `gable`      | 100         |
+| `stone`   | Dressed courses, columns and a blind arch over each bay                | `flat`       | 112         |
+| `plaster` | Lime plaster between dark studs, crossed braces over a rail, panelling | `gable`      | 100         |
+| `brick`   | Small bond over relieving arches, iron columns under a riveted girder  | `flat`       | 108         |
+| `cave`    | A hollow with depth, dripstone and crystals in living rock             | Rock         | 132         |
+| `ship`    | Strakes on curved frames, a deck rail over it and a hull in the water  | `flat`       | 92          |
+| `tree`    | Wandering grain, old rings and fungus under a crown, roots below       | Leaves       | 112         |
+
+- Every level surface at least 96 pixels wide is a floor. One within 56 pixels of the floor under it is a platform, which gets no walls. The walls of a storey reach up to the floor over it, or to the height in the table under the roof.
+- A storey that the one above leaves uncovered gets a lean-to. An upper storey that stands out rests on knees, and on posts when it reaches further than 40 pixels.
+- A `dome` is glass over a full storey, for an observatory. `none` leaves the walls open to the sky under a course of capping stones.
+- With `cellar` the lowest storey lies in the earth behind rough stone.
+- The chimney rises from the `hearth` or `stove` nearest to `chimney`, or from the first one in the room when the field is left out. It passes through every floor on the way and smokes while the fire burns.
+- `wallpaper` covers the wall of a `timber` or `plaster` room over its panelling.
+- In a `cave` the rock comes forward behind doors, shelves and the fire, whose chimney is laid dry up to the vault.
+- Posts stand about every 96 pixels and step aside for doors, windows, stairs and tall furniture.
+
+A link climbed [`via`](world.md#stairs-ladders-and-lifts) stairs, steps, a ladder, a rope, a vine or a lift is drawn from floor to floor. The opening over it is cut out of the boards and trimmed. Stairs run in front of the windows and pictures on the wall behind them. Out of doors, `steps` are built of stone from each tread down to the ground, on a slope too.
+
+[Furniture](world.md#furniture) is sized for people 24 pixels tall. Place each piece on the floor where it stands. Things that hang take a mount of their own when the entity has none, measured from that floor:
+
+| Kind                                                | Default mount               | Held by                  |
+| --------------------------------------------------- | --------------------------- | ------------------------ |
+| `shelf`, `mirror`, `painting`, `coat-hooks`         | `wall` at 40, 22, 36 and 26 | Its own brackets or nail |
+| `window`, `tall-window`, `round-window`, `porthole` | `wall` at 26, 16, 36 and 34 | The wall it is cut into  |
+| `skylight`                                          | Right under the roof        | The roof                 |
+| `hanging-herbs`, `hanging-pots`, `washing-line`     | `hang` at 62, 62 and 56     | Chains up to the beam    |
+
+`shelf`, `bookcase` and `cupboard` are stocked differently in each place. The `clock` and the one on the mantel of a `hearth` show the hour. Put a small thing on a table with a `stand` mount.
+
+A window shows the land outside at this hour, with its rain or snow, and stands dark at night. Leave the windows out of a cellar. A `skylight` opens the roof itself, so it belongs on the top floor.
+
+```json
+[
+  { "id": "fire", "surface": "floor", "x": 400, "kind": "hearth" },
+  { "id": "pane", "surface": "floor", "x": 300, "kind": "window" },
+  {
+    "id": "lamp",
+    "surface": "floor",
+    "x": 220,
+    "kind": "lantern",
+    "data": { "hermatic": { "mount": { "as": "hang", "lift": 60 } } }
+  }
+]
+```
+
+A `house`, `door`, `tavern` or hollow `tree` outside looks as lived in as the rooms its doors lead to. Its windows glow while someone there is awake or a fire burns, and the chimney smokes only over a fire. A tavern is bright at 20:00 and dark at 3:00, with everyone in bed. When no room behind the door has people or a hearth, or the state of the house sets `lit`, it looks as it always did.
 
 ## Set scenery on slopes
 

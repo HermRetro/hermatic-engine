@@ -10,8 +10,9 @@ export interface GamepadOptions {
   rightButton?: number
   jumpButton?: number
   useButton?: number
-  /** Vertical axis and button for diving while swimming. */
+  /** Vertical axis and buttons for climbing, and for diving while swimming. */
   diveAxis?: number
+  upButton?: number
   downButton?: number
 }
 
@@ -19,8 +20,9 @@ const left = 1,
   right = 2,
   jump = 4,
   use = 8,
-  down = 16
-const all = left | right | jump | use | down
+  down = 16,
+  up = 32
+const all = left | right | jump | use | down | up
 
 /** Sample once per frame. Queue short taps until the next fixed simulation tick. */
 export function gamepad(signal: AbortSignal, options: GamepadOptions = {}) {
@@ -33,6 +35,7 @@ export function gamepad(signal: AbortSignal, options: GamepadOptions = {}) {
     jumpButton = 0,
     useButton = 2,
     diveAxis = 1,
+    upButton = 12,
     downButton = 13,
   } = options
   if (!(Number.isFinite(deadZone) && deadZone >= 0 && deadZone < 1))
@@ -45,6 +48,7 @@ export function gamepad(signal: AbortSignal, options: GamepadOptions = {}) {
     jumpButton,
     useButton,
     diveAxis,
+    upButton,
     downButton,
   ])
     if (!Number.isSafeInteger(n) || n < 0)
@@ -109,7 +113,10 @@ export function gamepad(signal: AbortSignal, options: GamepadOptions = {}) {
     if (x > deadZone || pad.buttons[rightButton]?.pressed) next |= right
     if (pad.buttons[jumpButton]?.pressed) next |= jump
     if (pad.buttons[useButton]?.pressed) next |= use
-    if ((pad.axes[diveAxis] ?? 0) > deadZone || pad.buttons[downButton]?.pressed) next |= down
+    const y = pad.axes[diveAxis] ?? 0
+    if (y > deadZone || pad.buttons[downButton]?.pressed) next |= down
+    // A stick pushed along the path strays upward, which is no wish to climb.
+    if ((-y > deadZone && -y > Math.abs(x)) || pad.buttons[upButton]?.pressed) next |= up
     // Held controls must be released before they can act again after a pause.
     blocked &= next
     next &= ~blocked
@@ -124,6 +131,7 @@ export function gamepad(signal: AbortSignal, options: GamepadOptions = {}) {
     input.jump ||= !!(taps & jump)
     input.use ||= !!(taps & use)
     input.down ||= !!((held | taps) & down)
+    input.up ||= !!((held | taps) & up)
     taps = 0
   }
 

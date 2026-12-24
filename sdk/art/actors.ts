@@ -1,6 +1,8 @@
 import type { Simulation } from '../simulation/index.ts'
 import type { HeroArt, HeroPose } from '../authoring/build.ts'
 import { heroSprite } from '../authoring/kinds.ts'
+import { flightsOf, walked } from '../world/flights.ts'
+import { footOn } from './flights.ts'
 import { inksOf } from './kinds.ts'
 import type { Palette } from './palette.ts'
 import { frameAt, Pixels } from './pixels.ts'
@@ -44,19 +46,76 @@ const hood = {
 }
 const sailor = { ...hood, h: '#6c91af', w: '#bad0cb', b: '#8e495d', r: '#335172', o: '#57aeac' }
 
+// From behind, on a ladder or a rope, with one foot on the rung over the other.
+const back = [
+  '....kkkkk....',
+  '...kwwwwwk...',
+  '..kwhhhhhhk..',
+  '.kwhhhhhhhhk.',
+  '.khhhhhhhhhk.',
+  '.khhhhhhhhhk.',
+  '.khhhhhhhhhk.',
+  '..khhhhhhhk..',
+  '..krrrrrrrk..',
+  '..kroooorrk..',
+  '..kbbrrrbbk..',
+  '..kbbbrrbbk..',
+  '..kbbrrbbbk..',
+  '..kgbbbrbgk..',
+  '...kdddddk...',
+  '...kdddddk...',
+]
+const rungs = ['...kddkddk...', '...kddkssk...', '...ksskkkk...', '...kkkk......']
+/** How far apart the holds of a climber are, as wide as the rungs of a ladder. */
+const hold = 8
+
 // Feet tuck on the way up, reach on the way down and spread to absorb a landing.
 const tucked = ['...kddkddk...', '...ksskssk...', '...kkkkkkk...']
 const braced = ['..kddk.kddk..', '.kssk...kssk.', '.kkkk...kkkk.']
 
+/** Where the player's feet are, on a tread while taking the stairs. */
+function feet({ player, map }: Simulation) {
+  const flight = player.climb && flightsOf(map).get(player.climb.link)
+  return Math.round(flight ? footOn(flight, player.climb!.at) : player.y)
+}
+
+/** How the player goes up or down: on foot, hand over hand, or carried by a lift. */
+function climbing({ player, map }: Simulation) {
+  const via = player.climb && flightsOf(map).get(player.climb.link)?.via
+  if (!via) return
+  return via === 'lift' ? 'ride' : walked(via) ? 'walk' : 'climb'
+}
+
+/** Which hold of a ladder or rope the hands are on. They move only as the climber does. */
+const holdAt = (y: number) => Math.floor(-y / hold)
+
+// The upper hand is on the other side from the upper foot.
+function climber(p: Pixels, x: number, y: number) {
+  const side = holdAt(y) % 2 ? 1 : -1
+  p.sprite(rungs, hood, x - 6, y - 4, side < 0)
+  for (const [at, up, long] of [
+    [side, 22, 13],
+    [-side, 15, 7],
+  ]) {
+    const left = x + (at > 0 ? 4 : -7)
+    p.rect(hood.k, left, y - up, 4, long)
+    p.rect(hood.b, left + 1, y - up + 3, 2, long - 3)
+    p.rect(hood.t, left + 1, y - up + 1, 2, 2)
+  }
+  p.sprite(back, hood, x - 6, y - 20, side < 0)
+}
+
 export function hero(p: Pixels, sim: Simulation, tick: number) {
-  const player = sim.player
+  const { player } = sim
   const x = Math.round(player.x)
-  const y = Math.round(player.y)
-  const airborne = player.ground === null
+  const y = feet(sim)
+  const way = climbing(sim)
+  if (way === 'climb') return climber(p, x, y)
+  const airborne = player.ground === null && !player.climb
   const swimming = airborne && !!player.water
   const rising = airborne && !swimming && player.vy < 0
   const landed = !airborne && player.landing > 0
-  const moving = Math.abs(player.vx) > 1
+  const moving = Math.abs(player.vx) > 1 || (way === 'walk' && Math.abs(player.vy) > 1)
   // A swimmer kicks slowly instead of holding the leap.
   const stride = swimming
     ? frameAt([1, 2, 3, 2], tick, 18)
@@ -66,7 +125,7 @@ export function hero(p: Pixels, sim: Simulation, tick: number) {
         ? frameAt([0, 1, 2, 3], tick, 7)
         : 0
   const bob = landed ? 2 : moving ? stride % 2 : Math.floor(tick / 99) % 2
-  if (!airborne) p.oval('#211d365b', x, y, landed ? 11 : 9, 2)
+  if (player.ground !== null) p.oval('#211d365b', x, y, landed ? 11 : 9, 2)
   const end = x - player.dir * (moving ? 14 : 10)
   // The scarf trails behind the motion, so it hangs low in a rise and lifts in a fall.
   const trail = airborne && !swimming ? Math.max(-6, Math.min(6, Math.round(-player.vy / 40))) : 0
@@ -83,7 +142,11 @@ export function hero(p: Pixels, sim: Simulation, tick: number) {
 /** The light line around the hero, as World 4-04 draws it. */
 export const heroOutline = '#fff3ce'
 
-function poseOf({ player }: Simulation, reaching: boolean): HeroPose {
+function poseOf(sim: Simulation, reaching: boolean): HeroPose {
+  const { player } = sim
+  const way = climbing(sim)
+  if (way === 'climb') return 'climb'
+  if (way) return way === 'walk' && Math.abs(player.vy) > 1 ? 'run' : 'idle'
   if (player.ground === null) return player.water ? 'swim' : player.vy < 0 ? 'jump' : 'fall'
   if (player.landing > 0) return 'land'
   if (Math.abs(player.vx) > 1) return 'run'
@@ -100,10 +163,16 @@ export function figure(
   reaching: boolean,
 ) {
   const { player } = sim
-  const sprite = heroSprite(art, poseOf(sim, reaching))
-  const rows = frameAt(sprite.frames, tick, sprite.ticks ?? 12)
+  const pose = poseOf(sim, reaching)
+  const sprite = heroSprite(art, pose)
   const x = Math.round(player.x)
-  const y = Math.round(player.y)
+  const y = feet(sim)
+  // A climber moves a hand at a time, and holds still between.
+  const { frames } = sprite
+  const rows =
+    pose === 'climb' && art.sprites.climb
+      ? frames[((holdAt(y) % frames.length) + frames.length) % frames.length]
+      : frameAt(frames, tick, sprite.ticks ?? 12)
   if (player.ground !== null) p.oval('#211d365b', x, y, Math.max(3, Math.round(rows[0].length * 0.4)), 2)
   p.sprite(rows, inksOf(sprite, c), x - Math.floor(rows[0].length / 2), y - rows.length, player.dir < 0)
 }

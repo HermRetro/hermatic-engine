@@ -89,7 +89,7 @@ test('A dry run previews an ordered batch validated as one complete world', (t) 
     false,
   )
   assert.equal(world.regions[1].name, 'Attic')
-  assert.deepEqual(world.links, [{ id: 'entrance', from: 'tower', to: 'door' }])
+  assert.deepEqual(world.links[0], { id: 'entrance', from: 'tower', to: 'door' })
   assert.deepEqual(store.apply('isle', { revision, world: starter }).world, starter)
 })
 

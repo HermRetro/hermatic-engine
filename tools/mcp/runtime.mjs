@@ -91,11 +91,15 @@ export function registerRuntime(tool, store, options) {
   )
   tool(
     'game_capture',
-    'Render a PNG after an optional route. For a free camera supply top-left x and y. Panorama draws 1920 world pixels. List hours for a labelled grid of the same view at each hour, or set frames and every for a labelled sheet of frames that many ticks apart. Set follow to a character or entity ID to keep that person in view as they go about their day.',
+    'Render a PNG after an optional route. For a free camera supply top-left x and y. Panorama draws 1920 world pixels. Set whole to show all of a region up to 1920 × 1080, such as every floor of a house. List hours for a labelled grid of the same view at each hour, or set frames and every for a labelled sheet of frames that many ticks apart. Set follow to a character or entity ID to keep that person in view as they go about their day.',
     {
       ...preview,
       ...graphics,
       panorama: z.boolean().optional(),
+      whole: z
+        .boolean()
+        .optional()
+        .describe('Show all of one region, the one the player is in unless region names another.'),
       region: z.string().optional(),
       x: z.number().optional(),
       y: z.number().optional(),

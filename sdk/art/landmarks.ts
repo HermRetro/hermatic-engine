@@ -23,11 +23,27 @@ import {
   trim,
   wood,
 } from './buildings.ts'
-import { bed, fireplace, flames, plant, quiltNames, table, tableShapes } from './furniture.ts'
-import { trees, treeShapes } from './trees.ts'
+import {
+  bed,
+  bunk,
+  coals,
+  fireplace,
+  flames,
+  painting,
+  paintingNames,
+  pieces,
+  plant,
+  quiltNames,
+  stocked,
+  stove,
+  table,
+  tableShapes,
+} from './furniture.ts'
+import { hollow, trees, treeShapes } from './trees.ts'
 import { wildlife } from './actors.ts'
 import { person } from './people.ts'
-import { noise, Pixels } from './pixels.ts'
+import { Mirrored, noise, Pixels } from './pixels.ts'
+import { casing, isWindow } from './windows.ts'
 
 /** The kinds `landmark` draws. Any other kind draws as a crystal. */
 export const landmarkKinds = [
@@ -70,15 +86,49 @@ export const landmarkKinds = [
   'mooring',
   'lantern',
   'entrance',
+  'chair',
+  'stool',
+  'bunk',
+  'bar',
+  'shelf',
+  'bookcase',
+  'cupboard',
+  'stove',
+  'sink',
+  'workbench',
+  'loom',
+  'desk',
+  'wardrobe',
+  'rug',
+  'clock',
+  'mirror',
+  'painting',
+  'hanging-herbs',
+  'hanging-pots',
+  'crate',
+  'sacks',
+  'piano',
+  'cradle',
+  'washing-line',
+  'coat-hooks',
+  'window',
+  'tall-window',
+  'round-window',
+  'porthole',
+  'skylight',
 ] as const
 
 /** Named looks an entity's state can choose. The first is the usual one, except that houses, trees and beds vary by place. */
 export const landmarkVariants: Record<string, readonly string[]> = {
   house: houseShapes,
   door: houseShapes,
-  tree: treeShapes,
+  tree: [...treeShapes, 'hollow'],
+  hearth: ['brick', 'stone'],
   bed: quiltNames,
+  bunk: quiltNames,
+  painting: paintingNames,
   table: tableShapes,
+  chair: ['right', 'left'],
   entrance: entranceShapes,
   pickup: ['crystal', 'coin'],
 }
@@ -98,8 +148,8 @@ export function variantOf(entity: PlacedEntity, interior: Indoors, seed: number,
   if (!names) return undefined
   if (chosen !== undefined && names.includes(chosen)) return chosen
   if (kind === 'entrance') return entranceIn(interior)
-  if (kind === 'pickup' || kind === 'table') return names[0]
-  const wild = (kind === 'tree' && Object.hasOwn(groves, theme) && groves[theme]) || names
+  if (['pickup', 'table', 'chair', 'hearth'].includes(kind)) return names[0]
+  const wild = kind === 'tree' ? (Object.hasOwn(groves, theme) && groves[theme]) || treeShapes : names
   return wild[Math.floor(noise(Math.round(x), seed + 5) * wild.length)]
 }
 
@@ -373,6 +423,7 @@ export function landmark(
   cache?: ArtCache,
   placement?: Placement | null,
   variant = variantOf(entity, interior, seed),
+  burning = entity.state?.lit !== false,
 ) {
   const x = Math.round(entity.x)
   let y = placement?.level ?? Math.round(entity.y)
@@ -387,9 +438,12 @@ export function landmark(
     half: number,
     height: number,
     paint: (p: Pixels, x: number, y: number, c: Palette) => void,
+    below = 0,
   ) => {
     if (!cache) return paint(p, x, y, c)
-    cache.stamp(p, id, x - half, y - height, 2 * half + 1, height + 1, (b) => paint(b, half, height, c))
+    cache.stamp(p, id, x - half, y - height, 2 * half + 1, height + below + 1, (b) =>
+      paint(b, half, height, c),
+    )
   }
   switch (entity.kind) {
     case 'spawn':
@@ -401,7 +455,7 @@ export function landmark(
       if (interior) door(p, x, y)
       else {
         stamp('house/' + variant + suffix, 41, 108, (b, bx, by) => houses[variant!](b, bx, by, lit))
-        if (lit) smoke(p, x, y, time, chimneys[variant!])
+        if (burning) smoke(p, x, y, time, chimneys[variant!])
       }
       break
     case 'tower':
@@ -419,6 +473,13 @@ export function landmark(
       break
     case 'tree': {
       const growth = Math.floor(noise(x, seed) * 4)
+      if (variant === 'hollow') {
+        stamp('hollow' + growth + suffix, 66, 146, (b, bx, by) =>
+          hollow(b, c, bx, by, seed + growth, lit),
+        )
+        if (burning) smoke(p, x, y, time, chimneys.hollow)
+        break
+      }
       stamp('tree/' + variant + growth, 54, 120, (b, bx, by) =>
         trees[variant!](b, c, bx, by, seed + growth),
       )
@@ -547,7 +608,9 @@ export function landmark(
       stamp('table/' + variant, 26, 32, (b, bx, by) => table(b, bx, by, variant!))
       break
     case 'hearth':
-      stamp('hearth' + suffix, 31, 57, (b, bx, by) => fireplace(b, bx, by, lit))
+      stamp('hearth/' + variant + suffix, 31, 67, (b, bx, by) =>
+        fireplace(b, bx, by, lit, variant === 'stone'),
+      )
       if (lit) flames(p, x, y, time)
       break
     case 'plant':
@@ -555,7 +618,7 @@ export function landmark(
       break
     case 'tavern':
       stamp('tavern' + suffix, 72, 126, (b, bx, by) => tavern(b, bx, by, lit))
-      if (lit) smoke(p, x, y, time, chimneys.tavern)
+      if (burning) smoke(p, x, y, time, chimneys.tavern)
       break
     case 'stall':
       stamp('stall', 38, 55, stall)
@@ -572,7 +635,37 @@ export function landmark(
       stamp(id, 40, 66, (b, bx, by) => entrances[shape](b, c, bx, by, !!interior))
       break
     }
+    case 'bunk':
+      stamp('bunk/' + variant, 25, 58, (b, bx, by) => bunk(b, bx, by, variant!))
+      break
+    case 'painting':
+      stamp('painting/' + variant, 15, 23, (b, bx, by) => painting(b, bx, by, variant!))
+      break
+    case 'stove': {
+      const pipe = placement?.headroom ?? 38
+      stamp('stove' + suffix + pipe, 20, Math.max(40, pipe), (b, bx, by) => stove(b, bx, by, lit, pipe))
+      if (lit) coals(p, x, y, time)
+      break
+    }
     default:
+      if (Object.hasOwn(pieces, entity.kind)) {
+        const [half, height, paint, below = 0] = pieces[entity.kind]
+        // A few ways to fill a shelf are enough for any number of them.
+        const fill = stocked.has(entity.kind) ? Math.floor(noise(x, seed) * 4) : 0
+        const turned = variant === 'left'
+        stamp(
+          entity.kind + fill + (turned ? '/turned' : ''),
+          half,
+          height,
+          (b, bx, by) => paint(turned ? new Mirrored(b, bx) : b, bx, by, fill * 97),
+          below,
+        )
+        break
+      }
+      if (isWindow(entity.kind)) {
+        casing(p, x, y, entity.kind, lit && !interior, cache)
+        break
+      }
       if (variant === 'coin') coin(p, x, y, time)
       else crystal(p, c, x, y, time)
   }

@@ -403,6 +403,9 @@ dialog .toolbar {
   min-height: 44px;
   min-width: 44px;
 }
+[data-control][hidden] {
+  display: none;
+}
 @media (max-width: 1050px) {
   :root {
     font-size: 13px;
@@ -581,7 +584,7 @@ dialog .toolbar {
 }
 .choices {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 0.55rem;
   margin: 0.35rem 0 1.3rem;
 }

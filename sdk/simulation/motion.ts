@@ -28,6 +28,7 @@ export function at(entity: PlacedEntity): Player {
     dir: 1,
     ground: entity.surface,
     water: null,
+    climb: null,
     coyote: 0,
     buffer: 0,
     landing: 0,
@@ -112,10 +113,10 @@ export function motion(map: CompiledWorld, settings?: Partial<Movement>) {
     return null
   }
 
-  /** Work out the water again after a load, respawn or travel. */
+  /** Work out the water again after a load, respawn, climb or travel. */
   function settle(player: Player) {
     refresh(player, null)
-    player.water = pool(player)?.id ?? null
+    player.water = player.climb ? null : (pool(player)?.id ?? null)
   }
 
   function move(player: Player, input: Input) {

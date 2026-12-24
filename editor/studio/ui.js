@@ -29,6 +29,7 @@ const paths = {
   tower: 'M4 3h3v3h3V3h4v3h3V3h3v6l-3 2 2 10H5l2-10-3-2zM11 21v-6h2v6',
   boat: 'M3 14h18l-4 6H7zM12 14V2l8 9h-8',
   wildlife: 'M7 12Q1-1 7 3l5 7Q13-1 17 3l-1 8q8 7 0 10H7q-8-3 0-9ZM9 15v1m6-1v1',
+  stairs: 'M2 21h5v-5h5v-5h5V6h5',
   link: 'M10 7V3h11v18H10v-4M2 12h13m-4-4 4 4-4 4',
 }
 

@@ -4,6 +4,7 @@ import { writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
+import { rangeOf } from '../../lib/art/plans.js'
 import { cast } from './whereabouts.mjs'
 
 // Bundle precisely the same renderer and simulation used by the player. The
@@ -11,20 +12,39 @@ import { cast } from './whereabouts.mjs'
 export async function capture(file, sim, options) {
   if (!file?.endsWith('.png')) throw new ProjectError('Expected capture <new-file.png>')
   const number = (value) => (value === undefined ? undefined : value.trim() ? Number(value) : NaN)
+  const { width, height } = frameOf(sim, options)
   const strip = stripOf({
     hour: options.hour,
     hours: options.hours?.split(',').map(number),
     frames: number(options.frames),
     every: number(options.every),
   })
-  const { png, width, height, cells } = strip
+  const { png, cells, ...size } = strip
     ? await renderStrip(sim, { ...options, ...strip })
-    : { png: await renderFrame(sim, options), width: viewWidth(options), height: 270 }
+    : { png: await renderFrame(sim, options), width, height }
   await writeFile(file, Buffer.from(png, 'base64'), { flag: 'wx' })
-  return { file: resolve(file), width, height, tick: sim.tick, ...(cells && { cells }) }
+  return { file: resolve(file), ...size, tick: sim.tick, ...(cells && { cells }) }
 }
 
-const viewWidth = ({ panorama, phone }) => (panorama ? 1920 : phone ? 280 : 480)
+// The largest picture that shows a region whole.
+const largest = { width: 1920, height: 1080 }
+
+/** The size of the view, and where it lies when it shows a region whole. */
+export function frameOf({ map, player }, { whole, panorama, phone, region, x, y, follow }) {
+  const view = { width: panorama ? 1920 : phone ? 280 : 480, height: 270 }
+  if (!whole) return view
+  if (panorama || phone || follow !== undefined || x !== undefined || y !== undefined)
+    throw new ProjectError('A whole region sets its own view. Leave out the camera, panorama and phone')
+  const at = region ?? player.region
+  if (!map.regions.has(at)) throw new ProjectError('Unknown region ' + at)
+  const { left, top, right, bottom } = rangeOf(map, map.regions.get(at), view)
+  const [width, height] = [Math.ceil(right - left), Math.ceil(bottom - top)]
+  if (width > largest.width || height > largest.height)
+    throw new ProjectError(
+      `"${at}" is ${width} by ${height} pixels, and a picture holds up to 1920 by 1080. Capture it in parts with panorama`,
+    )
+  return { width, height, view: { region: at, x: left, y: top } }
+}
 
 /**
  * A strip shows one place at each listed hour, or a number of frames a fixed
@@ -66,9 +86,14 @@ export async function profile(sim, options) {
 
 async function browserScene(sim, options, mode = 'frame') {
   const { x, y, region, low, config, story, hours, frames, every } = options
+  const { width, height, view } = frameOf(sim, options)
   let { follow } = options
   if (region && !sim.map.regions.has(region)) throw new ProjectError('Unknown region ' + region)
-  if ((x !== undefined || y !== undefined || region) && ![Number(x), Number(y)].every(Number.isFinite))
+  if (
+    !view &&
+    (x !== undefined || y !== undefined || region) &&
+    ![Number(x), Number(y)].every(Number.isFinite)
+  )
     throw new ProjectError('Specify both x and y for a free camera')
   if (follow !== undefined) {
     if (x !== undefined) throw new ProjectError('Follow a person or place a free camera, not both')
@@ -113,11 +138,17 @@ async function browserScene(sim, options, mode = 'frame') {
   try {
     const page = await browser.newPage({ offline: true })
     await page.addScriptTag({ content: output.find((item) => item.type === 'chunk').code })
-    const width = viewWidth(options)
     const image = page.evaluate(
-      ({ world, save, view, follow, width, quality, mode, strip, story }) => {
-        const { buildWorld, createSimulation, createRenderer, projectOptions, settings, whereabouts } =
-          window.Hermatic
+      ({ world, save, view, follow, width, height, quality, mode, strip, story }) => {
+        const {
+          buildWorld,
+          createSimulation,
+          createRenderer,
+          projectOptions,
+          rangeOf,
+          settings,
+          whereabouts,
+        } = window.Hermatic
         const { simulation, art } = projectOptions(world, {
           ...settings,
           story: story ?? settings?.story,
@@ -126,7 +157,7 @@ async function browserScene(sim, options, mode = 'frame') {
         scene.load(save)
         const canvas = document.createElement('canvas')
         canvas.width = width
-        canvas.height = 270
+        canvas.height = height
         const renderer = createRenderer(canvas, { ...art, quality })
         if (view) renderer.setView(view)
         const clamp = (value, low, high) => Math.max(low, Math.min(high, value))
@@ -134,11 +165,15 @@ async function browserScene(sim, options, mode = 'frame') {
         function track() {
           const person = follow && whereabouts(scene, follow)
           if (person) {
-            const { left, top, right, bottom } = scene.map.regions.get(person.region).bounds
+            const { left, top, right, bottom } = rangeOf(
+              scene.map,
+              scene.map.regions.get(person.region),
+              canvas,
+            )
             renderer.setView({
               region: person.region,
               x: clamp(person.x - width / 2, left, right - width),
-              y: clamp(person.y - 270 * 0.73, top, bottom - 270),
+              y: clamp(person.y - height * 0.73, top, bottom - height),
             })
           }
           return person
@@ -166,7 +201,7 @@ async function browserScene(sim, options, mode = 'frame') {
             cache: renderer.stats(),
             quality,
             width,
-            height: 270,
+            height,
           }
         }
         if (mode === 'frame') {
@@ -181,7 +216,7 @@ async function browserScene(sim, options, mode = 'frame') {
           gap = 2
         const sheet = document.createElement('canvas')
         sheet.width = columns * width + (columns - 1) * gap
-        sheet.height = Math.ceil(count / columns) * (band + 270 + gap) - gap
+        sheet.height = Math.ceil(count / columns) * (band + height + gap) - gap
         const ink = sheet.getContext('2d')
         ink.fillStyle = '#14112b'
         ink.fillRect(0, 0, sheet.width, sheet.height)
@@ -206,7 +241,7 @@ async function browserScene(sim, options, mode = 'frame') {
           const place = person ? scene.map.regions.get(person.region).name : 'out of sight'
           const label = follow ? time + ' · ' + follow + ' · ' + place : time
           const left = (i % columns) * (width + gap)
-          const top = Math.floor(i / columns) * (band + 270 + gap)
+          const top = Math.floor(i / columns) * (band + height + gap)
           ink.fillStyle = '#f4e2c0'
           ink.fillText(label, left + 4, top + band / 2)
           ink.drawImage(canvas, left, top + band)
@@ -228,12 +263,13 @@ async function browserScene(sim, options, mode = 'frame') {
         world: sim.map.world,
         save: sim.save(),
         width,
+        height,
         mode,
         story,
         follow,
         strip: { hours, frames, every },
         quality: low ? 'low' : 'high',
-        view: x === undefined ? null : { x: +x, y: +y, region: region ?? sim.player.region },
+        view: view ?? (x === undefined ? null : { x: +x, y: +y, region: region ?? sim.player.region }),
       },
     )
     const deadline = new Promise((_, reject) => {

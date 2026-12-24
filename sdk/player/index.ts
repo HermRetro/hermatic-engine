@@ -28,7 +28,9 @@ export function play(canvas: HTMLCanvasElement, simulation: Simulation, options:
   const { signal } = lifetime
   const input = options.input
     ? undefined
-    : controls(options.root ?? document.body, signal, options.gamepad)
+    : controls(options.root ?? document.body, signal, options.gamepad, () =>
+        simulation.climbs().some(({ input }) => input === 'up'),
+      )
   const read = options.input ?? (() => input!.read())
   const clock = fixedClock(HZ)
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)')

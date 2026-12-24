@@ -30,7 +30,17 @@ export function viewport(select, change, commitField) {
       ctx.strokeRect(Math.round(screen.x) - 5, Math.round(screen.y) - 5, 10, 10)
     }
     ctx.save()
-    if (table === 'entities') {
+    if (table === 'links') {
+      const link = sim.map.world.links.find((item) => item.id === id)
+      const ends = [link.from, link.to]
+        .map((end) => sim.map.entities.get(end))
+        .filter((e) => e.region === region)
+      ctx.beginPath()
+      for (const e of ends) ctx.lineTo(e.x - renderer.camera.x, e.y - renderer.camera.y)
+      ctx.strokeStyle = '#60efb3'
+      ctx.stroke()
+      for (const e of ends) point(e.x, e.y)
+    } else if (table === 'entities') {
       const e = sim.map.entities.get(id)
       const position = drag?.entity?.id === id ? drag.position : e.x
       point(position, heightAt(sim.map.surfaces.get(e.surface), position))

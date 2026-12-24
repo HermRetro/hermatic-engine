@@ -1,3 +1,4 @@
+import { checkFlights, type Rise } from './building.ts'
 import { report } from './diagnostics.ts'
 import { potentialRewards, stateNeeds, statesOf } from './traits.ts'
 import { defaultRadius } from './spatial.ts'
@@ -74,6 +75,7 @@ export function analyze(
   world: World,
   entities: Map<string, Entity>,
   exits: Map<string, string[]>,
+  rises: Rise[],
   diagnostics: Diagnostic[],
 ) {
   const warn: Warn = (path, code, message) =>
@@ -82,6 +84,15 @@ export function analyze(
     if (from === to)
       warn(`$.links[${i}].to`, 'self-link', 'Choose a different destination or remove the link.')
   }
+  checkFlights(world, rises, warn)
+  // A climb is entered with up and down, so it takes no part in the prompts.
+  const climbed = new Set(rises.map(({ link }) => link))
+  const doors = new Set(
+    world.links
+      .filter((link) => !climbed.has(link))
+      .flatMap(({ from, to, bidirectional }) => (bidirectional ? [from, to] : [from])),
+  )
+  const stairs = new Set(rises.flatMap(({ link }) => [link.from, link.to]))
   const neighbors = seams(world)
   const occupants = new Map<string, Entity[]>()
   const indices = new Map<Entity, number>()
@@ -98,11 +109,11 @@ export function analyze(
     }
   }
   const offers = (e: Entity) =>
-    e.label ||
-    exits.has(e.id) ||
+    (e.label && !stairs.has(e.id)) ||
+    doors.has(e.id) ||
     grants.has(e) ||
     e.kind === 'checkpoint' ||
-    statesOf(e)?.some(({ set }) => set.label)
+    (!stairs.has(e.id) && statesOf(e)?.some(({ set }) => set.label))
   for (const here of occupants.values()) {
     checkPrompts(here.filter(offers), indices, visibility, warn)
   }

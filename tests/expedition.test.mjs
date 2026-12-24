@@ -55,15 +55,14 @@ test('An indirect return through a seam rules out a one-way trap', () => {
     id: 'wing',
     region: 'loft',
     points: [
-      [480, 200],
-      [480.1, 200],
+      [430, 200],
+      [430.1, 200],
     ],
   })
-  world.regions[1].bounds.right = 490
-  world.entities.push({ id: 'exit', kind: 'door', surface: 'wing', x: 480.1 })
+  world.entities.push({ id: 'exit', kind: 'door', surface: 'wing', x: 430.1 })
   world.links.push({ id: 'return', from: 'exit', to: 'arrival' })
   assert.equal(analyze(compileWorld(world)).counts['one-way-trap'], undefined)
-  world.surfaces[2].points[0][1]++
+  world.surfaces.at(-1).points[0][1]++
   assert.equal(analyze(compileWorld(world)).counts['one-way-trap'], 2)
   world.links = []
   assert.equal(analyze(compileWorld(world)).counts['unreachable-region'], 1)

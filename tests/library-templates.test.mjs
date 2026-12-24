@@ -85,6 +85,21 @@ for (const { id, title, description } of templates) {
   })
 }
 
+test('No two templates share a home', () => {
+  const homes = ['grove', 'shore', 'summit'].map((id) => {
+    const { world } = JSON.parse(readFileSync(`tools/library/templates/${id}.json`, 'utf8'))
+    const home = world.regions.find(({ room }) => ['timber', 'plaster'].includes(room?.material))
+    const floors = world.surfaces.filter(({ region }) => region === home.id).map(({ id }) => id)
+    const pieces = world.entities.filter(({ surface }) => floors.includes(surface))
+    return { home, pieces: new Map(pieces.map(({ kind, x }) => [kind + '@' + x, kind])) }
+  })
+  for (const [i, a] of homes.entries())
+    for (const b of homes.slice(i + 1)) {
+      const same = [...a.pieces.keys()].filter((place) => b.pieces.has(place))
+      assert.ok(same.length <= 2, `${a.home.id} and ${b.home.id} both have ${same.join(', ')}`)
+    }
+})
+
 test('Invalid names and template identifiers create nothing and existing projects stay intact', async (t) => {
   const root = fixture(t)
   await assert.rejects(scaffold(root, '../game'))

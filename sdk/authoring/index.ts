@@ -1,6 +1,7 @@
 import { validateArt } from '../atelier/validate.ts'
 import { bodies, hairs, hats, outfits, props } from '../art/looks.ts'
 import { palettes } from '../art/palette.ts'
+import { papered, wallpapers } from '../art/walls.ts'
 import { seasons } from '../ecology/climate.ts'
 import type { Condition } from '../simulation/conditions.ts'
 import { report, truncated } from '../world/diagnostics.ts'
@@ -36,7 +37,7 @@ function hourRange(value: unknown) {
   return integer(start, 0, 23) && integer(end, 0, 24) && start !== end
 }
 
-const poses = ['idle', 'run', 'jump', 'fall', 'land', 'reach', 'swim']
+const poses = ['idle', 'run', 'jump', 'fall', 'land', 'reach', 'swim', 'climb']
 
 /** Validate the optional data.hermatic extension and the kind art of a structurally valid v1 world. */
 export function validateAuthored(world: World): Diagnostic[] {
@@ -280,13 +281,14 @@ export function validateAuthored(world: World): Diagnostic[] {
 
   // Nobody can walk to the distance, so a prompt there would never be offered.
   function scenery(entity: Entity, path: string) {
-    const { dialogue, story, states } = entity.data!.hermatic as Record<string, unknown>
+    const { dialogue, story, rest, states } = entity.data!.hermatic as Record<string, unknown>
     if (
       entity.label ||
       entity.grants ||
       entity.requires ||
       dialogue ||
       story ||
+      rest ||
       linked.has(entity.id) ||
       ['spawn', 'checkpoint', 'pickup'].includes(entity.kind) ||
       (Array.isArray(states) && states.some((state) => state?.set?.label))
@@ -294,7 +296,7 @@ export function validateAuthored(world: World): Diagnostic[] {
       fail(
         path,
         'mount-scenery',
-        `"${entity.id}" is in the distance, where nobody can use it. Remove its label, grants, requires, dialogue, story and links, or set its depth to 1.`,
+        `"${entity.id}" is in the distance, where nobody can use it. Remove its label, grants, requires, dialogue, story, rest and links, or set its depth to 1.`,
       )
   }
 
@@ -309,6 +311,24 @@ export function validateAuthored(world: World): Diagnostic[] {
     if (!sprites.idle)
       fail(path + '.sprites.idle', 'hero-idle', 'Draw idle. Every missing pose falls back to it.')
     for (const [pose, value] of Object.entries(sprites)) sprite(value, path + '.sprites.' + pose)
+  }
+
+  function rest(value: unknown, path: string, entity: Entity) {
+    if (!fields(value, path, ['hours', 'until'])) return
+    const { hours, until } = value
+    if ((hours === undefined) === (until === undefined))
+      return fail(path, 'rest-length', 'Give either hours, or the hour to rest until.')
+    if (hours !== undefined && !(typeof hours === 'number' && hours > 0 && hours <= 24))
+      fail(path + '.hours', 'rest-length', 'Rest for more than 0 and up to 24 hours.')
+    if (until !== undefined && !(typeof until === 'number' && until >= 0 && until < 24))
+      fail(path + '.until', 'rest-length', 'Use an hour of the day from 0 up to 24.')
+    const { dialogue, story } = entity.data!.hermatic as Record<string, unknown>
+    if (dialogue !== undefined || story !== undefined)
+      fail(
+        path,
+        'rest-dialogue',
+        `"${entity.id}" already has something to say. Put the rest on the bed or bench beside it.`,
+      )
   }
 
   function look(value: unknown, path: string, entity: Entity) {
@@ -403,6 +423,23 @@ export function validateAuthored(world: World): Diagnostic[] {
 
   if (world.art) kindArt(world.art)
 
+  for (const [i, { room }] of (world.regions ?? []).entries()) {
+    if (room?.wallpaper === undefined) continue
+    const path = `$.regions[${i}].room.wallpaper`
+    if (!wallpapers.includes(room.wallpaper))
+      warn(
+        path,
+        'room-wallpaper',
+        'There is no such wallpaper. Use one of ' + wallpapers.join(', ') + '.',
+      )
+    else if (!papered.includes(room.material))
+      warn(
+        path,
+        'room-wallpaper',
+        `Paper goes on ${papered.join(' or ')}, so walls of ${room.material} stay bare. Remove wallpaper, or change the material.`,
+      )
+  }
+
   for (const [i, entity] of world.entities.entries()) {
     if (truncated(errors)) break
     const entry = entity.data?.hermatic
@@ -412,8 +449,8 @@ export function validateAuthored(world: World): Diagnostic[] {
       fail(path, 'authored-limit', 'Use at most 512 authored entities per world.')
       break
     }
-    const keys = ['palette', 'sprite', 'light', 'dialogue', 'story', 'states', 'mount', 'look', 'hero']
-    if (!fields(entry, path, keys)) continue
+    const keys = ['palette', 'sprite', 'light', 'dialogue', 'story', 'states', 'mount', 'rest']
+    if (!fields(entry, path, [...keys, 'look', 'hero'])) continue
     const { palette, light } = entry
     if (palette !== undefined) {
       if (world.spawn !== entity.id || !object(palette))
@@ -427,6 +464,7 @@ export function validateAuthored(world: World): Diagnostic[] {
     if (entry.story !== undefined) story(entry.story, path + '.story')
     if (entry.states !== undefined) states(entry.states, path + '.states', entity)
     if (entry.mount !== undefined) mount(entry.mount, path + '.mount', entity)
+    if (entry.rest !== undefined) rest(entry.rest, path + '.rest', entity)
     if (entry.look !== undefined) look(entry.look, path + '.look', entity)
     if (entry.hero !== undefined) hero(entry.hero, path + '.hero', entity)
     if (entry.story !== undefined && entry.dialogue !== undefined)

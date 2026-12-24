@@ -112,7 +112,7 @@ function inspect(name, bytes) {
   if (keys.length !== 1 || !['palette', 'sprite'].includes(kind)) throw invalid
   // Use the same schema as world_edit, with a spawn so palette overrides are legal.
   const entity = { id: 'spawn', data: { hermatic: data } }
-  if (validateAuthored({ spawn: entity.id, entities: [entity] }).length) throw invalid
+  if (validateAuthored({ spawn: entity.id, regions: [], entities: [entity] }).length) throw invalid
   if (kind === 'palette' && !Object.keys(data.palette).length) throw invalid
   // No valid art strings contain colons. Count field separators to catch
   // discarded duplicate keys before copying the original bytes.

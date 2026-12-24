@@ -6,6 +6,7 @@ import {
 } from '../../engine/core/soundscape.js'
 import { speed } from '../../engine/physics/collision.js'
 import { HZ, type Action, type Simulation, type SimulationEvent } from '../simulation/index.ts'
+import { flightsOf, walked as walks } from '../world/flights.ts'
 import type { Region } from '../world/types.ts'
 
 export type { Material }
@@ -13,6 +14,8 @@ export type { Material }
 // Feet fall every 44 pixels walked and every 64 swum. A larger jump is a load or door.
 const stride = 44
 const stroke = 64
+// Hands and feet land every few rungs, and each foot on every other tread.
+const rung = 18
 const hearing = 360
 const teleport = 64
 // A swimmer bobbing at the surface sprays once, on the way in.
@@ -35,6 +38,8 @@ export function groundAt(sim: Simulation): Material {
   const { map, player } = sim
   if (player.water) return 'water'
   const region = map.regions.get(player.region)!
+  const climb = player.climb && flightsOf(map).get(player.climb.link)
+  if (climb) return climb.via === 'steps' ? 'stone' : 'wood'
   const surface = player.ground === null ? undefined : map.surfaces.get(player.ground)
   if (surface?.style === 'deck') return 'wood'
   if (surface?.style === 'stone' || (player.ground !== null && !surface)) return 'stone'
@@ -129,7 +134,11 @@ export function soundtrack(sim: Simulation, context?: AudioContext): Soundtrack 
     const dx = last ? player.x - last.x : 0
     const dy = last ? player.y - last.y : 0
     if (!last || ticks < 0 || last.region !== player.region || Math.hypot(dx, dy) > teleport) walked = 0
-    else if (player.water) walked = pace(walked + Math.hypot(dx, dy), stroke)
+    else if (player.climb) {
+      // A rope, a vine or a lift is climbed without a footfall.
+      const { via } = flightsOf(sim.map).get(player.climb.link)!
+      if (via === 'ladder' || walks(via)) walked = pace(walked + Math.hypot(dx, dy), rung)
+    } else if (player.water) walked = pace(walked + Math.hypot(dx, dy), stroke)
     else if (player.ground !== null) walked = pace(walked + Math.abs(dx), stride)
     last = { tick: sim.tick, region: player.region, x: player.x, y: player.y }
   }

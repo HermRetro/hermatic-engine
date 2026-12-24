@@ -1,7 +1,9 @@
-import type { CompiledWorld, PlacedEntity } from '../world/types.ts'
+import type { CompiledWorld, PlacedEntity, Region } from '../world/types.ts'
+import { doorsFrom } from '../world/flights.ts'
+import { turnOf } from '../world/furniture.ts'
 import { depthOf, holdersOf, indoors } from '../world/traits.ts'
 import { eaves } from './buildings.ts'
-import { landmark, variantOf } from './landmarks.ts'
+import { landmark, landmarkVariants, variantOf } from './landmarks.ts'
 import { hold, mountOf, Silhouette, type Holder } from './mounts.ts'
 import type { Palette } from './palette.ts'
 import type { Sprite } from './pixels.ts'
@@ -30,6 +32,7 @@ export interface Front {
 export class Setting {
   private plans = new WeakMap<PlacedEntity, Plan>()
   private shapes = new WeakMap<PlacedEntity, Silhouette>()
+  private usual = new WeakMap<PlacedEntity, string>()
   private busy = new Set<PlacedEntity>()
   private raised = new Map<string, number>()
   private map: CompiledWorld
@@ -59,15 +62,18 @@ export class Setting {
     return this.raised.get(region) ?? headroom
   }
 
-  /** The columns of a room that doors, hearths and other tall things stand in front of. */
-  fronted(region: string) {
+  /** The columns of a room that doors, hearths and other tall things stand in front of, and what hangs there if asked. */
+  fronted(region: string, hung = false) {
     const fronts: Front[] = []
     for (const entity of this.map.entities.values()) {
-      if (entity.region !== region || mountOf(entity) || depthOf(entity) < 1) continue
+      const mount = mountOf(entity)
+      if (entity.region !== region || (mount && !(hung && mount.as !== 'stand')) || depthOf(entity) < 1)
+        continue
       const shape = this.shape(entity)
       const [left, right] = shape.span
-      const [x, bottom] = [Math.round(entity.x), Math.round(entity.y)]
-      if (right - left >= 16)
+      const [x, y] = [Math.round(entity.x), Math.round(entity.y)]
+      const bottom = mount ? (this.place(entity)?.level ?? y) : y
+      if (right - left >= (mount ? 8 : 16))
         fronts.push({ left: x + left, right: x + right, top: bottom - shape.height, bottom })
     }
     return fronts
@@ -79,8 +85,30 @@ export class Setting {
 
   /** The look an entity takes where it stands, the same for its art, footing, eaves and light. */
   variant(entity: PlacedEntity) {
+    const known = this.usual.get(entity)
+    if (known) return known
     const region = this.map.regions.get(entity.region)!
-    return variantOf(entity, indoors(region), this.seed, region.theme)
+    const chosen = landmarkVariants[entity.kind]?.includes(entity.state?.variant ?? '')
+    const variant =
+      (!chosen && this.fitting(entity, region)) ||
+      variantOf(entity, indoors(region), this.seed, region.theme)
+    if (variant) this.usual.set(entity, variant)
+    return variant
+  }
+
+  // What is around an entity or behind its door settles the look of a few kinds.
+  private fitting(entity: PlacedEntity, { room }: Region) {
+    const { map } = this
+    switch (entity.kind) {
+      case 'chair':
+        return turnOf(map, entity) < 0 ? 'left' : 'right'
+      case 'hearth':
+        return room?.material === 'stone' || room?.material === 'cave' ? 'stone' : undefined
+      case 'tree': {
+        const behind = doorsFrom(map, entity.id).map((id) => map.entities.get(id)!.region)
+        return behind.some((id) => map.regions.get(id)!.room?.material === 'tree') ? 'hollow' : undefined
+      }
+    }
   }
 
   /**

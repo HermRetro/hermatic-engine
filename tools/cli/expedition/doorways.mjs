@@ -1,5 +1,7 @@
+import { doorsFrom, flightsOf } from '../../../lib/world/flights.js'
 import { defaultRadius } from '../../../lib/world/index.js'
 import { Visibility } from '../../../lib/world/visibility.js'
+import { stairsNear } from '../stairs.mjs'
 
 // Two prompts closer than their radii plus this margin swap as the player shuffles.
 const elbowRoom = 16
@@ -18,7 +20,7 @@ function side(map, e) {
 
 // Arriving through a door and using it again should lead back the way you came.
 function checkReturn(map, id, from, to, report) {
-  const back = map.connections(to.id)[0]
+  const back = doorsFrom(map, to.id)[0]
   if (back === undefined || back === from.id) return
   const target = map.entities.get(back)
   if (target.region === from.region && Math.abs(target.x - from.x) <= radius(from) + radius(target))
@@ -52,7 +54,7 @@ function checkCrowding(map, linked, report) {
   const visibility = new Visibility(map.entities)
   const byRegion = new Map()
   for (const e of linked) {
-    if (!map.connections(e.id).length) continue
+    if (!doorsFrom(map, e.id).length) continue
     if (!byRegion.has(e.region)) byRegion.set(e.region, [])
     byRegion.get(e.region).push(e)
   }
@@ -65,7 +67,7 @@ function checkCrowding(map, linked, report) {
         const apart =
           (a.when === 'day' && b.when === 'night') || (a.when === 'night' && b.when === 'day')
         if (apart || !visibility.together(a, b) || Math.abs(a.y - b.y) > 48) continue
-        const to = (e) => map.connections(e.id)[0]
+        const to = (e) => doorsFrom(map, e.id)[0]
         report('crowded-doorways', {
           id: a.id,
           other: b.id,
@@ -88,13 +90,36 @@ const words = (...names) =>
     .join(' ')
     .replace(/[-_]|(?<=[a-z])(?=[A-Z])/g, ' ')
 
+// Rooms with no floor for a proper flight.
+const rough = ['ship', 'tree', 'cave']
+
 function checkLadders(map, report) {
-  const climbs = map.world.links.filter(({ id, from, to }) => {
+  const flights = flightsOf(map)
+  const climbs = map.world.links.filter(({ id, from, to, via }) => {
     const ends = [map.entities.get(from), map.entities.get(to)]
     const named = words(id, ...ends.flatMap((e) => [e.id, e.kind, e.label]))
     const places = words(...ends.flatMap((e) => [e.region, map.regions.get(e.region).name, e.surface]))
-    return ladder.test(named) && !climbed.test(named + ' ' + places)
+    const rungs = via ? via === 'ladder' : ladder.test(named)
+    return rungs && !climbed.test(named + ' ' + places)
   })
+  for (const { id } of climbs) {
+    const flight = flights.get(id)
+    if (!flight || rough.includes(map.regions.get(flight.lower.region).room?.material)) continue
+    const { upper, lower } = flight
+    const floors = [lower, upper].map(({ surface }) => map.surfaces.get(surface))
+    const place = stairsNear(map, floors, lower.x, flight)
+    if (!place) continue
+    const moves = [
+      [lower, place.foot],
+      [upper, place.head],
+    ].filter(([e, x]) => Math.round(e.x) !== Math.round(x))
+    report('stairs-would-fit', {
+      id,
+      from: lower.id,
+      to: upper.id,
+      message: `"${id}" is a ladder where stairs fit. ${moves.map(([e, x], i) => `${i ? 'move' : 'Move'} ${where(e)} to x ${Math.round(x)}`).join(', ')} and set via to "stairs".`,
+    })
+  }
   if (climbs.length < 2 || climbs.length * 2 <= map.world.links.length) return
   const ids = climbs.map(({ id }) => id)
   report('ladder-first', {

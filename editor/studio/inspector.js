@@ -1,5 +1,6 @@
 import * as project from '#project'
 import { backdrops, interiors, landmarkKinds, palettes } from '../../lib/art/index.js'
+import { pace } from '../../lib/world/flights.js'
 import { defaultRadius } from '../../lib/world/index.js'
 import { setAuthored } from './author.js'
 import { button, element, find } from './ui.js'
@@ -290,10 +291,13 @@ export function inspect(world, selection, change, run, author) {
       empty: 'Default',
     })
     field('Bounds', 'bounds', { lines: 7 })
+    if (current.kind === 'interior' || current.room)
+      field('Room', 'room', { lines: 5, placeholder: '{"material":"timber","roof":"gable"}' })
   } else {
     const options = world.entities.map((e) => e.id)
     field('From', 'from', { options })
     field('To', 'to', { options })
+    field('By', 'via', { options: ['', ...Object.keys(pace), 'door'], empty: 'Prompt' })
     field('Two-way', 'bidirectional', { type: 'checkbox' })
   }
   function restoreFocus() {

@@ -3,6 +3,7 @@ import { indoors, poolsIn } from '../world/traits.ts'
 import type { Pixels, Sprite } from './pixels.ts'
 import type { Palette } from './palette.ts'
 import { drawFixing, type Fixing } from './mounts.ts'
+import { overhead } from './pillars.ts'
 import { footprint, groundFor, spriteBearings } from './support.ts'
 import { foundation, sampleFooting, type Footing } from './footing.ts'
 
@@ -17,6 +18,8 @@ export interface Placement {
   bank?: { x: number; half: number }
   /** Riding on the water above its bed. */
   afloat?: boolean
+  /** How far over its foot the ceiling is, for a pipe that goes up through it. */
+  headroom?: number
   /** The wall, chain or stand that holds the art above its surface. */
   mount?: Fixing
 }
@@ -58,8 +61,11 @@ export function placeArt(
   // Soil and roots follow the hillside instead of leveling a terrace.
   if (rooted.has(actor.kind)) return { level: y, feet, rooted: true }
   const top = feet.reduce((level, foot) => Math.min(level, foot.top), y)
+  const roof =
+    actor.kind === 'stove' ? overhead(map, map.regions.get(actor.region)!, x + 11, y - 40) : undefined
   // Do not move a prompt halfway up a cliff. Steeper placements get a design warning.
-  return { level: Math.max(y - 16, top), feet }
+  const level = Math.max(y - 16, top)
+  return { level, feet, ...(roof !== undefined && { headroom: level - roof }) }
 }
 
 export function drawBase(p: Pixels, c: Palette, plan: Placement) {

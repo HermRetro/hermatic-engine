@@ -1,3 +1,4 @@
+import { flightsOf, pointOn } from '../world/flights.ts'
 import { defaultRadius, heightAt } from '../world/spatial.ts'
 import type { CompiledWorld, PlacedEntity } from '../world/types.ts'
 import type { Job } from '../story/types.ts'
@@ -56,9 +57,10 @@ export function tasksOn(
     let nearest = Infinity
     let at = 0
     let walked = 0
-    for (const { surface: id, from, to, length } of route) {
+    for (const { surface: id, from, to, length, rise } of route) {
       const surface = map.surfaces.get(id)!
-      if (surface.region === target.region) {
+      // Nobody stops to work on the stairs. The floors at both ends are stretches of their own.
+      if (surface.region === target.region && !rise) {
         const x = Math.min(Math.max(target.x, Math.min(from, to)), Math.max(from, to))
         const distance = Math.abs(target.x - x)
         if (
@@ -93,7 +95,8 @@ function withStops(stretches: Stretch[], tasks: Task[]) {
     const end = walked + length
     while (next < tasks.length && tasks[next].at <= end) {
       const { at } = tasks[next]
-      const x = stretch.through ? to : from + dir * (at - walked)
+      const climbed = at > walked ? stretch.rise : undefined
+      const x = stretch.through || climbed ? to : from + dir * (at - walked)
       if (at > walked) result.push({ ...stretch, from, to: x, length: at - walked })
       from = x
       walked = at
@@ -101,7 +104,8 @@ function withStops(stretches: Stretch[], tasks: Task[]) {
       for (; next < tasks.length && tasks[next].at === at; next++)
         done.push({ id: tasks[next].id, at: start })
       if (at < total) {
-        result.push({ surface: stretch.surface, from: x, to: x, length: work, stop: true })
+        const surface = climbed?.onto ?? stretch.surface
+        result.push({ surface, from: x, to: x, length: work, stop: true })
         stopped += work
       }
     }
@@ -180,8 +184,14 @@ export function setOff(
     if (!beat) return { ...start, dir: facing, walking: false }
     let left = beat.walked + (clock - beat.clock) * beat.speed
     let dir = facing
-    for (const { surface, from, to, length, through, stop } of stretches) {
+    for (const { surface, from, to, length, through, stop, rise } of stretches) {
       if (from !== to) dir = to > from ? 1 : -1
+      if (left < length && rise) {
+        const { link } = rise
+        const place = { link, at: rise.from + (rise.to - rise.from) * (left / length) }
+        const { x } = pointOn(flightsOf(map).get(link)!, place)
+        return { surface, x, dir, walking: true, climb: place }
+      }
       if (left < length)
         return {
           surface,

@@ -57,7 +57,15 @@ function fixture(t, options) {
   }
 }
 
-const idle = { left: false, right: false, jump: false, held: false, down: false, use: false }
+const idle = {
+  left: false,
+  right: false,
+  jump: false,
+  held: false,
+  up: false,
+  down: false,
+  use: false,
+}
 
 test('Empty slots and unsupported pads stop polling until a controller connects', (t) => {
   const f = fixture(t)

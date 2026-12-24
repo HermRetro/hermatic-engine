@@ -1,4 +1,5 @@
 import { heightAt } from '../world/spatial.ts'
+import { furnishing } from '../world/furniture.ts'
 import { authored, indoors } from '../world/traits.ts'
 import type { CompiledWorld, PlacedEntity, Surface } from '../world/types.ts'
 import type { Ground } from './footing.ts'
@@ -83,6 +84,20 @@ export function groundFor(map: CompiledWorld, entity: PlacedEntity): Ground {
 /** Out of doors, or in any room, or in one kind of room. */
 export type Indoors = boolean | 'cabin' | 'cave'
 
+// Furniture whose top reaches past its legs.
+const feet: Record<string, Bearing> = {
+  stool: [-5, 5],
+  bar: [-40, 40],
+  stove: [-15, 15],
+  sink: [-16, 16],
+  workbench: [-25, 24],
+  desk: [-21, 21],
+  wardrobe: [-16, 16],
+  sacks: [-13, 13],
+  piano: [-23, 22],
+  cradle: [-3, 3],
+}
+
 /** Inclusive base offsets relative to the anchor, excluding eaves, foliage and pennants. */
 export function footprint(kind: string, interior: Indoors, variant?: string): Bearing | undefined {
   switch (kind) {
@@ -91,14 +106,14 @@ export function footprint(kind: string, interior: Indoors, variant?: string): Be
       return [-6, 6]
     case 'house':
     case 'door':
-      return interior ? [-13, 12] : [-34, 34]
+      return interior ? [-17, 17] : [-34, 34]
     case 'tower':
     case 'beacon':
       return [-27, 26]
     case 'portal':
       return [-19, 19]
     case 'tree':
-      return [-6, 5]
+      return variant === 'hollow' ? [-25, 25] : [-6, 5]
     case 'flag':
     case 'checkpoint':
     case 'flower':
@@ -154,6 +169,7 @@ export function footprint(kind: string, interior: Indoors, variant?: string): Be
     case 'barrel':
       return [-8, 8]
     case 'bed':
+    case 'bunk':
       return [-23, 22]
     case 'bench':
       return [-21, 21]
@@ -163,6 +179,15 @@ export function footprint(kind: string, interior: Indoors, variant?: string): Be
       return [-29, 29]
     case 'plant':
       return [-5, 5]
+    case 'chair':
+      return variant === 'left' ? [-6, 7] : [-7, 6]
+    default: {
+      if (Object.hasOwn(feet, kind)) return feet[kind]
+      const piece = furnishing(kind)
+      if (piece?.place !== 'floor') return
+      const half = Math.floor(piece.width / 2) - 1
+      return [-half, half]
+    }
   }
 }
 

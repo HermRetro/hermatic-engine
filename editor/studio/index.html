@@ -98,6 +98,8 @@
         <button data-control="left" data-icon="left" aria-label="Move left"></button>
         <button data-control="right" data-icon="right" aria-label="Move right"></button>
         <output id="prompt"></output>
+        <button data-control="up" id="climb-up" hidden>Up</button>
+        <button data-control="down" id="climb-down" hidden>Down</button>
         <button data-control="jump">Jump</button>
         <button data-control="use">Use</button>
       </div>
@@ -116,6 +118,7 @@
             ><input type="radio" name="template" value="wildlife" />Wildlife</label
           >
           <label data-icon="link"><input type="radio" name="template" value="passage" />Passage</label>
+          <label data-icon="stairs"><input type="radio" name="template" value="stairs" />Stairs</label>
         </div>
         <label>Place on<select name="floor" required></select></label>
         <fieldset data-template="guide">
@@ -160,6 +163,12 @@
           <label>Destination<select name="destination" required></select></label>
           <label>Entrance prompt<input name="enter" value="Enter" required /></label>
           <label>Unlock with<select name="requirement"></select></label>
+        </fieldset>
+        <fieldset data-template="stairs">
+          <legend>
+            Join two floors of this region. The stairs keep clear of furniture and doors on both.
+          </legend>
+          <label>Other floor<select name="storey" required></select></label>
         </fieldset>
         <p id="placement-error" role="alert" data-error></p>
         <div class="placement-actions">

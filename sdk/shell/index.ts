@@ -48,6 +48,9 @@ export interface Shell {
   dispose(): void
 }
 
+const clockTime = (hour: number) =>
+  Math.floor(hour) + ':' + String(Math.floor((hour % 1) * 60)).padStart(2, '0')
+
 /** Mount a complete game page: scaled stage, prompts, messages, pause menu, saves, sound and touch. */
 export function mount(root: HTMLElement, world: World, options: ShellOptions = {}): Shell {
   const lifetime = new AbortController()
@@ -84,6 +87,10 @@ export function mount(root: HTMLElement, world: World, options: ShellOptions = {
   }
   function show(node: HTMLElement, visible: boolean) {
     if (node.hidden === visible) node.hidden = !visible
+  }
+
+  function label(node: HTMLElement, text: string) {
+    if (node.getAttribute('aria-label') !== text) node.setAttribute('aria-label', text)
   }
 
   function say(text: string, about?: string, seconds = 6) {
@@ -130,6 +137,7 @@ export function mount(root: HTMLElement, world: World, options: ShellOptions = {
     else {
       // Success ends the explanation of why this prompt was locked.
       if (speaker === action.id) until = 0
+      if (action.rest) say('It is ' + clockTime(sim.environment.hour) + ' now.', action.id)
       save()
     }
     options.onAction?.(action, shell)
@@ -219,7 +227,20 @@ export function mount(root: HTMLElement, world: World, options: ShellOptions = {
     // A line about one prompt ends when the player turns to another.
     show(view.message, sim.tick < until && (!speaker || !prompt || prompt.id === speaker))
     show(view.action, !!prompt)
-    show(view.dive, !!sim.player.water)
+    const climbs = sim.climbs()
+    const down = climbs.find(({ input }) => input === 'down')
+    show(
+      view.rise,
+      climbs.some(({ input }) => input === 'up'),
+    )
+    show(view.dive, !!sim.player.water || !!down)
+    label(view.dive, down ? 'Down' : 'Dive')
+    // On the way up or down there is nothing left to explain.
+    view.guide(
+      sim.player.climb
+        ? []
+        : climbs.map(({ input, label, reason }) => ({ input, text: reason ?? label })),
+    )
     if (prompt) {
       view.action.classList.toggle('hm-locked', prompt.locked)
       write(view.prompt, prompt.label)

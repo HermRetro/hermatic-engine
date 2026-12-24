@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { analyze, journey } from '../cli/expedition.mjs'
 import { compileWorld } from '../project.mjs'
 import { analysisOptions, startOptions, validateProject } from '../cli/validate.mjs'
+import { densities, furnishWorld, purposes } from '../cli/furnish.mjs'
 import { amplitudes, profiles, shapeWorld, wavelengths } from '../cli/shape.mjs'
 import { bounded, document, projectName, revision, settingsOf } from './contracts.mjs'
 
@@ -13,6 +14,29 @@ export function registerExpedition(tool, store, { workspace, readOnly, ...defaul
     world: document.optional().describe('Candidate world to inspect without saving.'),
   }
   const settings = settingsOf(store, defaults)
+  const previewing = {
+    includeWorld: z
+      .boolean()
+      .optional()
+      .describe('Also return the candidate world, to pass to game_capture or world_analyze.'),
+    ...(!readOnly && {
+      save: z.boolean().optional().describe('Write the result. Needs the revision.'),
+      revision: revision.optional(),
+    }),
+  }
+  // The document a preview starts from. Only the saved one can be written back.
+  async function draft({ name, world, save, revision }) {
+    if (save && (world || !revision))
+      throw new ProjectError('To save, give the current revision and no candidate world')
+    return world ? { world: bounded(world) } : store.read(name)
+  }
+  const outcome = (report, candidate, { includeWorld }, current, saved) => ({
+    ...report,
+    revision: (saved || current).revision,
+    ...(saved && { diagnostics: saved.diagnostics }),
+    ...(includeWorld && { world: candidate }),
+    saved: !!saved,
+  })
   async function load({ name, world }, options = startOptions) {
     const { simulation: hooks, story, ecology, art } = await settings(name)
     const map = compileWorld(world ? bounded(world) : (await store.read(name)).world)
@@ -57,22 +81,17 @@ export function registerExpedition(tool, store, { workspace, readOnly, ...defaul
       amplitude: z.number().min(amplitudes[0]).max(amplitudes[1]).optional(),
       wavelength: z.number().min(wavelengths[0]).max(wavelengths[1]).optional(),
       seed: z.int().min(0).max(4294967295).optional().describe('Defaults to the world seed.'),
-      includeWorld: z
-        .boolean()
-        .optional()
-        .describe('Also return the candidate world, to pass to game_capture or world_analyze.'),
-      ...(!readOnly && {
-        save: z.boolean().optional().describe('Write the points. Needs the revision.'),
-        revision: revision.optional(),
-      }),
+      ...previewing,
     },
-    async ({ name, world, surface, includeWorld, save, revision, ...options }) => {
-      if (save && (world || !revision))
-        throw new ProjectError('To save, give the current revision and no candidate world')
-      const current = world ? { world: bounded(world) } : await store.read(name)
+    async (args) => {
+      const { name, surface, profile, amplitude, wavelength, seed, save, revision } = args
+      const current = await draft(args)
       const { simulation } = await settings(name)
       const { report, world: shaped } = shapeWorld(current.world, surface, {
-        ...options,
+        profile,
+        amplitude,
+        wavelength,
+        seed,
         maxSlope: simulation?.movement?.maxSlope,
       })
       const patch = {
@@ -82,13 +101,37 @@ export function registerExpedition(tool, store, { workspace, readOnly, ...defaul
         value: { points: report.points },
       }
       const saved = save && (await store.apply(name, { revision, operations: [patch] }))
-      return {
-        ...report,
-        revision: (saved || current).revision,
-        ...(saved && { diagnostics: saved.diagnostics }),
-        ...(includeWorld && { world: shaped }),
-        saved: !!saved,
-      }
+      return outcome(report, shaped, args, current, saved)
+    },
+    readOnly ? 'read' : 'replace',
+  )
+  tool(
+    'world_furnish',
+    'Furnish an interior region for a purpose: pieces that belong together, things on the walls and ceiling when the region has a room, and a lamp wherever the floor is dark. Doors, stairs and stairwells stay clear. Run it again to replace only what it placed itself. Previews unless save is true.',
+    {
+      ...fields,
+      region: z.string().min(1),
+      purpose: z
+        .enum(purposes)
+        .default('home')
+        .describe('What the ground floor is for. Floors above it follow, such as bedrooms over a shop.'),
+      density: z.enum(densities).default('lived-in'),
+      surface: z
+        .string()
+        .min(1)
+        .optional()
+        .describe('Furnish only this floor, for exactly this purpose.'),
+      seed: z.int().min(0).max(4294967295).optional().describe('Defaults to the world seed.'),
+      ...previewing,
+    },
+    async (args) => {
+      const { name, region, purpose, density, surface, seed, save, revision } = args
+      const current = await draft(args)
+      const { story } = await settings(name)
+      const options = { purpose, density, surface, seed, story }
+      const { report, world: furnished } = furnishWorld(current.world, region, options)
+      const saved = save && (await store.apply(name, { revision, world: furnished }))
+      return outcome(report, furnished, args, current, saved)
     },
     readOnly ? 'read' : 'replace',
   )

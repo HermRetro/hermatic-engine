@@ -2,48 +2,49 @@ import { passageLayer, type Passage } from './transition.ts'
 export type { TransitionStyle, TransitionFrame, Passage } from './transition.ts'
 import type { Action, Simulation } from '../simulation/index.ts'
 import type { Animal, EcologyFrame, Plant } from '../ecology/types.ts'
-import type { Bounds, CompiledWorld, PlacedEntity, Region } from '../world/index.ts'
+import type { Bounds, Climbing, CompiledWorld, PlacedEntity, Region } from '../world/index.ts'
 import type { HeroArt } from '../authoring/build.ts'
 import { snowLine } from '../simulation/conditions.ts'
 import { defaultRadius, heightAt } from '../world/spatial.ts'
-import { authored, beds, depthOf, holderOf, indoors, poolsIn, spans } from '../world/traits.ts'
+import { doorsFrom, endsFlight, flightsOf, walked } from '../world/flights.ts'
+import { furnishing, isHearth, offers, type Use } from '../world/furniture.ts'
+import { authored, depthOf, holderOf, indoors, poolsIn, spans } from '../world/traits.ts'
 import { ArtCache, Overlay, type Canvas } from './cache.ts'
 import { figure, hero, heroOutline } from './actors.ts'
 import { panes as openings, stallFront, stallTop } from './buildings.ts'
 import { drawDistant, inDepth, shoreline, type Prospect } from './distance.ts'
 import { critter, prints, shrub, snowcap, snowfall } from './ecology.ts'
 import { Gallery, heroOf } from './kinds.ts'
-import { landmark, marker, promptAt } from './landmarks.ts'
+import { car, climbsIn, drawClimbs, footOn, type Climb } from './flights.ts'
+import { hands, hasDial } from './furniture.ts'
+import { landmark, landmarkKinds, marker, promptAt, smoke } from './landmarks.ts'
 import { mountOf } from './mounts.ts'
 import { outline } from './outline.ts'
-import {
-  bearingOf,
-  counters,
-  hearths,
-  lanternLimit,
-  People,
-  seats,
-  type Bearing,
-  type Surroundings,
-} from './people.ts'
+import { bearingOf, lanternLimit, People, type Bearing, type Surroundings } from './people.ts'
 import { bubbleFor, drawBubble } from './bubble.ts'
+import { household, type Household } from './occupancy.ts'
 import { Undercroft } from './pillars.ts'
+import { planOf, rangeOf } from './plans.ts'
 import { Setting } from './setting.ts'
 import { beside, chasmMist, pool, tidalWater } from './water.ts'
 import { candle, crystal, Lamplight, lightLimit, lightRadius, reachOf, type Light } from './light.ts'
 import { overrides, paletteFor, type Palette } from './palette.ts'
 import { noise, Pixels } from './pixels.ts'
 import { Horizon, undergrowth, vista, waters, type Backdrop } from './scenery.ts'
-import { Room } from './rooms.ts'
+import { Outlook } from './outlook.ts'
+import { Room, seedOf } from './rooms.ts'
+import { Shell } from './shells.ts'
 import { airOf, Heavens, hex, hourPalette } from './sky.ts'
 import { terrain } from './terrain.ts'
 import type { Placement } from './placement.ts'
+import { daylight, glaze, isWindow, skylight } from './windows.ts'
 import { groundFor, type Indoors } from './support.ts'
 
 export * from './footing.ts'
 export * from './placement.ts'
 export { groundFor, footprint, bearings, inspectSupport, type Indoors } from './support.ts'
 
+export { rangeOf } from './plans.ts'
 export * from './looks.ts'
 export { hero, villager, wildlife } from './actors.ts'
 export { landmark, landmarkKinds, landmarkVariants, marker } from './landmarks.ts'
@@ -136,8 +137,9 @@ function glows(
     case 'house':
     case 'door':
     case 'tavern':
-      // Indoors a house is a plain door.
-      if (interior && kind !== 'tavern') return []
+    case 'tree':
+      // Indoors a house is a plain door, and only a tree with a room in it has windows.
+      if ((interior && kind !== 'tavern') || (kind === 'tree' && variant !== 'hollow')) return []
       return openings[variant ?? kind].map(([dx, up, radius]) => ({
         x: x + dx,
         y: base - up,
@@ -147,13 +149,19 @@ function glows(
     case 'pickup':
       if (state?.variant === 'coin') return []
       return [{ x, y: base - 11, radius: 22, color: crystal, power: 0.55, flicker: 0.5 }]
-    case 'hearth':
-      return [{ x, y: base - 10, radius: 62, power: 1.1, flicker: 1.4 }]
-    case 'campfire':
-      return [{ x, y: base - 10, radius: 70, power: 1.26, flicker: 2, embers: 6 }]
-    default:
-      return []
+    default: {
+      const light = furnishing(kind)?.light
+      if (!light) return []
+      return [{ ...light, x: x + light.x, y: base - light.y, ...(kind === 'campfire' && { embers: 6 }) }]
+    }
   }
+}
+
+// A lift is where its rider is, or waits at the floor nearest the player.
+function landingOf({ id, foot, head }: Climb, people: PlacedEntity[], player: Simulation['player']) {
+  const rider = [player, ...people].find(({ climb }) => climb?.link === id)
+  if (rider) return rider.y
+  return Math.abs(player.y - head.y) < Math.abs(player.y - foot.y) ? head.y : foot.y
 }
 
 // The player carries a little moonlight, so she stands out from the ground at any hour.
@@ -234,6 +242,8 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
   const depths = new Map<string, number | undefined>()
   let tideline = 0
   let walls: Room | undefined
+  let shell: Shell | undefined
+  let outlook: Outlook | undefined
   const paintOf = (actor: PlacedEntity) => entityArtists.get(actor.id) ?? artists.get(actor.kind)
   const lamplight = new Lamplight(cache)
   const heavens = new Heavens()
@@ -283,7 +293,7 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
     const id = free?.region ?? player.region
     const region = map.regions.get(id)
     if (!region) throw Error('Unknown camera region ' + id)
-    const { left, top, right, bottom } = region.bounds
+    const { bottom } = region.bounds
     const seed = options.seed ?? map.world.seed
     const size = width + '/' + height
     if (cachedMap !== map || id !== camera.region || size !== cachedSize) {
@@ -301,15 +311,21 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
         return paint ? (paint.footingFrames ?? null) : gallery.picture(actor)?.frames
       })
       undercroft = new Undercroft(map, region)
-      walls =
-        region.kind === 'interior' ? new Room(map, region, seed, setting.fronted(id), chosen) : undefined
+      walls = shell = outlook = undefined
+      const plan = planOf(map, region)
+      if (region.kind === 'interior') outlook = new Outlook(map, region, seedOf(region, seed), chosen)
+      if (plan)
+        shell = new Shell(plan, seedOf(region, seed), setting.fronted(id, true), region.room?.wallpaper)
+      else if (outlook) walls = new Room(region, seed, setting.fronted(id), outlook)
     }
+    const range = rangeOf(map, region, { width, height })
+    const { left, top, right } = range
     // Look ahead of the hero's motion as World 4-04 does.
     const lead = reduced ? 0 : player.vx * 0.15
     const follow = Math.min(player.lastFloor, player.y + height * 0.45)
     const target = {
       x: clamp(player.x - width / 2 + lead, left, right - width),
-      y: clamp(follow - height * 0.73, top, bottom - height),
+      y: clamp(follow - height * 0.73, top, range.bottom - height),
       region: id,
     }
     const previous = !last || sim.tick < last.tick ? null : camera
@@ -320,19 +336,20 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
     const view =
       free ??
       options.camera?.({ target, sim, region, previous, elapsedTicks }) ??
-      ease(
-        target,
-        player,
-        region.bounds,
-        !previous || moved || reduced || elapsedTicks > 30,
-        elapsedTicks,
-      )
+      ease(target, player, range, !previous || moved || reduced || elapsedTicks > 30, elapsedTicks)
     checkView(view)
     const x = Math.round(view.x)
     const y = Math.round(view.y)
     const high = quality === 'high'
     const interior = indoors(region)
-    cache.begin(width, height, high, !!interior, previous ? x - previous.x : 0)
+    cache.begin(
+      width,
+      height,
+      high,
+      interior ? 1 : 0,
+      !interior || !!shell,
+      previous ? x - previous.x : 0,
+    )
     camera = { x, y, region: id }
     last = free ? undefined : { tick: sim.tick, shown, x: player.x, y: player.y }
     const time = reduced ? 0 : sim.tick / 120
@@ -343,13 +360,14 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
     const { environment } = sim
     const { darkness, tide } = environment
     const wet = environment.weather === 'rain' ? clamp(environment.rainIntensity) : 0
-    const rain = interior ? 0 : wet
     const storm = Math.max(wet, life?.climate.snowIntensity ?? 0)
-    const air = airOf(palette, environment, storm, chosen)
-    const tint = hourPalette(palette, air)
+    // Round a building lies the land its door leads to.
+    const land = shell ? outlook!.palette : palette
+    const air = airOf(land, environment, storm, chosen)
+    const tint = hourPalette(land, air)
     // The night falls on the land and everyone on it. The sky and the open water
     // behind keep their own colors, so after dark the land gets a layer to itself.
-    const layer = interior || !darkness ? null : stage.begin(canvas)
+    const layer = shell || (!interior && darkness) ? stage.begin(canvas) : null
     const front = layer ? new Pixels(layer) : p
     const world = new Pixels(front.ctx, x, y)
     const over = new Pixels(p.ctx, x, y)
@@ -395,10 +413,21 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
     }
     // Whatever wets the land lies under the night with it, so it keeps the day's colors.
     const daylit = air.night ? hourPalette(palette, { ...air, night: 0 }) : tint
+    // A house shows from outside whether anyone is up in it.
+    const homes = new Map<string, Household | undefined>()
+    const homeOf = (actor: PlacedEntity) => {
+      if (interior || actor.state?.lit !== undefined || !doorsFrom(map, actor.id).length) return
+      if (!homes.has(actor.id)) homes.set(actor.id, household(sim, actor))
+      return homes.get(actor.id)
+    }
+    const seenFrom = (actor: PlacedEntity) => {
+      const home = homeOf(actor)
+      return home ? { ...actor, state: { ...actor.state, lit: home.lit } } : actor
+    }
     const shining = (actor: PlacedEntity, plan: Placement | null | undefined) =>
       entityLights.has(actor.id) || paintOf(actor) || gallery.picture(actor)
         ? []
-        : glows(actor, plan, interior, setting.variant(actor))
+        : glows(seenFrom(actor), plan, interior, setting.variant(actor))
     // Art on a tall mount shows long after the ground it belongs to has left the view.
     const overscan = setting.overscan(id)
     const actors = sim
@@ -439,21 +468,54 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
         map.volumesIn(id, column).some(({ kind, bounds }) => kind === 'solid' && bounds.top < level)
       return solid ? undefined : level
     }
-    const isPerson = (actor: PlacedEntity) =>
-      actor.kind === 'npc' && !paintOf(actor) && !gallery.picture(actor) && !mountOf(actor)
+    const own = (actor: PlacedEntity) => !paintOf(actor) && !gallery.picture(actor)
+    const isPerson = (actor: PlacedEntity) => actor.kind === 'npc' && own(actor) && !mountOf(actor)
     // How high the seat, mattress or counter of an entity is above its base.
     const restOf = (entity: PlacedEntity, at: number) =>
       gallery.rest(entity) ??
-      (entity.kind === 'stall' && !paintOf(entity) && !gallery.picture(entity)
+      (entity.kind === 'stall' && own(entity)
         ? stallTop
         : setting.shape(entity).top(Math.round(at - entity.x)))
     const places = sim.stations(
       { left: x - 70, top: y - 40, right: x + width + 70, bottom: y + height + overscan },
       id,
     )
+    const covers = (other: PlacedEntity, at: number) => {
+      const [from, to] = setting.shape(other).span
+      return at >= other.x + from && at <= other.x + to
+    }
+    // The treads of a flight carry whoever is on it, and rungs carry one foot at a time.
+    const onFlight = (around: Surroundings, { link, at }: Climbing): Surroundings => {
+      const flight = flightsOf(map).get(link)!
+      const { via, lower, upper } = flight
+      const run = upper.x - lower.x
+      if (via === 'lift') return { ...around, ground: () => Math.round(footOn(flight, at)) }
+      if (!walked(via) || !run)
+        return { ...around, climbing: true, ground: () => Math.round(footOn(flight, at)) }
+      return {
+        ...around,
+        ground: (x) => footOn(flight, Math.max(0, Math.min(1, (x - lower.x) / run))),
+      }
+    }
+    // Whoever serves walks to their place behind the counter, in at its nearer end and up a step.
+    const alongCounter = ({ id: owner, x: ax, y: ay }: PlacedEntity) => {
+      const spot = places.find(({ id, activity, y }) => id === owner && activity === 'serve' && y === ay)
+      const behind =
+        spot &&
+        map
+          .entitiesIn(id, { left: ax - 60, top: ay - 24, right: ax + 60, bottom: ay + 24 })
+          .find((other) => offers(other, 'serve') && covers(other, spot.x) && covers(other, ax))
+      if (!behind) return
+      const { span } = setting.shape(behind)
+      const inside = Math.min(ax - behind.x - span[0], behind.x + span[1] - ax)
+      return {
+        behind,
+        raised: Math.round(Math.min(1, inside / 16) * Math.max(0, restOf(behind, spot.x) - 9)),
+      }
+    }
     // What stands around a person, wherever the view ends.
     const surroundings = (actor: PlacedEntity): Surroundings & { behind?: PlacedEntity } => {
-      const { activity, x: ax, y: ay } = actor
+      const { activity, x: ax, y: ay, seat } = actor
       const surface = map.surfaces.get(actor.surface)
       const around: Surroundings = {
         ground: groundFor(map, actor),
@@ -461,7 +523,9 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
         talking: sim.speaker === actor.id,
         water: waterBelow,
       }
-      if (actor.walking || !activity || activity === 'stand') return around
+      if (actor.climb) return onFlight(around, actor.climb)
+      if (actor.walking) return { ...around, ...alongCounter(actor) }
+      if (!activity || activity === 'stand') return around
       const beside = map
         .entitiesIn(id, { left: ax - 60, top: ay - 24, right: ax + 60, bottom: ay + 24 })
         .map((other) => visible.get(other.id) ?? other)
@@ -472,22 +536,21 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
             depthOf(other) === 1 &&
             Math.abs(other.y - ay) <= 12,
         )
-      const under = (kinds: ReadonlySet<string>, room = 0) =>
-        beside.find((other) => {
-          const [left, right] = setting.shape(other).span
-          return kinds.has(other.kind) && ax >= other.x + left - room && ax <= other.x + right + room
-        })
-      const hearth = beside.find((other) => hearths.has(other.kind) && Math.abs(other.x - ax) <= 26)
+      const under = (use: Use) => beside.find((other) => offers(other, use) && covers(other, ax))
+      const hearth = beside.find((other) => isHearth(other) && Math.abs(other.x - ax) <= 26)
       const lying = activity === 'sleep'
-      const holder = under(lying ? beds : seats)
-      const behind = activity === 'serve' ? under(counters) : undefined
+      const holder = (seat && visible.get(seat.on)) ?? under(lying ? 'sleep' : 'sit')
+      const behind = activity === 'serve' ? under('serve') : undefined
       return {
         ...around,
-        perch: (holder && restOf(holder, lying ? holder.x : ax)) || undefined,
+        perch:
+          (holder && (seat && own(holder) ? seat.y : restOf(holder, lying ? holder.x : ax))) ||
+          undefined,
         bed: lying && holder ? { x: Math.round(holder.x), dir: holder.dir ?? 1 } : undefined,
         counter: behind && levelOf(behind) - restOf(behind, ax),
         behind,
         hearth: hearth?.x,
+        hob: hearth && furnishing(hearth.kind)?.art === 'stove',
         clear: (from, to) =>
           !beside.some((other) => {
             const { span, height } = setting.shape(other)
@@ -519,12 +582,54 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
     }
     const bearing = (actor: PlacedEntity) => seeing(actor).bearing
     p.ctx.imageSmoothingEnabled = front.ctx.imageSmoothingEnabled = false
-    if (interior) {
-      const ground = (at: number) => undercroft.floor(at, walls!.floor - 60)
-      walls!.paint(p, cache, palette, x, y, ground)
-      const glass = { p: world, cache, heavens, horizon, environment, storm }
-      walls!.windows(glass, x, x + width)
-      for (const lamp of walls!.lamps(x, x + width, ground)) frame.light(lamp)
+    const showLand = (kind: Backdrop, forest: boolean, level: number, beyond?: () => void) =>
+      vista(
+        {
+          p,
+          heavens,
+          air,
+          seed,
+          tint,
+          strips: cache,
+          shades: horizon.shades(land, air.night),
+          cx: x,
+          horizon: level,
+          time,
+          high,
+          beyond,
+        },
+        kind,
+        forest,
+      )
+    const fallingWeather = (rain: number) => {
+      if (rain) {
+        p.ctx.globalAlpha = rain
+        weather(p, time, seed, high)
+        p.ctx.globalAlpha = 1
+      }
+      if (life && life.climate.snowIntensity > 0) snowfall(p, life, time, seed, high)
+    }
+    const glass = { p: world, cache, heavens, horizon, environment, storm }
+    if (shell) {
+      const { ground } = shell.plan
+      const { waterline } = shell
+      const seaward = waterline !== undefined && waters[outlook!.backdrop] !== 'open'
+      // The land keeps its place on the ground, but never sinks out of a view from a high window.
+      const level = Math.round(clamp((waterline ?? ground) - y - 26, height * 0.3, height * 0.9))
+      showLand(seaward ? 'ocean' : outlook!.backdrop, outlook!.land?.theme === 'forest', level)
+      isolated(p, () => fallingWeather(wet))
+      if (waterline !== undefined) tidalWater(p, waterline - y, time, tint)
+      const { flue } = shell
+      const smoking = sim.actors(region.bounds, id).some((e) => isHearth(e) && e.state?.lit !== false)
+      if (flue && smoking) smoke(world, flue.x, flue.y, time, [0, 4])
+      shell.paint(front, cache, x, y, { palette: land, night: air.night })
+      for (const seam of shell.lights(x - furthest, x + width + furthest)) frame.light(seam)
+    } else if (walls) {
+      const room = walls
+      const ground = (at: number) => undercroft.floor(at, room.floor - 60)
+      room.paint(p, cache, palette, x, y, ground)
+      room.windows(glass, x, x + width)
+      for (const lamp of room.lamps(x, x + width, ground)) frame.light(lamp)
     } else {
       const shades = horizon.shades(palette, air.night)
       const level = Math.round(height * 0.56 - (water === 'open' ? (tide - 0.5) * 12 : 0))
@@ -560,24 +665,7 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
             lamplight.glow(p, lamps, darkness, time, high)
           }
       }
-      vista(
-        {
-          p,
-          heavens,
-          air,
-          seed,
-          tint,
-          strips: cache,
-          shades,
-          cx: x,
-          horizon: level,
-          time,
-          high,
-          beyond: () => prospects(false),
-        },
-        backdrop,
-        region.theme === 'forest',
-      )
+      showLand(backdrop, region.theme === 'forest', level, () => prospects(false))
       prospects(true)
       flood(p, tint)
     }
@@ -592,6 +680,26 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
       ).pillars)
         if (foot >= bottom && from - y < brink)
           flood(front, daylit, middle - half - 1, middle + half + 2)
+    const glazed = (actor: PlacedEntity) => !!interior && isWindow(actor.kind) && own(actor)
+    const flat = (actor: PlacedEntity) =>
+      !!interior && own(actor) && (actor.kind === 'rug' || mountOf(actor)?.as === 'wall')
+    // The flight itself shows where it starts and ends.
+    const hiddenEnd = ({ id, kind }: PlacedEntity) =>
+      endsFlight(map, id) &&
+      (kind === 'door' || kind === 'entrance' || !(landmarkKinds as readonly string[]).includes(kind))
+    for (const actor of actors)
+      if (glazed(actor) && actor.state?.hidden !== true) {
+        const [at, level] = [Math.round(actor.x), setting.place(actor, present)!.level]
+        // Under the ground there is nothing for a hole in the wall to open on.
+        const open = !!shell && !!layer && level <= shell.plan.ground
+        const roof =
+          open && actor.kind === 'skylight' ? shell!.roofAt(at, Math.round(actor.y)) : undefined
+        isolated(front, () => {
+          if (roof) skylight(world, at, roof, air.night)
+          else glaze({ ...glass, outlook: outlook!, open, time }, actor.kind, at, level)
+        })
+        frame.light(daylight(actor.kind, at, level, environment, storm))
+      }
     isolated(front, () => {
       if (life) {
         if (!interior && life.climate.snow > snowLine)
@@ -617,11 +725,36 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
         const plan = setting.place(actor, present)
         if (paint) isolated(front, () => paint(frame, actor, plan))
         else if (gallery.picture(actor)) gallery.draw(world, cache, palette, actor, ticks, plan)
-        else landmark(world, palette, actor, time, interior, seed, cache, plan, setting.variant(actor))
+        else if (!hiddenEnd(actor)) {
+          const home = homeOf(actor)
+          landmark(
+            world,
+            palette,
+            seenFrom(actor),
+            time,
+            interior,
+            seed,
+            cache,
+            plan,
+            setting.variant(actor),
+            home?.smoke,
+          )
+          const { kind } = actor
+          if (hasDial(kind))
+            hands(world, Math.round(actor.x), levelOf(actor), kind, environment.hour, time)
+        }
         held.get(actor.id)?.forEach(show)
       }
-      for (const actor of actors)
-        if (!visible.has(holderOf(actor) ?? '') && !isPerson(actor)) show(actor)
+      const placed = actors.filter(
+        (actor) => !visible.has(holderOf(actor) ?? '') && !isPerson(actor) && !glazed(actor),
+      )
+      const climbs = climbsIn(map, id)
+      // What hangs on the wall and what lies on the floor come behind whatever stands in the room.
+      for (const actor of placed) if (flat(actor)) show(actor)
+      if (interior) drawClimbs(world, palette, cache, climbs, seen)
+      for (const actor of placed) if (!flat(actor)) show(actor)
+      for (const climb of climbs)
+        if (climb.via === 'lift') car(world, climb, landingOf(climb, actors, player))
       // The things people work at stay where they are while everyone is somewhere else.
       for (const { id: owner, activity, ...spot } of places) {
         const actor = present(owner)
@@ -638,8 +771,10 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
           const { bearing, around } = seeing(actor)
           people.draw(world, palette, bearing, around, time)
           const { behind } = around
-          if (behind?.kind === 'stall' && !paintOf(behind) && !gallery.picture(behind))
-            stallFront(world, Math.round(behind.x), levelOf(behind))
+          if (behind && own(behind)) {
+            if (behind.kind === 'stall') stallFront(world, Math.round(behind.x), levelOf(behind))
+            else if (actor.walking) show(behind)
+          }
           held.get(actor.id)?.forEach(show)
         }
       const lanterns: Light[] = []
@@ -697,17 +832,12 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
       }
       lights.push(...lanterns)
       // Everything drawn so far, the hero included, waits in the dark for a light.
-      lamplight.shade(world, lights, interior ? 0.2 + 0.3 * darkness : darkness * 0.68)
+      lamplight.shade(world, lights, interior ? (shell ? 0.1 : 0.2) + 0.3 * darkness : darkness * 0.68)
     })
     isolated(p, () => {
       if (layer) p.ctx.drawImage(layer.canvas, 0, 0)
       lamplight.glow(over, lights, interior ? 0.7 + 0.3 * darkness : darkness, time, high)
-      if (rain) {
-        p.ctx.globalAlpha = rain
-        weather(p, time, seed, high)
-        p.ctx.globalAlpha = 1
-      }
-      if (life && !interior && life.climate.snowIntensity > 0) snowfall(p, life, time, seed, high)
+      if (!interior) fallingWeather(wet)
       // The line around the hero stays bright, so the dark never swallows her.
       const line = person?.outline ?? heroOutline
       if (id === player.region && !options.hero && line)
@@ -752,11 +882,11 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
         const near = action?.id === actor.id
         if (
           near ||
-          actor.label ||
+          (actor.label && !endsFlight(map, actor.id)) ||
           actor.grants?.length ||
           actor.kind === 'pickup' ||
           actor.kind === 'checkpoint' ||
-          map.connections(actor.id).length
+          doorsFrom(map, actor.id).length
         )
           marker(over, actor, near, near && !!action?.locked, time, standing(actor))
       }

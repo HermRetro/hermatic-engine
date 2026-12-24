@@ -1,12 +1,22 @@
 import { report } from './diagnostics.ts'
 import { analyze } from './analysis.ts'
 import { matchesSchema } from './shape.ts'
+import { checkRises, checkRoom, risesOf } from './building.ts'
 import { assemble, linkIndex } from './build.ts'
 import type { CompiledWorld, Diagnostic, World } from './types.ts'
 
 export type * from './types.ts'
 export { buildWorld } from './build.ts'
 export { defaultRadius, heightAt } from './spatial.ts'
+export { flightsOf, pointOn, type Flight } from './flights.ts'
+export {
+  furnishing,
+  furniture,
+  type Anchor,
+  type Furniture,
+  type FurnitureKind,
+  type Use,
+} from './furniture.ts'
 
 /** Contextual typing for TypeScript authors. Validation runs at the compiler boundary. */
 export function defineWorld(world: World): World {
@@ -49,7 +59,10 @@ function inspect(input: unknown, diagnostics: Diagnostic[], snapshot = false) {
   if (!entities.has(world.spawn))
     error('$.spawn', 'unknown-spawn', `Set spawn to an entity ID. "${world.spawn}" does not exist.`)
 
-  for (const [i, { bounds, kind, backdrop }] of world.regions.entries()) {
+  for (const [i, region] of world.regions.entries()) {
+    const { bounds, kind, backdrop } = region
+    const floors = world.surfaces.filter((surface) => surface.region === region.id)
+    checkRoom(region, floors, `$.regions[${i}].room`, error)
     if (bounds.left >= bounds.right || bounds.top >= bounds.bottom)
       error(`$.regions[${i}].bounds`, 'invalid-bounds', 'Set left < right and top < bottom.')
     if (backdrop && (backdrop === 'cabin' || backdrop === 'cave') !== (kind === 'interior'))
@@ -110,9 +123,11 @@ function inspect(input: unknown, diagnostics: Diagnostic[], snapshot = false) {
     if (!entities.has(to))
       error(`$.links[${i}].to`, 'unknown-entity', `Create or correct destination entity "${to}".`)
   }
+  const rises = risesOf(world, entities, surfaces)
+  checkRises(rises, error)
   if (diagnostics.length) return
   const exits = linkIndex(world)
-  analyze(world, entities, exits, diagnostics)
+  analyze(world, entities, exits, rises, diagnostics)
   return { world, regions, surfaces, exits }
 }
 

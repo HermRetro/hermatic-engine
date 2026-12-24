@@ -3,11 +3,14 @@ import { indoors, poolsIn, spans } from '../world/traits.ts'
 import type { Bounds, CompiledWorld, Region, Surface } from '../world/index.ts'
 import type { Palette } from './palette.ts'
 import { noise, Pixels } from './pixels.ts'
+import { climbsIn, drawClimb, showsIn, type Climb } from './flights.ts'
+import { isFloor, planOf } from './plans.ts'
 import { type ArtCache, TILE } from './cache.ts'
 import { drawSupports, type Undercroft } from './pillars.ts'
+import { groundFor } from './support.ts'
 
 // A bright broken edge, a ragged fringe of roots and stone, then solid dark earth.
-function turf(p: Pixels, c: Palette, seed: number, x: number, y: number, bottom: number) {
+export function turf(p: Pixels, c: Palette, seed: number, x: number, y: number, bottom: number) {
   const grain = noise(x, seed)
   const clump = noise(Math.floor(x / 7), seed)
   const depth = Math.floor(4 + grain * 3 + clump * 4)
@@ -238,15 +241,28 @@ export function terrain(
 ) {
   const size = TILE
   const plants = plantsOf(region)
+  // A building draws the floors of its own storeys.
+  const plan = planOf(map, region)
+  // Those of a room stand before whatever hangs on its walls, so they come later.
+  const climbs = region.kind === 'outdoor' ? climbsIn(map, region.id) : []
+  // Solid steps go on down where the land falls away from their foot.
+  const landUnder = ({ foot }: Climb) => {
+    const land = groundFor(map, foot)
+    const level = Math.round(foot.y)
+    return (x: number, y: number) =>
+      land(x) ?? (undercroft.banked(x, y + 1) ? level : (undercroft.floor(x, y - 1) ?? level))
+  }
   for (let top = Math.floor(cy / size) * size; top < cy + p.ctx.canvas.height; top += size) {
     strips.paint(p, 'land' + top, cx, top - cy, size, (strip, left, right) => {
       const bottom = top + size
-      const surfaces = map.surfacesIn(region.id, {
-        left: left - 40,
-        right: right + 40,
-        top: region.bounds.top,
-        bottom: bottom + 15,
-      })
+      const surfaces = map
+        .surfacesIn(region.id, {
+          left: left - 40,
+          right: right + 40,
+          top: region.bounds.top,
+          bottom: bottom + 15,
+        })
+        .filter((surface) => !(plan && isFloor(plan, surface)))
       const b = new Pixels(strip.ctx, left, strip.originY + top)
       drawSupports(b, c, undercroft.within(left, right, bottom))
       const tile = { left: left - 1, right: right + 1, top: top - 1, bottom: bottom + 1 }
@@ -310,6 +326,7 @@ export function terrain(
           }
         }
       }
+      for (const climb of climbs) if (showsIn(climb, tile)) drawClimb(b, c, climb, landUnder(climb))
     })
   }
 }

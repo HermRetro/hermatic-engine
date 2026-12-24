@@ -1,12 +1,15 @@
 import { heroSize } from '../../engine/physics/collision.js'
 import { wading } from './motion.ts'
+import { doorsFrom, flightsOf, pace } from '../world/flights.ts'
 import { heightAt } from '../world/spatial.ts'
 import { depthOf } from '../world/traits.ts'
-import type { Bounds, CompiledWorld } from '../world/types.ts'
+import type { Bounds, Climbing, CompiledWorld } from '../world/types.ts'
 
 export interface Place {
   surface: string
   x: number
+  /** Part of the way along a climb from this surface. */
+  climb?: Climbing
 }
 
 /** Going through a door takes as long as walking this many pixels. Nobody is seen meanwhile. */
@@ -20,12 +23,25 @@ export interface Stretch {
   length: number
   through?: boolean
   stop?: boolean
+  /** On a flight, from one height to another. */
+  rise?: Rise
+}
+
+interface Rise {
+  link: string
+  from: number
+  to: number
+  /** The floor it comes out on. */
+  onto: string
 }
 
 interface Exit extends Place {
   to: Place
-  /** A link takes the walker out of sight. A seam between surfaces does not. */
-  through: boolean
+  /** A door takes the walker out of sight. A seam between surfaces does not. */
+  through?: boolean
+  rise?: Rise
+  /** How far the exit is to walk. A seam takes no time. */
+  length: number
 }
 
 interface Step {
@@ -35,21 +51,43 @@ interface Step {
   before?: Step
 }
 
-const keyOf = ({ surface, x }: Place) => surface + '@' + x
+export const keyOf = ({ surface, x, climb }: Place) =>
+  surface + '@' + x + (climb ? '/' + climb.link + '/' + climb.at : '')
 
-/** Finds the shortest walk between two places over the seams and links the player uses. */
+/** Finds the shortest walk between two places over the seams, flights and links the player uses. */
 export function wayfinder(map: CompiledWorld) {
   const exits = new Map<string, Exit[]>()
-  function join(from: Place, to: Place, through: boolean) {
+  function join(from: Place, { surface, x }: Place, way: Partial<Exit> = {}) {
     if (!exits.has(from.surface)) exits.set(from.surface, [])
-    exits.get(from.surface)!.push({ surface: from.surface, x: from.x, to, through })
+    const exit = { surface: from.surface, x: from.x, to: { surface, x }, length: 0, ...way }
+    exits.get(from.surface)!.push(exit)
   }
   for (const entity of map.entities.values()) {
     if (depthOf(entity) < 1) continue
-    for (const id of map.connections(entity.id)) {
-      const { surface, x } = map.entities.get(id)!
-      join(entity, { surface, x }, true)
-    }
+    for (const id of doorsFrom(map, entity.id))
+      join(entity, map.entities.get(id)!, { through: true, length: doorway })
+  }
+  const flights = flightsOf(map)
+  // A climb is walked more slowly, so it counts as further.
+  function ascent(link: string, from: number, to: number) {
+    const { via, length, lower, upper } = flights.get(link)!
+    const onto = (to ? upper : lower).surface
+    return { rise: { link, from, to, onto }, length: (Math.abs(to - from) * length) / pace[via] }
+  }
+  for (const { id, lower, upper, up, down } of flights.values()) {
+    if (up) join(lower, upper, ascent(id, 0, 1))
+    if (down) join(upper, lower, ascent(id, 1, 0))
+  }
+  // Someone already on a flight can go on or turn back.
+  function leave(from: Place): Exit[] {
+    const { link, at } = from.climb!
+    const { lower, upper } = flights.get(link)!
+    return [lower, upper].map(({ surface, x }, end) => ({
+      surface: from.surface,
+      x: from.x,
+      to: { surface, x },
+      ...ascent(link, at, end),
+    }))
   }
   const starts = new Map<string, Place[]>()
   const cornerOf = (region: string, point: number[]) => JSON.stringify([region, point])
@@ -62,8 +100,8 @@ export function wayfinder(map: CompiledWorld) {
     const [x] = points.at(-1)!
     const end = { surface: id, x }
     for (const start of starts.get(cornerOf(region, points.at(-1)!)) ?? []) {
-      join(end, start, false)
-      join(start, end, false)
+      join(end, start)
+      join(start, end)
     }
   }
 
@@ -128,7 +166,10 @@ export function wayfinder(map: CompiledWorld) {
       walk(place.surface, place.x, exit ? exit.x : to.x)
       if (exit?.through) {
         const { surface, x } = exit.to
-        stretches.push({ surface, from: x, to: x, length: doorway, through: true })
+        stretches.push({ surface, from: x, to: x, length: exit.length, through: true })
+      } else if (exit?.rise) {
+        const { surface, x: from, to, length, rise } = exit
+        if (length) stretches.push({ surface, from, to: to.x, length, rise })
       }
     }
     return stretches
@@ -147,16 +188,18 @@ export function wayfinder(map: CompiledWorld) {
       const { place, cost } = step
       if (visited.has(keyOf(place))) continue
       visited.add(keyOf(place))
-      if (place.surface === to.surface && clear(place.surface, place.x, to.x)) {
+      if (!place.climb && place.surface === to.surface && clear(place.surface, place.x, to.x)) {
         const length = cost + Math.abs(to.x - place.x)
         if (length < total) {
           total = length
           best = step
         }
       }
-      for (const exit of exits.get(place.surface) ?? []) {
-        if (visited.has(keyOf(exit.to)) || !clear(place.surface, place.x, exit.x)) continue
-        const length = cost + Math.abs(exit.x - place.x) + (exit.through ? doorway : 0)
+      for (const exit of place.climb ? leave(place) : (exits.get(place.surface) ?? [])) {
+        // What stands on the floor below is not in the way of someone on a flight.
+        if (visited.has(keyOf(exit.to))) continue
+        if (!place.climb && !clear(place.surface, place.x, exit.x)) continue
+        const length = cost + Math.abs(exit.x - place.x) + exit.length
         if (length < total) frontier.push({ place: exit.to, cost: length, exit, before: step })
       }
     }

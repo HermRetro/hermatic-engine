@@ -5,7 +5,9 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { z } from 'zod'
-import { stripOf } from '../tools/cli/capture.mjs'
+import { rangeOf } from '../lib/art/plans.js'
+import { compileWorld } from '../tools/project.mjs'
+import { frameOf, stripOf } from '../tools/cli/capture.mjs'
 import { registerRuntime } from '../tools/mcp/runtime.mjs'
 import { projects } from '../tools/mcp/projects.mjs'
 import { decodePng } from './support/png.mjs'
@@ -50,6 +52,7 @@ test('CLI captures label a grid of hours and a sheet of frames for routes and fr
   t.after(() => rmSync(root, { recursive: true }))
   writeFileSync(join(root, 'world.json'), JSON.stringify(world))
   writeFileSync(join(root, 'route.json'), JSON.stringify(route))
+  const map = compileWorld(world)
   function capture(file, ...args) {
     const { stdout, stderr, status } = spawnSync(
       process.execPath,
@@ -101,6 +104,13 @@ test('CLI captures label a grid of hours and a sheet of frames for routes and fr
   )
   assert.match(frames.report.cells[2].label, /^\+1\.00 s · tick \d+$/)
   assert.notDeepEqual(cell(frames.image, 0, 280, 6), cell(frames.image, 7, 280, 6))
+
+  const { report, image } = capture('loft.png', '--region', 'loft', '--whole')
+  const { left, top, right, bottom } = rangeOf(map, map.regions.get('loft'), { width: 480, height: 270 })
+  assert.deepEqual([report.width, report.height], [right - left, bottom - top])
+  assert.ok(image.height > 270, 'Both floors and the roof are in view')
+  assert.throws(() => frameOf({ map }, { region: 'loft', whole: true, phone: true }), /its own view/)
+  assert.throws(() => frameOf({ map }, { region: 'attic', whole: true }), /Unknown region/)
 
   const wide = capture('wide.png', '--hours', '9,21', '--panorama')
   assert.deepEqual([wide.report.width, wide.report.height], [1920, 2 * 286 - 2])

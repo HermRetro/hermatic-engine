@@ -86,6 +86,7 @@ export function standard(world, config) {
           right: held.right,
           jump: press.jump,
           held: held.jump,
+          up: held.up,
           down: held.down,
           use: press.use || press.enter,
         })
@@ -106,6 +107,7 @@ export function standard(world, config) {
         renderer.draw(sim)
         if (!paused && !muted) sound.update()
         const action = sim.action()
+        const climb = sim.player.climb ? undefined : sim.climbs()[0]
         label(sim.map.regions.get(sim.player.region).name, 12, 16)
         const line = sim.story?.line(sim.environment)
         if (paused) label('Paused   Esc to resume', 12, canvas.height - 12)
@@ -124,6 +126,12 @@ export function standard(world, config) {
         else if (action)
           label(
             action.locked ? (action.reason ?? 'Locked') : 'E  ' + action.label,
+            12,
+            canvas.height - 12,
+          )
+        else if (climb)
+          label(
+            climb.reason ?? (climb.input === 'up' ? 'Up  ' : 'Down  ') + climb.label,
             12,
             canvas.height - 12,
           )

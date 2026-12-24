@@ -21,6 +21,8 @@ function tick(input, wind) {
 
 Use the engine's fixed clock or simulation tick. Sample the controls and local environment each tick, even while a button stays held. Pass the previous result back in to continue moving. The game chooses when to attach, release, collide with terrain or switch modes. Keep the returned velocity when detaching for a momentum-preserving jump.
 
+The `rope` mode swings. To climb a rope, a vine or a ladder between two floors, use a [link with `via`](world.md#stairs-ladders-and-lifts), which the simulation climbs by itself.
+
 ## Controls
 
 `drive` is a signed axis from -1 (left) to 1 (right). `brake` runs from 0 to 1. Both default to zero and clamp to their ranges. Use numeric values for buttons and apply a controller dead zone before calling. Environment values and pitch default to zero except for the geometry listed below.

@@ -5,6 +5,7 @@ import {
   builds,
   compose,
   frameOf,
+  framesIn,
   handOf,
   lengthOf,
   paintCells,
@@ -24,13 +25,6 @@ import { noise, Pixels } from './pixels.ts'
 /** Lanterns in the hand that a frame can hold, on top of `lightLimit`. */
 export const lanternLimit = 12
 
-/** Something to sit or lie on that a world puts at the spot, and its height there. */
-export const seats: ReadonlySet<string> = new Set(['bench', 'chair', 'stool', 'seat', 'sofa'])
-/** Something to cook at, which a cook turns to. */
-export const hearths: ReadonlySet<string> = new Set(['campfire', 'hearth', 'stove', 'oven'])
-/** Something to serve from behind. */
-export const counters: ReadonlySet<string> = new Set(['stall', 'counter', 'bar'])
-
 /** What a person finds around them. */
 export interface Surroundings {
   /** The painted ground in each column. */
@@ -43,6 +37,8 @@ export interface Surroundings {
   counter?: number
   /** Where the nearest fire to cook at burns. */
   hearth?: number
+  /** That fire is a stove, with the pot on its hob. */
+  hob?: boolean
   /** Boards or stone, where nothing grows and a fire needs something under it. */
   floored?: boolean
   /** Whether furniture leaves the columns from one to another free. */
@@ -51,6 +47,10 @@ export interface Surroundings {
   turned?: boolean
   /** Speaking in the open conversation. */
   talking?: boolean
+  /** How far a step behind a counter has raised someone on their way along it. */
+  raised?: number
+  /** Going hand over hand up a ladder or a rope. */
+  climbing?: boolean
   /** The level of open water in a column below a height, if a line dropped there, or over the side of a deck, would reach it. */
   water?: (x: number, above: number, aside: boolean) => number | undefined
 }
@@ -76,6 +76,7 @@ export interface Bearing {
   perch?: number
   /** The level of a counter that hides everything below it. */
   counter?: number
+  climbing?: boolean
   /** Where a fishing line meets the water. */
   cast?: Cast
 }
@@ -178,7 +179,10 @@ export function bearingOf(actor: PlacedEntity, around: Surroundings, ticks: numb
     }
   }
   let stance: Stance = 'activity'
-  if (walking) stance = 'walk'
+  // Held still for reduced motion, they still hold on.
+  const climbing = !!actor.walking && !!around.climbing
+  if (climbing) stance = 'reach'
+  else if (walking) stance = 'walk'
   else if (around.talking && (idle.has(activity) || activity === 'sit')) stance = 'talk'
   else if (actor.greeting && idle.has(activity)) stance = 'greet'
   else if (actor.working) stance = 'reach'
@@ -204,14 +208,15 @@ export function bearingOf(actor: PlacedEntity, around: Surroundings, ticks: numb
   // Behind a counter they stand on a step, so that it comes up to the waist.
   const hip =
     counter === undefined
-      ? y - (perch ?? (seated ? Math.max(5, Math.min(6, leg)) : leg))
+      ? y - (around.raised ?? 0) - (perch ?? (seated ? Math.max(5, Math.min(6, leg)) : leg))
       : Math.min(y - leg, counter)
   let frame = 0
-  if (walking) frame = Math.floor(stride(x * dir) / 2) % strideFrames
+  if (climbing) frame = walking ? Math.floor(stride(y) / step) % framesIn(stance, activity) : 0
+  else if (walking) frame = Math.floor(stride(x * dir) / 2) % strideFrames
   // The axe rests in the log while somebody passes.
   else if (activity === 'chop' && (actor.greeting || around.talking)) frame = 4
   else if (ticks) frame = frameOf(stance, activity, ticks + phase)
-  return { look, stance, activity, frame, dir, x, y, hip, seated, perch, counter, cast }
+  return { look, stance, activity, frame, dir, x, y, hip, seated, perch, counter, climbing, cast }
 }
 
 const anglers = new WeakMap<Dressed, Dressed>()
@@ -322,7 +327,7 @@ function shin(
 }
 
 /** Both legs from the hip to wherever the ground is under each foot. */
-function legs(scene: Scene, { look, stance, seated, x, y, hip, dir, activity }: Bearing) {
+function legs(scene: Scene, { look, stance, seated, climbing, x, y, hip, dir, activity }: Bearing) {
   const { p } = scene
   const { outfit, palette } = look
   const skirted = outfit === 'dress' || outfit === 'robe'
@@ -344,6 +349,7 @@ function legs(scene: Scene, { look, stance, seated, x, y, hip, dir, activity }: 
   for (const far of [true, false]) {
     let ankle = crossed ? (far ? -1 : -4) : far ? 1 : -3
     let lift = 0
+    if (climbing) lift = stride(y + (far ? step : 0)) < step ? 4 : 0
     if (stance === 'walk') {
       // The planted foot stays where it is while the body passes over it.
       const at = stride(x * dir + (far ? step : 0))
@@ -510,7 +516,7 @@ function furnish(scene: Scene, bearing: Bearing) {
 // What stands before them.
 function lay(scene: Scene, c: Palette, bearing: Bearing, around: Surroundings, resting: boolean) {
   const { activity } = bearing
-  if (activity === 'cook') pot(scene, bearing, around, resting)
+  if (activity === 'cook' && !around.hob) pot(scene, bearing, around, resting)
   if (activity === 'chop') block(scene, bearing)
   if (activity === 'tend') shoots(scene, c, around.floored)
 }
@@ -538,12 +544,13 @@ export class People {
   draw(p: Pixels, c: Palette, bearing: Bearing, around: Surroundings, time: number) {
     const { look, stance, activity, frame, dir, x, perch, counter } = bearing
     const scene = sceneOf(p, bearing, around)
-    const doing = stance === 'walk' ? undefined : activity
+    const { climbing } = bearing
+    const doing = stance === 'walk' || climbing ? undefined : activity
     if (doing === 'sleep') return this.sleep(p, bearing, around)
     if (counter !== undefined)
       return this.stamp(p, bearing, () => compose(look, stance, activity, frame))
     for (let dx = -8; dx <= 8; dx++)
-      if (perch === undefined && around.ground(x + dir * dx) !== undefined)
+      if (perch === undefined && !climbing && around.ground(x + dir * dx) !== undefined)
         scene.p.rect('#211d3640', dx, scene.ground(dx), 1, Math.abs(dx) < 6 ? 2 : 1)
     if (doing) furnish(scene, bearing)
     legs(scene, bearing)

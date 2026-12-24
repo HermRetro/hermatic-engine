@@ -1,5 +1,6 @@
 import * as project from '#project'
 import { createSession } from '../session.js'
+import { checkRooms } from '../../tools/cli/expedition/rooms.mjs'
 import { checkSupports } from '../../tools/cli/expedition/supports.mjs'
 import { validateProject } from '../../tools/cli/validate.mjs'
 import { compileWorld, WorldValidationError } from '../../tools/project.mjs'
@@ -73,9 +74,11 @@ function explorer(map, region, selected, select, add) {
 function diagnostics({ doc, map }) {
   const issues = find('issues')
   const list = validateProject(doc, project)
-  checkSupports(map, (code, { id, message }) => {
+  const report = (code, { id, message }) => {
     if (list.length < 100) list.push({ path: id, message })
-  })
+  }
+  checkSupports(map, report)
+  checkRooms(map, report)
   issues.hidden = !list.length
   issues.querySelector('summary').textContent =
     list.length === 1 ? '1 warning' : list.length + ' warnings'

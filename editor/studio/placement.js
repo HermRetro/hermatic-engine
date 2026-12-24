@@ -1,19 +1,34 @@
 import { defaultRadius } from '../../lib/world/index.js'
+import { furnishing } from '../../lib/world/furniture.js'
 import { potentialRewards } from '../../lib/world/traits.js'
+import { interactive } from '../../tools/cli/expedition/shared.mjs'
+import { flightsOn } from '../../tools/cli/rooms.mjs'
+import { stairsNear } from '../../tools/cli/stairs.mjs'
 import { find } from './ui.js'
 
-// Reserve a gap on each side of every existing prompt. Search interval ends
-// instead of walking the terrain one pixel at a time, even in huge worlds.
-function nearestSpace(doc, surface, center) {
+// Half the width of whoever is placed.
+const half = 14
+
+// How far an entity keeps others away. Two prompts must not compete, and furniture only takes up
+// its own width.
+function elbow(map, entity) {
+  const spec = furnishing(entity.kind, map.world.art)
+  if (spec && map.entities.has(entity.id) && !interactive(map, {}, entity))
+    return spec.place === 'floor' ? spec.width / 2 + half : 0
+  return (entity.radius ?? defaultRadius) + defaultRadius + 1
+}
+
+// Reserve a gap on each side of every existing prompt, piece of furniture and flight of stairs.
+// Search interval ends instead of walking the terrain one pixel at a time, even in huge worlds.
+function nearestSpace(map, doc, surface, center) {
   const floor = doc.surfaces.find((item) => item.id === surface)
   const left = floor.points[0][0]
   const right = floor.points.at(-1)[0]
+  const flights = flightsOn(map, map.regions.get(floor.region), surface)
   const gaps = doc.entities
     .filter((item) => item.surface === surface)
-    .map(({ x, radius = defaultRadius }) => [
-      x - radius - defaultRadius - 1,
-      x + radius + defaultRadius + 1,
-    ])
+    .map((item) => [item.x - elbow(map, item), item.x + elbow(map, item)])
+    .concat(flights.map(({ left, right }) => [left - half, right + half]))
     .sort(([a], [b]) => a - b)
   const target = Math.round(center ?? (left + right) / 2)
   let start = left
@@ -54,13 +69,29 @@ function firefly(color) {
 
 // Every template only appends new records. A complete passage, including
 // both endpoints, participates in the same validated undo step.
-function place(doc, values, center) {
-  const { template, floor, destination, requirement } = values
-  function actor(prefix, kind, surface, x) {
+function place(map, doc, values, center) {
+  const { template, floor, destination, storey, requirement } = values
+  function stand(prefix, kind, surface, x) {
     const id = unused(new Set(doc.entities.map((e) => e.id)), prefix)
-    const entity = { id, kind, surface, x: nearestSpace(doc, surface, x) }
+    const entity = { id, kind, surface, x }
     doc.entities.push(entity)
     return entity
+  }
+  const actor = (prefix, kind, surface, x) =>
+    stand(prefix, kind, surface, nearestSpace(map, doc, surface, x))
+  const join = (prefix, from, to, via) => {
+    const id = unused(new Set(doc.links.map((link) => link.id)), prefix)
+    doc.links.push({ id, from: from.id, to: to.id, bidirectional: true, ...(via && { via }) })
+    return id
+  }
+  if (template === 'stairs') {
+    const floors = [floor, storey].map((id) => map.surfaces.get(id)).sort((a, b) => level(b) - level(a))
+    const spot = stairsNear(map, floors, Math.round(center))
+    if (!spot)
+      throw Error('No room for stairs between ' + floor + ' and ' + storey + '. Move what stands there.')
+    const foot = stand('foot', 'spawn', floors[0].id, spot.foot)
+    const head = stand('head', 'spawn', floors[1].id, spot.head)
+    return { table: 'links', id: join('stairs', foot, head, 'stairs') }
   }
   const kinds = { guide: 'npc', firefly: 'pickup', wildlife: 'wildlife', passage: 'door' }
   const entity = actor(template, kinds[template], floor, center)
@@ -85,11 +116,12 @@ function place(doc, values, center) {
     entity.label = values.enter.trim()
     exit.label = 'Return'
     if (requirement) entity.requires = [requirement]
-    const id = unused(new Set(doc.links.map((link) => link.id)), 'path')
-    doc.links.push({ id, from: entity.id, to: exit.id, bidirectional: true })
+    join('path', entity, exit)
   }
   return { table: 'entities', id: entity.id }
 }
+
+const level = ({ points }) => points[0][1]
 
 function rewards(doc) {
   return new Set(doc.entities.flatMap((entity) => potentialRewards(entity) ?? []))
@@ -123,6 +155,9 @@ export function openPlacement(map, region, selected, center, apply) {
       ...choices.map((s) => new Option(map.regions.get(s.region).name + ' · ' + s.id, s.id)),
     )
     if (!choices.length) fields.destination.add(new Option('Add another surface first', ''))
+    const storeys = floors.filter((s) => s.id !== fields.floor.value)
+    fields.storey.replaceChildren(...storeys.map((s) => new Option(s.id, s.id)))
+    if (!storeys.length) fields.storey.add(new Option('Add another floor to this region first', ''))
   }
   destinations()
   fields.floor.onchange = () => {
@@ -151,7 +186,7 @@ export function openPlacement(map, region, selected, center, apply) {
       error.textContent = 'Enter words or numbers instead of spaces.'
       return
     }
-    const result = apply((doc) => place(doc, values, center))
+    const result = apply((doc) => place(map, doc, values, center))
     if (result === true) dialog.close()
     else error.textContent = result
   }

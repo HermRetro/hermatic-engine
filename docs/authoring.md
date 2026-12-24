@@ -107,6 +107,22 @@ Use `mount` for art that does not stand on the path. The entity still belongs to
 - `on` names the entity that holds it, in the same region. Give one whenever something is lifted, unless a wall, beam or roof is already there. A lamp in mid-air looks wrong. The holder must stay put: one that walks is the error `mount-roams`.
 - `depth` from 0.2 to 1 sets the parallax. Below 1 the entity is scenery on a distant ridge. It scrolls more slowly and passes its own `x` when that is in the middle of the view. It offers no action, so it cannot have a label, requirements, rewards, dialogue, story commands or links. Something mounted `on` it needs the same depth.
 
+## A place to rest
+
+Let the player pass the time on a bed or a bench with `rest`. Give it `hours`, more than 0 and up to 24, or `until`, an hour of the day.
+
+```json
+{
+  "id": "bed",
+  "surface": "attic",
+  "x": 260,
+  "kind": "bed",
+  "data": { "hermatic": { "rest": { "until": 7 } } }
+}
+```
+
+The prompt reads Sleep at a bed and Rest elsewhere, unless the entity has a `label`. It is locked while people have taken every [place](world.md#furniture) there. A rest cannot share an entity with `dialogue` or `story`.
+
 ## Looks
 
 Dress an `npc` with `look`. A person bound to a [story](story.md#people-with-a-day) should have one, so that no two villagers look the same.
@@ -209,7 +225,7 @@ Each picture is either an [atelier recipe](atelier.md) or a `sprite` with the sa
 
 ## The hero
 
-Put `hero` on the spawn entity to draw the player. `sprites` maps the poses `idle`, `run`, `jump`, `fall`, `land`, `reach` and `swim` to sprites of up to 32 by 32 pixels, facing right. Only `idle` is required and stands in for any missing pose. `outline` is the `#RRGGBB` color of the one pixel outline, or false for none. Without a `hero` the built-in one plays.
+Put `hero` on the spawn entity to draw the player. `sprites` maps the poses `idle`, `run`, `jump`, `fall`, `land`, `reach`, `swim` and `climb` to sprites of up to 32 by 32 pixels, facing right. Only `idle` is required and stands in for any missing pose. `climb` plays on ladders, ropes and vines, and its frames move on with the height, so they stop when the player does. Stairs use `run` and a lift `idle`. `outline` is the `#RRGGBB` color of the one pixel outline, or false for none. Without a `hero` the built-in one plays.
 
 ```json
 {
@@ -257,4 +273,4 @@ Run `validateRoutines(world, story, { daySeconds })` on a valid world and story 
 
 Run `validateWorld` first. If it reports no errors, `validateAuthored(world)` returns errors and warnings with stable codes and JSON paths, e.g. `sprite-pixel` at `$.entities[1].data.hermatic.sprite.frames[0][2]`. Unknown fields inside the extension are errors. `authoredOptions` throws on the first extension error. For prevalidated exports, `buildAuthoredOptions` skips these checks. Rebuild options when editing the world.
 
-TypeScript types include `AuthoredData`, `PixelSprite`, `Glow`, `DialogueLine`, `StateEntry`, `Mount` and `HeroArt`. The world package adds `KindArt` and `EntityState`, and the simulation package `Condition`. The renderer reads mounts, kind art and the hero straight from the world. Pass a story definition as `projectOptions(world, { story })` to check the bound commands and hand the story to the simulation. To combine options with game code, merge the keyed maps. Renderer `entityArtists[id]` takes precedence over `artists[kind]`. Renderer `entityLights[id]` runs as the scene is drawn and adds lights with `frame.light`. Use `projectOptions(world, { art, simulation })` to merge trusted hooks with validated authored data. Explicit keyed hooks take precedence. Dialogue uses `entityBehaviors[id]` so other characters of the same kind keep their behavior.
+TypeScript types include `AuthoredData`, `PixelSprite`, `Glow`, `DialogueLine`, `StateEntry`, `Mount`, `Rest` and `HeroArt`. The world package adds `KindArt` and `EntityState`, and the simulation package `Condition`. The renderer reads mounts, kind art and the hero straight from the world. Pass a story definition as `projectOptions(world, { story })` to check the bound commands and hand the story to the simulation. To combine options with game code, merge the keyed maps. Renderer `entityArtists[id]` takes precedence over `artists[kind]`. Renderer `entityLights[id]` runs as the scene is drawn and adds lights with `frame.light`. Use `projectOptions(world, { art, simulation })` to merge trusted hooks with validated authored data. Explicit keyed hooks take precedence. Dialogue uses `entityBehaviors[id]` so other characters of the same kind keep their behavior.

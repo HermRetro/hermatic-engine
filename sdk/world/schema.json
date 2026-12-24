@@ -81,7 +81,21 @@
         "kind": { "enum": ["outdoor", "interior"] },
         "theme": { "$ref": "#/$defs/text" },
         "backdrop": { "enum": ["lake", "ocean", "woods", "peaks", "dunes", "cabin", "cave"] },
+        "room": { "$ref": "#/$defs/room" },
         "bounds": { "$ref": "#/$defs/bounds" }
+      }
+    },
+    "room": {
+      "description": "The shell of an interior, drawn as a building cut open.",
+      "type": "object",
+      "required": ["material"],
+      "additionalProperties": false,
+      "properties": {
+        "material": { "enum": ["timber", "stone", "plaster", "brick", "cave", "ship", "tree"] },
+        "roof": { "enum": ["gable", "flat", "dome", "none"] },
+        "chimney": { "$ref": "#/$defs/coordinate" },
+        "wallpaper": { "$ref": "#/$defs/text" },
+        "cellar": { "type": "boolean" }
       }
     },
     "volume": {
@@ -142,7 +156,11 @@
         "id": { "$ref": "#/$defs/text" },
         "from": { "$ref": "#/$defs/text" },
         "to": { "$ref": "#/$defs/text" },
-        "bidirectional": { "type": "boolean" }
+        "bidirectional": { "type": "boolean" },
+        "via": {
+          "description": "How a person gets across. All but a door are climbed in place between two floors of one region.",
+          "enum": ["stairs", "steps", "ladder", "rope", "vine", "door", "lift"]
+        }
       }
     }
   }

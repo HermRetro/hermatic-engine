@@ -17,6 +17,8 @@ import { registerExpedition } from '../tools/mcp/expedition.mjs'
 import { compileWorld } from '../tools/project.mjs'
 import { analysisOptions, drawnKinds, validateProject } from '../tools/cli/validate.mjs'
 import { landmarkKinds } from '../lib/art/index.js'
+import { furniture } from '../lib/world/furniture.js'
+import { pieceOf } from '../tools/cli/rooms.mjs'
 import starter from '../tools/starter/world.json' with { type: 'json' }
 import starterStory from '../tools/starter/story.json' with { type: 'json' }
 
@@ -144,7 +146,7 @@ test('Default analysis identifies missing bridge posts and distinguishes doorway
   const { findings, density } = analyze(compileWorld(world))
   const contacts = (id) =>
     findings.items.find((f) => f.id === id && f.code === 'floating-object').contacts
-  assert.deepEqual(contacts('arch'), [{ part: 'doorway', columns: [-3, -2, -1] }])
+  assert.deepEqual(contacts('arch'), [{ part: 'doorway', columns: [-7, -6, -5, -4, -3, -2, -1] }])
   assert.equal(contacts('wall'), undefined)
   assert.deepEqual(contacts('rail'), [{ part: 'right-post', columns: [840, 841, 842] }])
   assert.equal(findings.items.find((f) => f.code === 'shared-grant').first, 'key')
@@ -398,8 +400,13 @@ test('Every built-in landmark kind counts as drawn', () => {
     source.indexOf('export function marker('),
   )
   const cases = [...body.matchAll(/case '([a-z-]+)'/g)].map((m) => m[1])
-  assert.deepEqual([...landmarkKinds], cases)
-  for (const kind of [...cases, 'pickup', 'crystal']) assert.ok(drawnKinds.has(kind), kind)
+  // The furniture table and the windows bring painters of their own.
+  assert.deepEqual(
+    landmarkKinds.filter((kind) => !cases.includes(kind) && !pieceOf(kind)),
+    [],
+  )
+  for (const kind of [...cases, ...Object.keys(furniture), 'pickup', 'crystal'])
+    assert.ok(drawnKinds.has(kind), kind)
 })
 
 test('A kind drawn by the world’s own art is no unknown kind', () => {
@@ -517,8 +524,9 @@ test('Ladders between most places earn a hint, never a strict failure', () => {
   climb(1, 'sign')
   assert.equal(hint(), undefined)
   climb(2, 'ladder', 'way')
-  assert.deepEqual(hint().links, ['way-1', 'way-2'])
-  assert.match(hint().message, /2 of 3 links are ladders.*stairs, a door, steps or a slope/)
+  climb(3, 'ladder', 'way')
+  assert.deepEqual(hint().links, ['way-1', 'way-2', 'way-3'])
+  assert.match(hint().message, /3 of 5 links are ladders.*stairs, a door, steps or a slope/)
   assert.ok(!validateProject(world).some((d) => d.code === 'ladder-first'))
 
   // These are where a ladder belongs.

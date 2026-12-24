@@ -602,3 +602,135 @@ mount(document.querySelector('main'), world, {
   assert.equal(await action.isVisible(), false)
   assert.deepEqual(errors, [])
 })
+
+test(`stairs are climbed by key, touch button and controller (${engine})`, async (t) => {
+  const { dist, manifest } = await starter(
+    t,
+    undefined,
+    `import { mount } from '@hermretro/hermatic-engine/shell'
+
+const floor = (id, y) => ({ id, region: 'house', style: 'deck', points: [[0, y], [600, y]] })
+const at = (id, surface, x, kind = 'marker') => ({ id, surface, x, kind })
+globalThis.shell = mount(document.querySelector('main'), {
+  version: 1,
+  id: 'house',
+  seed: 3,
+  spawn: 'mat',
+  regions: [
+    { id: 'house', name: 'House', kind: 'interior', bounds: { left: 0, top: -80, right: 600, bottom: 260 } },
+  ],
+  surfaces: [floor('hall', 200), floor('landing', 100)],
+  entities: [at('mat', 'hall', 240, 'spawn'), at('foot', 'hall', 240), at('head', 'landing', 340)],
+  links: [{ id: 'flight', from: 'foot', to: 'head', bidirectional: true, via: 'stairs' }],
+}, { start: false })
+`,
+  )
+  const browser = await { chromium, firefox, webkit }[engine].launch({
+    executablePath: process.env.BROWSER_EXECUTABLE_PATH,
+  })
+  t.after(() => browser.close())
+  const page = await browser.newPage({
+    viewport: { width: 1280, height: 720 },
+    hasTouch: true,
+    serviceWorkers: 'block',
+  })
+  page.setDefaultTimeout(5000)
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  const url = 'https://game.test/'
+  await page.route('**/*', (route) => {
+    const request = new URL(route.request().url())
+    const name = request.href === url ? manifest.entry : request.pathname.slice(1)
+    return Object.hasOwn(manifest.files, name)
+      ? route.fulfill({ path: join(dist, name) })
+      : route.abort()
+  })
+  await page.addInitScript(() => {
+    globalThis.pad = {
+      index: 0,
+      connected: true,
+      mapping: 'standard',
+      axes: [0, 0, 0, 0],
+      buttons: Array.from({ length: 16 }, () => ({ pressed: false })),
+    }
+    globalThis.pads = []
+    Object.defineProperty(navigator, 'getGamepads', { value: () => globalThis.pads })
+  })
+  await page.clock.install({ time: new Date('2025-01-01T00:00:00Z') })
+  await page.clock.pauseAt(new Date('2025-01-01T00:01:00Z'))
+  await page.goto(url)
+  await page.clock.runFor(32)
+  const player = () => page.evaluate(() => ({ ...globalThis.shell.simulation.player }))
+  const guide = page.locator('.hm-climb')
+  assert.equal(await guide.textContent(), 'WGo up')
+
+  await page.keyboard.down('KeyW')
+  await page.clock.runFor(400)
+  const { climb, ground } = await player()
+  assert.deepEqual([climb.link, ground], ['flight', null])
+  assert.ok(climb.at > 0.2 && climb.at < 0.8)
+  assert.equal(await guide.isVisible(), false)
+  await page.keyboard.up('KeyW')
+  await page.clock.runFor(32)
+  const resting = await player()
+  await page.clock.runFor(200)
+  assert.deepEqual((await player()).climb, resting.climb)
+
+  // A reload on the stairs resumes there.
+  await page.evaluate(() => globalThis.shell.save())
+  await page.reload()
+  await page.clock.runFor(64)
+  assert.deepEqual((await player()).climb, resting.climb)
+  await page.keyboard.down('ArrowDown')
+  await page.clock.runFor(900)
+  await page.keyboard.up('ArrowDown')
+  assert.equal((await player()).ground, 'hall')
+
+  // Space jumps at the foot of the stairs, and so does W away from them.
+  await page.keyboard.press('Space')
+  await page.clock.runFor(64)
+  assert.deepEqual([(await player()).climb, (await player()).ground], [null, null])
+  await page.keyboard.down('KeyD')
+  await page.clock.runFor(800)
+  await page.keyboard.up('KeyD')
+  await page.clock.runFor(100)
+  assert.equal(await guide.isVisible(), false)
+  await page.keyboard.press('KeyW')
+  await page.clock.runFor(64)
+  assert.ok((await player()).y < 200)
+  assert.equal((await player()).climb, null)
+
+  await page.evaluate(() => {
+    const { simulation } = globalThis.shell
+    const save = simulation.save()
+    simulation.load({
+      ...save,
+      player: { ...save.player, x: 240, y: 200, vx: 0, vy: 0, ground: 'hall' },
+    })
+  })
+  await page.clock.runFor(100)
+  await page.locator('canvas').tap()
+  const up = page.getByRole('button', { name: 'Up' })
+  assert.equal(await page.getByRole('button', { name: 'Dive' }).isVisible(), false)
+  const { x, y, width, height } = await up.boundingBox()
+  await page.mouse.move(x + width / 2, y + height / 2)
+  await page.mouse.down()
+  await page.clock.runFor(1500)
+  await page.mouse.up()
+  assert.equal((await player()).ground, 'landing')
+  await page.clock.runFor(32)
+  assert.equal(await up.isVisible(), false)
+  assert.equal(await page.getByRole('button', { name: 'Down' }).isVisible(), true)
+
+  await page.evaluate(() => {
+    globalThis.pads.push(globalThis.pad)
+    globalThis.dispatchEvent(Object.assign(new Event('gamepadconnected'), { gamepad: globalThis.pad }))
+    globalThis.pad.axes[1] = 0.9
+  })
+  await page.clock.runFor(1500)
+  assert.equal((await player()).ground, 'hall')
+  await page.evaluate(() => (globalThis.pad.axes[1] = -0.9))
+  await page.clock.runFor(1500)
+  assert.equal((await player()).ground, 'landing')
+  assert.deepEqual(errors, [])
+})

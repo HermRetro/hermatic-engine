@@ -206,7 +206,7 @@ test('Authored bases respect disconnected feet, animated frames, live edits and 
     [2, 2],
   ])
   assert.deepEqual(bearings(map.entities.get('hut'), false, ['...x.']), [[1, 1]])
-  assert.deepEqual(footprint('door', true), [-13, 12])
+  assert.deepEqual(footprint('door', true), [-17, 17])
   assert.deepEqual(footprint('door', false), [-34, 34])
   assert.equal(inspectSupport(map, map.entities.get('bird')), undefined)
   assert.deepEqual(inspectSupport(map, arch), { unsupported: 1, cut: 0, fill: 0, padding: 1 })

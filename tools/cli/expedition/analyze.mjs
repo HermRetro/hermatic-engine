@@ -1,10 +1,13 @@
+import { isFloor, planOf } from '../../../lib/art/plans.js'
+import { doorsFrom, flightsOf } from '../../../lib/world/flights.js'
 import { defaultRadius } from '../../../lib/world/index.js'
-import { potentialRewards, rewards } from '../../../lib/world/traits.js'
+import { holderOf, potentialRewards, rewards } from '../../../lib/world/traits.js'
 import { terrainStamp } from '../../../lib/simulation/save.js'
 import { validateProject } from '../validate.mjs'
 import { checkDesign } from './checks.mjs'
 import { checkDoorways } from './doorways.mjs'
 import { checkPeople } from './people.mjs'
+import { checkRooms } from './rooms.mjs'
 import { interactive, limit, sample } from './shared.mjs'
 import { checkSupports, reach } from './supports.mjs'
 
@@ -14,9 +17,15 @@ function checkPlatforms(map, seams, report) {
     map
       .volumesIn(region, { left: x, right: x, top: y, bottom: y + reach })
       .some(({ kind }) => kind === 'water')
+  // The upper floors of a building end at its walls.
+  const walled = (surface) => {
+    const plan = planOf(map, map.regions.get(surface.region))
+    return !!plan && isFloor(plan, surface)
+  }
   // Only inspect bearings. Space below a deck is deliberately playable.
-  for (const { id, region, points, style } of map.surfaces.values()) {
-    if (style !== 'deck' && style !== 'stone') continue
+  for (const surface of map.surfaces.values()) {
+    const { id, region, points, style } = surface
+    if ((style !== 'deck' && style !== 'stone') || walled(surface)) continue
     const bounds = map.regions.get(region).bounds
     const left = points[0]
     const right = points.at(-1)
@@ -102,8 +111,9 @@ function checkLinks(map, report) {
       return
     }
     pairs.set(key, id)
-    const preferred = map.connections(from)[0]
-    if (preferred !== to) report('nondefault-link', { id, from, to, preferred }, 'authored')
+    const [preferred] = doorsFrom(map, from)
+    if (!flightsOf(map).has(id) && preferred !== to)
+      report('nondefault-link', { id, from, to, preferred }, 'authored')
     if (groups.get(map.entities.get(from).surface) !== groups.get(map.entities.get(to).surface))
       report('one-way-trap', { id, from, to })
   }
@@ -128,7 +138,7 @@ function checkSaves(map, baseline, report) {
   for (const e of map.entities.values()) for (const flag of potentialRewards(e) ?? []) grants.add(flag)
   for (const e of baseline.entities.values()) {
     if (e.kind === 'checkpoint') checkpoints.add(e.id)
-    for (const id of baseline.connections(e.id)) checkpoints.add(id)
+    for (const id of doorsFrom(baseline, e.id)) checkpoints.add(id)
     for (const flag of potentialRewards(e) ?? [])
       if (!grants.has(flag)) report('save-grant-removed', { id: e.id, flag })
   }
@@ -191,7 +201,8 @@ function checkContent(map, options, gap, report) {
       continue
     }
     if (e.requires?.length || e.when) report('gate-without-action', { id: e.id })
-    if (e.id === map.world.spawn || endpoints.has(e.id)) continue
+    // A crate may stand on another crate.
+    if (e.id === map.world.spawn || endpoints.has(e.id) || holderOf(e)) continue
     if (!scenery.has(e.region)) scenery.set(e.region, new Map())
     const local = scenery.get(e.region)
     const key = JSON.stringify([e.kind, e.x, e.y])
@@ -244,6 +255,7 @@ export function analyze(map, options = {}, { baseline, gap = 480, checks, art } 
   checkLinks(map, report)
   checkDoorways(map, report)
   checkSupports(map, report)
+  checkRooms(map, report)
   const { interactions, gaps } = checkContent(map, options, gap, report)
   checkDialogue(map, report)
   if (told) checkPeople(map, story, shut, report)

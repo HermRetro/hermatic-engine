@@ -1,6 +1,7 @@
 import type { CompiledWorld } from '../world/types.ts'
-import { resolver } from './actions.ts'
+import { closed, resolver } from './actions.ts'
 import { population, readActors } from './actors.ts'
+import { climber } from './climbs.ts'
 import { snowLine, type ConditionContext } from './conditions.ts'
 import { calendar } from './environment.ts'
 import { at, motion } from './motion.ts'
@@ -81,6 +82,11 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
   // The entity whose prompt opened the conversation. It stands still until the conversation ends.
   let speaker: string | null = null
   const context = { player, flags, inventory, environment, story }
+  const {
+    climbs,
+    climbTo,
+    step: climb,
+  } = climber(map, movement, look, (entity) => closed(entity, context))
 
   // The sky at any clock, from the same rules as the live one.
   function forecaster(): Forecast {
@@ -128,10 +134,16 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
 
   // An entity's prompt comes first. Then the nearest habitat, plant or animal that needs tending.
   function action(): Action | null {
-    if (!player.ground || talking) return null
-    const near = resolve(nearby(player.region, player.x, player.x, tick, clock), context, checkpoint)
-    const care = near ? null : ecology?.action(self)
+    if (talking || !(player.ground || player.climb)) return null
+    const people = nearby(player.region, player.x, player.x, tick, clock)
+    const near = resolve(people, context, checkpoint, users)
+    const care = near || !player.ground ? null : ecology?.action(self)
     return care ? { id: care.id, label: tending[care.kind], locked: false, ecology: care.kind } : near
+  }
+
+  function users(id: string) {
+    const { bounds } = map.regions.get(player.region)!
+    return residents(player.region, bounds, clock).filter(({ seat }) => seat?.on === id).length
   }
 
   function respawn() {
@@ -148,6 +160,8 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
     story,
     ecology: ecology && { sample: (bounds, region) => ecology.sample(self, bounds, region) },
     action,
+    climbs: () => (talking ? [] : climbs(player)),
+    climbTo: (id) => (talking ? null : climbTo(player, id)),
     get tick() {
       return tick
     },
@@ -189,10 +203,10 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
         else if (input.leave) command = { type: 'leave' }
         input = idle
       }
-      const wait = input.waitHours === undefined ? 0 : waitTicks(input.waitHours)
       const previousRegion = player.region
       const attempt = input.use ? action() : null
       const effect = attempt?.locked ? null : attempt
+      const wait = waitTicks(input.waitHours ?? effect?.rest ?? 0)
       command ??= effect?.story
       // The story sees the same hour and weather as the prompt.
       const tell = () => story?.act(command!, environment).ok
@@ -223,17 +237,19 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
         checkpoint = effect.to
         respawn()
       } else {
-        const grounded = player.ground !== null
+        const grounded = player.ground !== null || player.climb !== null
         const canJump = grounded || player.coyote > 0
         const dry = player.water === null
-        move(player, input)
+        const left = climb(player, input, talking)
+        if (left) move(player, left)
+        else if (!player.climb) settle(player)
         if (player.y > map.regions.get(player.region)!.bounds.bottom) {
           respawn()
           event = 'respawn'
         } else if (dry && player.water !== null) event = 'splash'
         else if (!grounded && player.ground !== null) event = 'land'
         // Buoyancy also lifts a wader off the bed, which is no jump.
-        else if (dry && canJump && !player.ground && player.vy < 0) event = 'jump'
+        else if (dry && canJump && !player.ground && !player.climb && player.vy < 0) event = 'jump'
       }
       tick++
       clock += wait + 1

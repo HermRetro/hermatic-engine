@@ -1,7 +1,9 @@
 import { isDeepStrictEqual } from 'node:util'
 import { createSimulation, HZ } from '../../../lib/simulation/index.js'
+import { doorsFrom } from '../../../lib/world/flights.js'
 import { holdersOf, statesOf } from '../../../lib/world/traits.js'
 import { ProjectError } from '../../problem.mjs'
+import { ascent } from '../ascent.mjs'
 import { answer, runScenario } from '../scenario.mjs'
 import { cast, whereabouts } from '../whereabouts.mjs'
 import { interactive, limit, sample } from './shared.mjs'
@@ -31,6 +33,10 @@ function roundTrip(map, options, sim) {
 // A person may be on the move, so look for them again on the way.
 function approach(sim, entity, drive, person) {
   const { player, map } = sim
+  if (person) entity = whereabouts(sim, entity.id)
+  if (entity?.region !== player.region) return false
+  for (const { near, far } of ascent(map, player.ground, entity.surface) ?? [])
+    if (!approach(sim, near, drive) || !climb(sim, far, drive)) return false
   const start = sim.tick
   let jumped = false
   while (sim.tick - start < HZ * 30) {
@@ -56,6 +62,13 @@ function approach(sim, entity, drive, person) {
     if (player.ground && !player.vx && player.x === x && Math.abs(dx) > 4) return false
   }
   return false
+}
+
+// The stairs, ladders and lifts of a region, held to until the far end is underfoot.
+function climb(sim, far, drive) {
+  const start = sim.tick
+  for (let input; (input = sim.climbTo(far.id)) && sim.tick - start < HZ * 30;) drive(Object.keys(input))
+  return sim.player.ground === far.surface
 }
 
 // Whether the hour or the weather can bring up a prompt that is not there yet.
@@ -179,7 +192,7 @@ export function journey(map, options = {}, { target, ticks = 60_000, attempts = 
       if (used.has(e.id)) return 3
       return e.kind === 'pickup' ||
         e.grants?.length ||
-        map.connections(e.id).length ||
+        doorsFrom(map, e.id).length ||
         e.data?.hermatic?.dialogue
         ? 1
         : 2
@@ -190,7 +203,7 @@ export function journey(map, options = {}, { target, ticks = 60_000, attempts = 
     for (const entity of choices) {
       if (
         used.has(entity.id) &&
-        !map.connections(entity.id).length &&
+        !doorsFrom(map, entity.id).length &&
         !Object.hasOwn(options.behaviors ?? {}, entity.kind) &&
         !Object.hasOwn(options.entityBehaviors ?? {}, entity.id)
       )

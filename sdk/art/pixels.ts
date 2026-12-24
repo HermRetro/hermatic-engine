@@ -65,3 +65,18 @@ export class Pixels {
     }
   }
 }
+
+/** Paints the other way round, about the column x. */
+export class Mirrored extends Pixels {
+  private axis: number
+
+  constructor(p: Pixels, x: number) {
+    super(p.ctx, p.originX, p.originY)
+    this.axis = Math.round(x)
+  }
+
+  override rect(color: string, x: number, y: number, width = 1, height = 1) {
+    width = Math.round(width)
+    super.rect(color, 2 * this.axis - Math.round(x) - width + 1, y, width, height)
+  }
+}

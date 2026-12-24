@@ -35,6 +35,7 @@ export function playtest(doc, start, hour, report) {
         place.textContent = sim.map.regions.get(region).name
       }
       const action = sim.action()
+      const climbs = sim.climbs()
       const line = sim.story?.line(sim.environment)
       const message = line
         ? (line.name ? line.name + ': ' : '') +
@@ -43,7 +44,12 @@ export function playtest(doc, start, hour, report) {
           '  0 · Leave'
         : action
           ? (action.reason ?? 'E · ' + action.label)
-          : ''
+          : climbs
+              .map(({ input, label, reason }) => reason ?? (input === 'up' ? 'W · ' : 'S · ') + label)
+              .join('  ')
+      // The keys climb as well, but a finger needs a button where there is somewhere to go.
+      for (const way of ['up', 'down'])
+        find('climb-' + way).hidden = !climbs.some(({ input }) => input === way)
       if (prompt.value !== message) prompt.value = message
 
       // Measure intervals between actual draws, independent of physics ticks.

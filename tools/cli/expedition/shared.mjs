@@ -1,3 +1,4 @@
+import { doorsFrom } from '../../../lib/world/flights.js'
 import { ProjectError } from '../../problem.mjs'
 
 export function limit(value, name, max) {
@@ -11,7 +12,7 @@ export function interactive(map, options, e) {
   return !!(
     e.label ||
     e.grants?.length ||
-    map.connections(e.id).length ||
+    doorsFrom(map, e.id).length ||
     e.kind === 'pickup' ||
     e.kind === 'checkpoint' ||
     e.data?.hermatic?.dialogue ||

@@ -1,9 +1,10 @@
+import { flightsOf, pointOn, shareFlight } from '../world/flights.ts'
 import { heightAt } from '../world/spatial.ts'
-import type { CompiledWorld, PlacedEntity } from '../world/types.ts'
+import type { CompiledWorld, PlacedEntity, Seat } from '../world/types.ts'
 import type { Appointment, Job, StoryContext, StoryDefinition } from '../story/types.ts'
 import { mix } from './environment.ts'
-import { lengthOf, wayfinder, type Place } from './routes.ts'
-import { seat, type Cast, type Stand } from './stands.ts'
+import { keyOf, lengthOf, wayfinder, type Place } from './routes.ts'
+import { seat, standFor, type Cast, type Stand } from './stands.ts'
 import { HZ, type Player, type Station } from './types.ts'
 import {
   errand,
@@ -86,7 +87,11 @@ interface Person extends Cast {
 export interface Whereabouts extends Position {
   activity?: string
   location?: string
+  /** The furniture they have settled at. */
+  seat?: Seat
 }
+
+const placed = ({ surface, x, climb }: Place): Place => ({ surface, x, ...(climb && { climb }) })
 
 const same = (a: Job['set'], b?: Job['set']) =>
   a.lit === b?.lit && a.hidden === b?.hidden && a.variant === b?.variant
@@ -140,6 +145,11 @@ export function createRoutines(
     return found
   }
 
+  const regionOf = ({ surface }: Place) => map.surfaces.get(surface)!.region
+  const pointAt = ({ surface, x, climb }: Place) =>
+    climb
+      ? pointOn(flightsOf(map).get(climb.link)!, climb)
+      : { x, y: heightAt(map.surfaces.get(surface)!, x) }
   const dayOf = (clock: number) => Math.floor(clock / period)
 
   function weather(clock: number) {
@@ -156,8 +166,8 @@ export function createRoutines(
   function stintAt(person: Person, { clock, context }: Mark): Stint {
     const { own, stands, character } = person
     const plan = appoint(character.id, context)
-    const stand = plan && stands.get(plan.location)
-    if (!plan || !stand) return { start: clock, stand: own }
+    const spot = plan && stands.get(plan.location)
+    if (!plan || !spot) return { start: clock, stand: own }
     const { location, affects } = plan
     let { activity } = plan
     // Nobody lies down in the street, so only a home indoors is slept in.
@@ -165,9 +175,10 @@ export function createRoutines(
       activity === undefined &&
       location === character.home &&
       context.night &&
-      map.regions.get(map.surfaces.get(stand.surface)!.region)!.kind === 'interior'
+      map.regions.get(map.surfaces.get(spot.surface)!.region)!.kind === 'interior'
     )
       activity = 'sleep'
+    const stand = standFor(person, location, activity)!
     return { start: clock, stand, location, activity, job: affects }
   }
 
@@ -235,7 +246,7 @@ export function createRoutines(
         depart = Math.min(stint.start, Math.max(early, last.arrive))
       }
       const here = last?.at(depart) ?? stray ?? { ...stint.stand, dir: stint.stand.dir ?? 1 }
-      const start = { surface: here.surface, x: here.x }
+      const start = placed(here)
       const settled = last && depart >= last.arrive
       const route = ways.route(start, stint.stand, settled) ?? []
       const walk = setOff(map, route, {
@@ -273,31 +284,30 @@ export function createRoutines(
 
   function read(log: Log, clock: number): Whereabouts {
     const outing = outingAt(log, clock)
-    const { activity, location } = outing.stint
-    return { ...outing.at(clock), activity, location }
+    const { activity, location, stand } = outing.stint
+    const seat = clock >= outing.arrive ? stand.seat : undefined
+    return { ...outing.at(clock), activity, location, ...(seat && { seat }) }
   }
 
   function where(person: Person, clock: number): Whereabouts {
     const stray = strays.get(person.actor)
     // Someone held back this very tick is still where they were.
     if (stray && stray.clock >= clock) {
-      const { surface, x, dir } = stray
-      return { surface, x, dir, walking: false }
+      return { ...placed(stray), dir: stray.dir, walking: false }
     }
     return read(logOf(person, clock), clock)
   }
 
   function stray(
     person: Person,
-    { surface, x, dir }: Position,
+    at: Position,
     clock: number,
     deeds: Map<string, Deed>,
     toward?: number,
   ) {
     strays.set(person.actor, {
-      surface,
-      x,
-      dir,
+      ...placed(at),
+      dir: at.dir,
       clock,
       ...(toward !== undefined && toward > clock && { toward }),
       ...(deeds.size && { deeds: [...deeds.values()] }),
@@ -320,7 +330,21 @@ export function createRoutines(
   }
   const deedsAt = (person: Person, clock: number) => done(logOf(person, clock), clock)
 
+  function meetOnFlight(at: Whereabouts, player: Readonly<Player>) {
+    const { climb, surface } = at
+    if (!shareFlight(map, { climb, floor: surface }, { ...player, floor: player.ground })) return false
+    const { x, y } = pointAt(at)
+    return Math.abs(x - player.x) <= near && Math.abs(y - player.y) <= near
+  }
+
   function greets(at: Whereabouts, player: Readonly<Player>) {
+    if (at.climb || player.climb)
+      return (
+        !at.absent &&
+        (at.walking || at.activity !== 'sleep') &&
+        regionOf(at) === player.region &&
+        meetOnFlight(at, player)
+      )
     const surface = map.surfaces.get(at.surface)!
     return (
       !at.absent &&
@@ -359,7 +383,7 @@ export function createRoutines(
             continue
           }
           const next = where(person, to)
-          if (next.walking || next.absent || next.x !== now.x || next.surface !== now.surface) {
+          if (next.walking || next.absent || keyOf(next) !== keyOf(now)) {
             const heading = outingAt(logOf(person, to), to).stint.start
             stray(person, now, to, deedsAt(person, from), heading)
             continue
@@ -376,7 +400,7 @@ export function createRoutines(
     const plan = usual(person, clock)
     const meant = read(plan, clock)
     if (now.walking || now.absent || meant.walking || meant.absent) return
-    if (now.surface !== meant.surface || now.x !== meant.x || now.dir !== meant.dir) return
+    if (keyOf(now) !== keyOf(meant) || now.dir !== meant.dir) return
     if (sameDeeds(deedsAt(person, clock), done(plan, clock))) release(person)
   }
 
@@ -413,7 +437,7 @@ export function createRoutines(
       const held = strays.get(person.actor)
       if (held && !alike(stint, stintNow(person, clock)!)) delete held.toward
       const next = where(person, clock)
-      if (next.surface !== now.surface || next.x !== now.x || !sameDeeds(deeds, deedsAt(person, clock)))
+      if (keyOf(next) !== keyOf(now) || !sameDeeds(deeds, deedsAt(person, clock)))
         stray(person, now, clock, deeds)
     }
     return result
@@ -436,9 +460,10 @@ export function createRoutines(
     pauses: ReadonlyMap<string, number>,
   ) {
     const at = where(person, clock)
-    const { surface: id, x, dir, walking, stop, activity } = at
+    const { surface: id, dir, walking, stop, activity, climb, seat } = at
     if (at.absent) return null
     const surface = map.surfaces.get(id)!
+    const { x, y } = pointAt(at)
     const greeting = (!walking || (pauses.get(person.actor) ?? 0) < manners) && greets(at, player)
     // Nobody starts on the next piece of work before getting there. A load stays in the arms.
     const midway = stop || (walking && greeting)
@@ -446,12 +471,14 @@ export function createRoutines(
       surface: id,
       region: surface.region,
       x,
-      y: heightAt(surface, x),
+      y,
       dir: greeting && player.x !== x ? (player.x > x ? 1 : -1) : dir,
       ...(activity !== undefined && (!midway || activity === 'carry') && { activity }),
       ...(walking && !greeting && { walking }),
       ...(stop && !greeting && { working: stop }),
       ...(greeting && { greeting }),
+      ...(climb && { climb }),
+      ...(seat && { seat }),
     } satisfies Partial<PlacedEntity>
   }
 
@@ -467,9 +494,10 @@ export function createRoutines(
   )
   // One for each activity at each place, however many entries lead there.
   const stations: Station[] = []
-  for (const { actor, character, stands } of people.values())
+  for (const person of people.values()) {
+    const { actor, character } = person
     for (const { location, activity } of character.schedule ?? []) {
-      const stand = stands.get(location)
+      const stand = standFor(person, location, activity)
       if (!stand || activity === undefined) continue
       const { surface: id, x } = stand
       const surface = map.surfaces.get(id)!
@@ -487,6 +515,7 @@ export function createRoutines(
           y: heightAt(surface, x),
         })
     }
+  }
 
   /** What jobs have done to an entity by now. The latest one wins. */
   function changes(id: string, clock: number): Job['set'] | undefined {

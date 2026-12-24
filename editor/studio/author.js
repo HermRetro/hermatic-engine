@@ -75,7 +75,7 @@ export function openAuthor(map, id, key, apply) {
 
   function check() {
     const invalid = body.querySelector(':invalid')
-    const draft = { entities: [{ id, data: { hermatic: { [key]: state.value } } }] }
+    const draft = { regions: [], entities: [{ id, data: { hermatic: { [key]: state.value } } }] }
     const issue = validateAuthored(draft).find((d) => d.severity === 'error')
     const line = issue?.path.match(/dialogue\[(\d+)\]/)
     const prefix = line ? 'Line ' + (Number(line[1]) + 1) + ' · ' : ''

@@ -1,14 +1,15 @@
 import { activities } from '../art/looks.ts'
 import { during } from '../simulation/environment.ts'
 import { createRoutines, type RoutineOptions } from '../simulation/routines.ts'
-import { placeOf } from '../simulation/stands.ts'
+import { placeOf, standFor } from '../simulation/stands.ts'
 import { HZ } from '../simulation/types.ts'
 import { targetsOf, tasksOn } from '../simulation/walks.ts'
 import { createStory } from '../story/index.ts'
 import type { Job, ScheduleEntry, StoryDefinition } from '../story/types.ts'
 import { report } from '../world/diagnostics.ts'
 import { compileWorld } from '../world/index.ts'
-import { beds, depthOf, holderOf } from '../world/traits.ts'
+import { offers } from '../world/furniture.ts'
+import { depthOf, holderOf } from '../world/traits.ts'
 import type { Diagnostic, World } from '../world/types.ts'
 
 const clockTime = (hour: number) => {
@@ -172,8 +173,8 @@ export function validateRoutines(
     for (const { location, activity, at } of entries) {
       const spot = locations.find((place) => place.id === location)?.spot
       const bed = spot && 'entity' in spot ? map.entities.get(spot.entity) : undefined
-      const stand = person.stands.get(location)
-      if (activity === 'sleep' && bed && beds.has(bed.kind) && stand && Math.abs(stand.x - bed.x) > 12)
+      const stand = standFor(person, location, activity)
+      if (activity === 'sleep' && bed && offers(bed, 'sleep') && stand && !stand.seat)
         warn(
           at + '.location',
           'shared-bed',
@@ -194,12 +195,12 @@ export function validateRoutines(
         warn(
           at,
           'unwalkable-schedule',
-          `"${id}" never gets to "${location}" for ${time(start)}. The walk would end at ${time(arrive)}, after leaving for ${next ? `"${next}"` : 'the next place'} at ${time(leave)}. Allow more time at both or bring the places closer.`,
+          `"${id}" never gets to "${location}" for ${time(start)}. The walk there ends at ${time(arrive)}, and the one to ${next ? `"${next}"` : 'the next place'} has to begin at ${time(leave)}. Allow more time at both or bring the places closer.`,
         )
       }
 
-    for (const { location, affects, at } of entries) {
-      const stand = person.stands.get(location)
+    for (const { location, affects, activity, at } of entries) {
+      const stand = standFor(person, location, activity)
       if (!affects || !stand) continue
       const targets = targetsOf(map, affects)
       // Targets on the way here from anywhere the person goes, and those the days really pass.

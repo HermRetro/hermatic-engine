@@ -270,7 +270,7 @@ test('Placement templates author a conversation, reward, gate and wildlife witho
   await button('Stop').tap()
 
   await choose('Passage')
-  await page.getByRole('combobox', { name: 'Destination' }).selectOption('floor')
+  await page.getByRole('combobox', { name: 'Destination' }).selectOption('lamp-room')
   await page.getByRole('combobox', { name: 'Unlock with' }).selectOption('ember')
   await button('Place').click()
   await button('Play here').click()
@@ -302,13 +302,13 @@ test('Placement templates author a conversation, reward, gate and wildlife witho
     to: 'exit1',
     bidirectional: true,
   })
-  assert.equal(saved.entities.find((e) => e.id === 'exit1').surface, 'floor')
+  assert.equal(saved.entities.find((e) => e.id === 'exit1').surface, 'lamp-room')
   assert.deepEqual(errors, [])
 })
 
 test('A full destination leaves both ends of a passage unplaced and the form ready for correction', async (t) => {
   const { url, file, world } = await project(t)
-  world.entities.find((e) => e.id === 'signal').radius = 1000
+  world.entities.find((e) => e.id === 'stairs').radius = 1000
   await writeFile(file, JSON.stringify(world))
   const browser = await chromium.launch()
   t.after(() => browser.close())

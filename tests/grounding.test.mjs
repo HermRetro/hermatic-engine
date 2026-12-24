@@ -186,6 +186,17 @@ const open = {
   bed: [[-18, 17]],
   bench: [[-16, 16]],
   bridge: [[-36, 39]],
+  chair: [[-2, 2]],
+  stool: [[-1, 1]],
+  bunk: [[-18, 17]],
+  cupboard: [[-13, 13]],
+  wardrobe: [[-12, 12]],
+  stove: [[-10, 10]],
+  workbench: [[-21, 20]],
+  loom: [[-17, 17]],
+  desk: [[-17, 3]],
+  piano: [[-19, 18]],
+  sacks: [[0, 0]],
 }
 const free = ['spawn', 'habitat', 'npc', 'wildlife']
 
@@ -198,7 +209,7 @@ test('Every built-in kind and variant meets flat ground, both slopes and a deck 
   ]) {
     const map = slope(rise, style)
     const hill = map.surfaces.get('hill')
-    for (const kind of landmarkKinds.filter((kind) => !free.includes(kind)))
+    for (const kind of landmarkKinds.filter((kind) => !free.includes(kind) && footprint(kind, false)))
       for (const variant of landmarkVariants[kind] ?? [undefined]) {
         if (variant === 'coin') continue
         const name = [variant, kind, 'on', style, 'rising', rise].filter(Boolean).join(' ')

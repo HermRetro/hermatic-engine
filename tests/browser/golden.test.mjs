@@ -14,6 +14,8 @@ import starter from '../../tools/starter/world.json' with { type: 'json' }
 import nell from '../../tools/starter/story.json' with { type: 'json' }
 import route from '../../tools/starter/route.json' with { type: 'json' }
 import { basin, gallery, parade, showcase } from '../support/gallery.mjs'
+import { house, until } from '../support/house.mjs'
+import { chamber, hill, homestead, inn, showroom } from '../support/interiors.mjs'
 import * as living from '../support/meadow.mjs'
 import { market, parade as people, setOff } from '../support/people.mjs'
 import { village } from '../support/waterside.mjs'
@@ -50,6 +52,33 @@ function wetNight(sim) {
   assert.fail('No rain fell at night')
 }
 
+// A room of each material, furnished alike and seen with the land around it.
+const materials = {
+  timber: chamber('timber'),
+  stone: chamber('stone'),
+  plaster: chamber('plaster', { wallpaper: 'sage' }),
+  brick: chamber('brick'),
+  cave: chamber('cave'),
+  ship: chamber('ship'),
+  tree: chamber('tree', {}, { theme: 'forest', backdrop: 'woods' }),
+}
+const rooms = Object.fromEntries(
+  Object.entries(materials).map(([material, world]) => [
+    'room-' + material,
+    { world, region: 'inside', x: -40, y: 0, hour: 18 },
+  ]),
+)
+
+// Halfway up a flight, with the hero on it.
+const halfway = (via) => ({
+  world: house(via),
+  region: 'house',
+  x: 0,
+  y: 0,
+  hour: 18,
+  prepare: (sim) => until(sim, { up: true }, () => sim.player.climb?.at > 0.5),
+})
+
 const first = game({ world: starter, story: nell })
 const scenes = {
   starter: first,
@@ -58,8 +87,8 @@ const scenes = {
   'starter-loft': { ...first, region: 'loft', x: 0, y: 0 },
   grove: game(grove),
   'grove-night': { ...game(grove), hour: 21 },
-  // Everyone at home in bed.
-  'grove-kitchen': { ...game(grove), region: 'kitchen', x: 0, y: 0, hour: 22 },
+  // Everyone at home and on the way up to bed.
+  'grove-kitchen': { ...game(grove), region: 'kitchen', x: 44, y: 0, hour: 22 },
   shore: game(shore),
   'shore-dawn': { ...game(shore), hour: 6 },
   'shore-rain': { ...game(shore), prepare: rainy },
@@ -112,6 +141,31 @@ const scenes = {
     prepare: (sim) => setOff(sim, 21),
     panorama: true,
   },
+  ...rooms,
+  'room-observatory': {
+    world: chamber('stone', { roof: 'dome' }),
+    region: 'inside',
+    x: -40,
+    y: -60,
+    hour: 22,
+  },
+  homestead: { world: homestead(), region: 'inside', x: -20, y: -90, hour: 18 },
+  'homestead-cellar': { world: homestead(), region: 'inside', x: -20, y: 130, hour: 18 },
+  'climb-stairs': halfway('stairs'),
+  'climb-ladder': halfway('ladder'),
+  'climb-lift': halfway('lift'),
+  // Steps up from ground that falls away below them, and a tree with a room inside it.
+  'steps-slope': { world: hill(-30), hour: 13 },
+  'tree-house': {
+    world: chamber('tree', {}, { theme: 'forest', backdrop: 'woods', house: 'tree' }),
+    hour: 20,
+  },
+  furniture: { world: showroom(), region: 'inside', x: 0, y: 0, hour: 11, panorama: true },
+  'furniture-night': { world: showroom(), region: 'inside', x: 0, y: 0, hour: 22, panorama: true },
+  // The same tavern full of guests and with everyone asleep upstairs.
+  'inn-evening': { ...game(inn()), hour: 20 },
+  'inn-asleep': { ...game(inn()), hour: 3 },
+  'inn-inside': { ...game(inn()), region: 'inside', x: -20, y: 0, hour: 20 },
   'meadow-spring': { world: living.meadow(), settings: living, config: meadow, hour: 16 },
   'meadow-summer': {
     world: living.meadow(),
@@ -143,7 +197,7 @@ for (const [name, { world, steps, hour, prepare, settings, ...view }] of Object.
     const sim = steps ? runScenario(map, steps, simulation).sim : createSimulation(map, simulation)
     if (hour !== undefined) sim.setHour(hour)
     prepare?.(sim)
-    const camera = view.panorama ? { region: sim.player.region, x: 0, y: 0 } : {}
+    const camera = view.panorama && !view.region ? { region: sim.player.region, x: 0, y: 0 } : {}
     const png = Buffer.from(await renderFrame(sim, { ...camera, ...view }), 'base64')
     if (update) return writeFileSync(file(name), png)
     assert.ok(existsSync(file(name)), 'No accepted capture for ' + name)

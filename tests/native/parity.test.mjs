@@ -14,6 +14,7 @@ import { compileWorld } from '../../tools/project.mjs'
 import grove from '../../tools/library/templates/grove.json' with { type: 'json' }
 import starter from '../../tools/starter/world.json' with { type: 'json' }
 import { basin, gallery, parade as props, showcase } from '../support/gallery.mjs'
+import { chamber, homestead, inn, showroom } from '../support/interiors.mjs'
 import { ecology, meadow } from '../support/meadow.mjs'
 import { market, parade } from '../support/people.mjs'
 import { village } from '../support/waterside.mjs'
@@ -22,6 +23,13 @@ import { comparePixels, decodePng } from '../support/png.mjs'
 const lib = (part) =>
   JSON.stringify(fileURLToPath(new URL('../../lib/' + part + '/index.js', import.meta.url)))
 const fair = market()
+const tavern = inn()
+const rooms = Object.fromEntries(
+  ['timber', 'stone', 'plaster', 'brick', 'cave', 'ship', 'tree'].map((material) => [
+    'a ' + material + ' room',
+    { world: chamber(material), view: { region: 'inside', x: -40, y: 0 }, hour: 18 },
+  ]),
+)
 const scenes = {
   'a daylit shore': { world: starter },
   'an interior': { world: starter, view: { region: 'loft', x: 0, y: 0 } },
@@ -51,6 +59,29 @@ const scenes = {
     hour: 22,
   },
   'props and furniture': { world: props('ground', 'small'), hour: 13, panorama: true },
+  ...rooms,
+  // It rains at noon there.
+  'rain behind the windows and over a glass dome': {
+    world: chamber('stone', { roof: 'dome' }),
+    view: { region: 'inside', x: -40, y: -60 },
+    hour: 12,
+  },
+  'every piece of furniture': {
+    world: showroom(),
+    view: { region: 'inside', x: 0, y: 0 },
+    panorama: true,
+  },
+  'the upper floors of a house with stairs': {
+    world: homestead(),
+    view: { region: 'inside', x: -20, y: -70 },
+    hour: 18,
+  },
+  'a tavern in the evening': {
+    world: tavern.world,
+    settings: { story: tavern.story },
+    view: { region: 'inside', x: -20, y: 0 },
+    hour: 20,
+  },
   'a snowy meadow': {
     world: meadow('alpine', 'peaks'),
     settings: { ecology },

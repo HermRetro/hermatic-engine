@@ -503,6 +503,10 @@ test('a fire on a floor burns in a pan, and seedlings grow in a box', () => {
   const coals = (cells) => [...cells.values()].includes('#ffc95e')
   assert.ok(coals(drawn('cook', { floored: true })))
   assert.ok(!coals(drawn('cook', { floored: true, hearth: 110 })))
+  // A stove has the pot on its hob, so none stands on the floor.
+  const iron = (cells) => [...cells.values()].includes('#77749a')
+  assert.ok(iron(drawn('cook', { floored: true, hearth: 110 })))
+  assert.ok(!iron(drawn('cook', { floored: true, hearth: 110, hob: true })))
 })
 
 test('a careless look or seed still draws, and speech keeps still while a head nods', () => {

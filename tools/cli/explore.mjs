@@ -1,3 +1,4 @@
+import { doorsFrom } from '../../lib/world/flights.js'
 import { ProjectError } from '../problem.mjs'
 import { answer, runScenario, snapshot } from './scenario.mjs'
 import { cast, whereabouts } from './whereabouts.mjs'
@@ -42,7 +43,7 @@ export function explore(map, target, options) {
         (e.id === target ||
           e.grants?.length ||
           e.kind === 'pickup' ||
-          map.connections(e.id).length ||
+          doorsFrom(map, e.id).length ||
           e.data?.hermatic?.dialogue ||
           Object.hasOwn(options?.behaviors ?? {}, e.kind) ||
           Object.hasOwn(options?.entityBehaviors ?? {}, e.id)),

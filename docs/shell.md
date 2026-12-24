@@ -19,7 +19,8 @@ The shell provides these parts.
 | Prompt     | The nearest action as a button. A locked action has a dashed border and explains itself when tried        |
 | Message    | One line of text that times out or ends when the player turns to another prompt                           |
 | Talk       | The open [story](story.md) conversation with the speaker, the line and its replies, clear of the speaker  |
-| Touch pad  | Left, right and jump buttons on touch devices, and Dive while swimming. A tall page keeps them below      |
+| Climb      | The key that climbs from here and where it leads, or why it does not. Hidden everywhere else              |
+| Touch pad  | Left, right and jump buttons on touch devices, Up and Down at a climb and Dive while swimming             |
 | Pause menu | Escape, Start or the pause button. Shows a hint, carried items, the save status, Resume and New game      |
 | Saves      | Browser storage on each successful action, every 10 seconds, on pause and when the page is hidden         |
 | Sound      | A [soundscape](soundscape.md#games-on-the-shell) of score, weather and footsteps with a remembered toggle |
@@ -79,6 +80,6 @@ main {
 }
 ```
 
-Every part has a stable class for larger changes, such as `.hm-plaque`, `.hm-objective`, `.hm-message`, `.hm-story`, `.hm-action`, `.hm-pad`, `.hm-start` and `.hm-menu`. Add your own elements inside the root for inventory or status displays and update them from `objective` or `onAction`.
+Every part has a stable class for larger changes, such as `.hm-plaque`, `.hm-objective`, `.hm-message`, `.hm-story`, `.hm-action`, `.hm-climb`, `.hm-pad`, `.hm-start` and `.hm-menu`. Add your own elements inside the root for inventory or status displays and update them from `objective` or `onAction`.
 
 A game that needs a different interface can still call [`play`](controls.md) with its own canvas and controls.

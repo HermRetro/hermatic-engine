@@ -21,11 +21,12 @@ const help = {
     'inspect [region|surface|entity]',
     'query <region> --x N --y N [--radius N]',
     'shape <surface> [--profile rolling|terrace|dune|cliff-edge] [--amplitude N] [--wavelength N] [--seed N] [--save]',
+    'furnish <region> [--purpose home|tavern|shop|workshop|kitchen|bedroom|study|storeroom|chapel|ship-cabin] [--density sparse|lived-in|full] [--surface ID] [--seed N] [--save]',
     'simulate [--ticks N]',
     'playtest <route.json>',
     'explore <entity>',
     'day [person] [--hours N,N] [--route route.json]',
-    'capture <new.png> [--route route.json] [--hour N | --hours N,N | --frames N [--every ticks]] [--low] [--phone|--panorama] [--follow person | --region ID --x N --y N]',
+    'capture <new.png> [--route route.json] [--hour N | --hours N,N | --frames N [--every ticks]] [--low] [--phone|--panorama] [--follow person | --region ID --x N --y N | [--region ID] --whole]',
     'benchmark [--seconds N]',
     'profile [--low] [--phone]',
     'edit',
@@ -52,6 +53,9 @@ const parameters = {
   amplitude: string,
   wavelength: string,
   seed: string,
+  purpose: string,
+  density: string,
+  surface: string,
   save: boolean,
   strict: boolean,
   region: string,
@@ -68,6 +72,7 @@ const parameters = {
   follow: string,
   phone: boolean,
   panorama: boolean,
+  whole: boolean,
   ticks: string,
   seconds: string,
   help: boolean,
@@ -130,6 +135,13 @@ export async function main() {
     const maxSlope = hooks.simulation?.movement?.maxSlope
     const { report, world: shaped } = shapeWorld(world, target, { ...values, maxSlope })
     if (values.save) writeMap(file, shaped, world, compileWorld, projectLimit)
+    return { ...report, saved: !!values.save }
+  }
+  if (command === 'furnish') {
+    if (!target) throw Error('Expected furnish <region>')
+    const { furnishWorld } = await import('./furnish.mjs')
+    const { report, world: furnished } = furnishWorld(world, target, { ...values, story: hooks.story })
+    if (values.save) writeMap(file, furnished, world, compileWorld, projectLimit)
     return { ...report, saved: !!values.save }
   }
   const map = compileWorld(world)

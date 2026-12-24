@@ -48,7 +48,7 @@ export function chain(p: Pixels, x: number, top: number, bottom: number, half = 
 
 type Building = (p: Pixels, x: number, y: number, lit: boolean) => void
 
-export function door(p: Pixels, x: number, y: number) {
+export function entry(p: Pixels, x: number, y: number) {
   p.rect(ink, x - 11, y - 36, 22, 36)
   p.rect(wood, x - 8, y - 32, 16, 32)
   for (let i = -7; i < 8; i += 4) p.rect(board, x + i, y - 31, 2, 29)
@@ -56,6 +56,36 @@ export function door(p: Pixels, x: number, y: number) {
   p.rect(ink, x - 8, y - 6, 7, 2)
   p.rect(gold, x + 4, y - 15, 2, 3)
   p.rect(pale, x - 13, y - 2, 26, 2)
+}
+
+/** How high the door of a room is. A grown person walks through with their hat on. */
+export const doorHeight = 45
+/** The door of a room, under an arch of pale stone. */
+export function door(p: Pixels, x: number, y: number) {
+  for (let up = 1; up <= doorHeight; up++) {
+    const rise = up - doorHeight + 16
+    const half = rise > 0 ? Math.round(Math.sqrt(16 * 16 - rise * rise)) : 16
+    p.rect(ink, x - half, y - up, 2 * half + 1)
+    if (up === doorHeight) continue
+    p.rect(up % 9 ? '#ffcc87' : trim, x - half + 1, y - up, 2 * half - 1)
+    if (half < 5 || up > doorHeight - 4) continue
+    p.rect(ink, x - half + 4, y - up, 2 * half - 7)
+    if (half < 7 || up > doorHeight - 5) continue
+    p.rect('#5a3a4d', x - half + 5, y - up, 2 * half - 9)
+    for (let i = -9; i <= 9; i += 6)
+      if (Math.abs(i) < half - 5) {
+        p.rect(wood, x + i - 1, y - up, 3)
+        p.rect(board, x + i - 1, y - up)
+      }
+  }
+  for (const up of [30, 11]) {
+    p.rect(ink, x - 11, y - up, 17, 3)
+    p.rect('#7b5a66', x - 11, y - up, 15)
+  }
+  p.rect(ink, x + 5, y - 22, 5, 6)
+  p.rect(gold, x + 6, y - 21, 3, 3)
+  p.rect(ink, x - 18, y - 2, 37, 2)
+  p.rect(pale, x - 17, y - 2, 35)
 }
 
 /** Shades of one roof covering, from its joints to its sunlit edge. */
@@ -100,7 +130,7 @@ export function roof(p: Pixels, x: number, y: number, half: number, tiles = clay
   for (let i = 0; i <= half; i++) course(p, x, y + i, i, i, tiles)
 }
 
-function porthole(p: Pixels, x: number, y: number, lit: boolean) {
+export function porthole(p: Pixels, x: number, y: number, lit: boolean) {
   const { pane, shine } = glass(lit)
   p.oval(ink, x, y, 8)
   p.oval(pane, x, y, 5)
@@ -119,7 +149,7 @@ function casement(p: Pixels, x: number, y: number, w: number, h: number, lit: bo
   p.rect(wood, left, y - Math.floor(h * 0.6), w, 2)
 }
 
-function chimney(p: Pixels, x: number, y: number, height: number) {
+export function chimney(p: Pixels, x: number, y: number, height: number) {
   p.rect(ink, x - 6, y - height, 12, height)
   p.rect(wood, x - 4, y - height + 2, 8, height)
   p.rect(ink, x - 8, y - height - 2, 16, 5)
@@ -141,7 +171,7 @@ const cottage: Building = (p, x, y, lit) => {
   chimney(p, x + 23, y - 48, 32)
   roof(p, x, y - 85, 41)
   porthole(p, x, y - 57, lit)
-  door(p, x, y)
+  entry(p, x, y)
 }
 
 // Lime plaster between dark timbers, on a sill of field stone.
@@ -182,7 +212,7 @@ const barn: Building = (p, x, y, lit) => {
   }
   casement(p, x, y - 51, 12, 12, lit)
   p.rect(trim, x - 9, y - 49, 19, 2)
-  door(p, x, y)
+  entry(p, x, y)
 }
 
 const gabled: Building = (p, x, y, lit) => {
@@ -211,7 +241,7 @@ const gabled: Building = (p, x, y, lit) => {
   for (let i = 0; i <= 58; i++) course(p, x, y - 108 + i, Math.round(i * 0.52), i, thatch)
   casement(p, x, y - 58, 10, 14, lit)
   p.rect(trim, x - 8, y - 56, 17, 2)
-  door(p, x, y)
+  entry(p, x, y)
 }
 
 /** Three houses on one footing, so any of them stands where another did. */
@@ -242,6 +272,10 @@ export const panes: Record<string, readonly [dx: number, up: number, radius: num
     [0, 64, 26],
     [28, 64, 26],
   ],
+  hollow: [
+    [-18, 45, 24],
+    [11, 59, 24],
+  ],
 }
 
 /** The height of the lowest eave, where a wall ends and a roof begins. */
@@ -253,6 +287,7 @@ export const chimneys: Record<string, readonly [dx: number, up: number]> = {
   barn: [-22, 90],
   gabled: [28, 101],
   tavern: [-30, 128],
+  hollow: [24, 139],
 }
 
 export const tavern: Building = (p, x, y, lit) => {
@@ -280,7 +315,7 @@ export const tavern: Building = (p, x, y, lit) => {
   roof(p, x, y - 112, 13)
   p.rect(ink, x - 9, y - 98, 19, 15)
   casement(p, x, y - 85, 9, 9, lit)
-  door(p, x, y)
+  entry(p, x, y)
   // The sign swings from an iron bracket bolted to the east wall.
   p.rect(ink, x + 47, y - 70, 4, 16)
   p.rect(ink, x + 47, y - 68, 23, 3)
@@ -375,7 +410,8 @@ export function mooring(p: Pixels, x: number, y: number) {
 export function lantern(p: Pixels, x: number, y: number, lit: boolean) {
   const { pane, shine } = glass(lit)
   p.rect(ink, x - 5, y - 2, 11, 2)
-  p.rect(ink, x - 4, y - 12, 9, 11)
+  p.rect(trim, x - 4, y - 2, 9)
+  p.rect(ink, x - 4, y - 12, 9, 10)
   p.rect(pane, x - 3, y - 11, 7, 9)
   p.rect(shine, x - 2, y - 10, 5, 6)
   if (lit) p.rect('#fff5ce', x - 1, y - 8, 3, 4)
@@ -430,7 +466,7 @@ export const tower: Building = (p, x, y, lit) => {
     p.rect('#7e93ab', x - 3, y - 111, 2, 7)
   }
   roof(p, x, y - 137, 17)
-  door(p, x, y)
+  entry(p, x, y)
 }
 
 export function mill(p: Pixels, x: number, y: number) {

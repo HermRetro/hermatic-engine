@@ -8,110 +8,47 @@
       "home": "cot",
       "schedule": [
         {
-          "when": {
-            "hours": [4, 12]
-          },
+          "when": { "hours": [4, 12] },
           "location": "water",
           "activity": "fish",
-          "affects": {
-            "entities": ["porch"],
-            "set": {
-              "lit": false
-            }
-          }
+          "affects": { "entities": ["porch"], "set": { "lit": false } }
         },
+        { "when": { "hours": [12, 17] }, "location": "garden", "activity": "tend" },
         {
-          "when": {
-            "hours": [12, 17]
-          },
-          "location": "garden",
-          "activity": "tend"
-        },
-        {
-          "when": {
-            "hours": [17, 21]
-          },
+          "when": { "hours": [17, 21] },
           "location": "cottage",
           "activity": "mend",
-          "affects": {
-            "entities": ["porch"],
-            "set": {
-              "lit": true
-            }
-          }
+          "affects": { "entities": ["porch"], "set": { "lit": true } }
         },
-        {
-          "location": "cot",
-          "activity": "sleep"
-        }
+        { "when": { "hours": [21, 22.5] }, "location": "table", "activity": "sit" },
+        { "location": "cot", "activity": "sleep" }
       ],
       "barks": [
-        {
-          "text": "They bite best before noon.",
-          "when": {
-            "hours": [6, 12]
-          }
-        },
-        {
-          "text": "Daisies do not mind the salt.",
-          "when": {
-            "hours": [13, 17]
-          }
-        }
+        { "text": "They bite best before noon.", "when": { "hours": [6, 12] } },
+        { "text": "Daisies do not mind the salt.", "when": { "hours": [13, 17] } }
       ]
     }
   ],
   "locations": [
-    {
-      "id": "water",
-      "spot": {
-        "surface": "shore",
-        "x": 606
-      }
-    },
-    {
-      "id": "garden",
-      "spot": {
-        "surface": "shore",
-        "x": 128
-      }
-    },
-    {
-      "id": "cottage",
-      "spot": {
-        "surface": "shore",
-        "x": 552
-      }
-    },
-    {
-      "id": "cot",
-      "spot": {
-        "entity": "cot"
-      }
-    }
+    { "id": "water", "spot": { "surface": "shore", "x": 606 } },
+    { "id": "garden", "spot": { "surface": "shore", "x": 128 } },
+    { "id": "cottage", "spot": { "surface": "shore", "x": 552 } },
+    { "id": "cot", "spot": { "entity": "cot" } },
+    { "id": "table", "spot": { "entity": "floor/chair-1" } }
   ],
   "dialogues": [
     {
       "id": "morning",
       "label": "Talk to Nell",
-      "when": {
-        "hours": [4, 17]
-      },
+      "when": { "hours": [4, 17] },
       "nodes": [
         {
           "id": "lens",
           "speaker": "nell",
           "text": "I keep the light, or I would if I had not dropped the lens. It is down by the landing, winking at me.",
           "choices": [
-            {
-              "id": "where",
-              "label": "I will bring it up.",
-              "next": "thanks"
-            },
-            {
-              "id": "bye",
-              "label": "Good luck."
-            }
+            { "id": "where", "label": "I will bring it up.", "next": "thanks" },
+            { "id": "bye", "label": "Good luck." }
           ]
         },
         {

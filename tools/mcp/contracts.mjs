@@ -28,11 +28,12 @@ export function bounded(doc) {
 
 const id = z.string().min(1)
 const ticks = z.int().min(1).max(432000)
-const key = z.enum(['left', 'right', 'jump', 'held', 'use', 'down'])
+const key = z.enum(['left', 'right', 'jump', 'held', 'use', 'up', 'down'])
 export const steps = z
   .array(
     z.union([
       z.strictObject({ walk: id }),
+      z.strictObject({ climb: id }),
       z.strictObject({ use: id }),
       z.strictObject({ locked: id }),
       z.strictObject({ choose: id }),

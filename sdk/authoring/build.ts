@@ -55,7 +55,10 @@ export interface Mount {
   on?: string
 }
 
-export type HeroPose = 'idle' | 'run' | 'jump' | 'fall' | 'land' | 'reach' | 'swim'
+/** How long the player rests here: some hours, or until an hour of the day. */
+export type Rest = { hours: number } | { until: number }
+
+export type HeroPose = 'idle' | 'run' | 'jump' | 'fall' | 'land' | 'reach' | 'swim' | 'climb'
 
 export interface HeroArt {
   /** A missing pose shows `idle`. */
@@ -74,6 +77,8 @@ export interface AuthoredData {
   /** What the entity looks like and says. The first one that holds wins. */
   states?: StateEntry[]
   mount?: Mount
+  /** Offers the player a rest, which passes the time. */
+  rest?: Rest
   /** How a person is built and dressed. */
   look?: LookChoice
   /** The player's art, on the spawn entity. */

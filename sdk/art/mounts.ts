@@ -6,6 +6,7 @@ import { trace } from './outline.ts'
 import { overhead } from './pillars.ts'
 import type { Pixels } from './pixels.ts'
 import { groundFor } from './support.ts'
+import { isWindow } from './windows.ts'
 
 /** What a mount draws to hold its art, in world pixels. */
 export interface Fixing {
@@ -18,7 +19,23 @@ export interface Fixing {
   beams: { x: number; y: number; width: number; struts?: boolean }[]
 }
 
-export const mountOf = (entity: PlacedEntity) => authored(entity)?.mount
+/** Where things that hang go when a world only says which room they are in. */
+const usual: Record<string, Mount> = {
+  shelf: { as: 'wall', lift: 40 },
+  mirror: { as: 'wall', lift: 22 },
+  painting: { as: 'wall', lift: 36 },
+  'coat-hooks': { as: 'wall', lift: 26 },
+  window: { as: 'wall', lift: 26 },
+  'tall-window': { as: 'wall', lift: 16 },
+  'round-window': { as: 'wall', lift: 36 },
+  porthole: { as: 'wall', lift: 34 },
+  skylight: { as: 'hang', lift: Infinity },
+  'hanging-herbs': { as: 'hang', lift: 62 },
+  'hanging-pots': { as: 'hang', lift: 62 },
+  'washing-line': { as: 'hang', lift: 56 },
+}
+export const mountOf = (entity: PlacedEntity): Mount | undefined =>
+  authored(entity)?.mount ?? (Object.hasOwn(usual, entity.kind) ? usual[entity.kind] : undefined)
 
 const reach = 96
 const tall = 192
@@ -125,7 +142,8 @@ export function hold(
     return { level, mount: fixing }
   }
 
-  const level = base - lift
+  let level = base - lift
+  if (isWindow(actor.kind)) return pane(map, actor, base, lift, fixing)
   if (as === 'wall') {
     const backed = holder
       ? !holder.shape || holder.shape.at(x - holder.x, holder.level - level + 3)
@@ -147,11 +165,15 @@ export function hold(
       fixing.beams.push({ x: x + start, y: top - 5, width: end - start + 1 })
       for (const dx of points)
         fixing.chains.push({ x: x + dx, top: top - 1, bottom: level - shape.top(dx) })
-    } else fixing.beams.push({ x: x + left - 2, y: level, width: width + 4, struts: true })
+    } else if (!nailed.has(actor.kind))
+      fixing.beams.push({ x: x + left - 2, y: level, width: width + 4, struts: true })
     return { level, mount: fixing }
   }
 
   const points = hooks(left, right)
+  // A room too low for the usual height lifts it up under its beams.
+  const beam = authored(actor)?.mount ? undefined : ceiling(map, actor, base - 20)
+  if (beam !== undefined) level = Math.max(level, beam + shape.height + 6)
   const chains = points.map((dx) => {
     const bottom = level - shape.top(dx)
     let top = overhead(map, map.regions.get(actor.region)!, x + dx, bottom)
@@ -180,7 +202,19 @@ export function hold(
   return { level, mount: fixing }
 }
 
+const ceiling = (map: CompiledWorld, actor: PlacedEntity, from: number) =>
+  overhead(map, map.regions.get(actor.region)!, Math.round(actor.x), from)
+
+// A window is part of its wall. A skylight sits right under the roof.
+function pane(map: CompiledWorld, actor: PlacedEntity, base: number, lift: number, fixing: Fixing) {
+  const roof = actor.kind === 'skylight' ? ceiling(map, actor, base - 20) : undefined
+  if (roof !== undefined) return { level: roof + 18, mount: fixing }
+  return { level: base - (Number.isFinite(lift) ? lift : 60), mount: fixing }
+}
+
 const suspended = new Set(['lantern', 'lamp', 'sign'])
+// These bring a nail, hooks or brackets of their own.
+const nailed = new Set(['shelf', 'mirror', 'painting', 'coat-hooks'])
 // Narrow art hangs from its middle and wide art from both ends.
 const hooks = (left: number, right: number) => (right - left < 16 ? [0] : [left + 3, right - 3])
 

@@ -7,8 +7,8 @@ const keys = new Map([
   ['ArrowRight', 'right'],
   ['KeyD', 'right'],
   ['Space', 'jump'],
-  ['ArrowUp', 'jump'],
-  ['KeyW', 'jump'],
+  ['ArrowUp', 'up'],
+  ['KeyW', 'up'],
   ['ArrowDown', 'down'],
   ['KeyS', 'down'],
   ['KeyE', 'use'],
@@ -16,7 +16,13 @@ const keys = new Map([
 ])
 
 // Track each touch/key separately so lifting one finger cannot release another.
-export function controls(root: HTMLElement, signal: AbortSignal, options?: false | GamepadOptions) {
+// The up keys jump as well, wherever `climbs` finds nothing to climb.
+export function controls(
+  root: HTMLElement,
+  signal: AbortSignal,
+  options?: false | GamepadOptions,
+  climbs: () => boolean = () => false,
+) {
   const pad = options === false ? undefined : gamepad(signal, options)
   let focused = true
   const held = new Map<string | number, string>()
@@ -97,8 +103,10 @@ export function controls(root: HTMLElement, signal: AbortSignal, options?: false
   function read() {
     input.left = active('left') || taps.has('left')
     input.right = active('right') || taps.has('right')
-    input.jump = taps.has('jump')
-    input.held = active('jump')
+    const jumps = !climbs()
+    input.jump = taps.has('jump') || (jumps && taps.has('up'))
+    input.held = active('jump') || (jumps && active('up'))
+    input.up = active('up') || taps.has('up')
     input.down = active('down') || taps.has('down')
     input.use = taps.has('use')
     taps.clear()

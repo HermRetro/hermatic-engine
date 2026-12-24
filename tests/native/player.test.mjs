@@ -9,6 +9,7 @@ import { exportNative } from '../../tools/native/export.mjs'
 import { probeNative } from '../../tools/native/probe.mjs'
 import { compileWorld } from '../../tools/project.mjs'
 import { createSimulation } from '../../lib/simulation/index.js'
+import { chamber } from '../support/interiors.mjs'
 import story from '../../tools/starter/story.json' with { type: 'json' }
 import world from '../../tools/starter/world.json' with { type: 'json' }
 
@@ -129,6 +130,50 @@ test('The native player holds a conversation with up, down and the use key', asy
   ])
   assert.equal(result.checkpoints[5].player.x, result.checkpoints[2].player.x)
   assert.ok(result.checkpoints[9].player.x > result.checkpoints[8].player.x)
+})
+
+test('The native player goes through a door into a room and climbs its stairs', async (t) => {
+  const root = fixture(t)
+  const house = chamber('stone')
+  house.regions[1].bounds.top = -140
+  house.surfaces.push({
+    id: 'loft',
+    region: 'inside',
+    points: [
+      [0, 96],
+      [400, 96],
+    ],
+  })
+  house.entities = house.entities.filter(({ surface, x }) => surface !== 'floor' || x < 170)
+  house.entities.push(
+    { id: 'foot', surface: 'floor', x: 330, kind: 'spawn' },
+    { id: 'head', surface: 'loft', x: 240, kind: 'spawn' },
+  )
+  house.links.push({ id: 'flight', from: 'foot', to: 'head', bidirectional: true, via: 'stairs' })
+  house.entities.find(({ id }) => id === 'start').x = 240
+  house.links[0].to = 'foot'
+  const { entry } = await exportNative({ root, id: 'house', world: house })
+  const input = join(root, 'replay.json')
+  writeFileSync(
+    input,
+    JSON.stringify([
+      { frames: 10 },
+      { frames: 1, keys: 32 },
+      { frames: 70 },
+      { frames: 40, keys: 8 },
+      { frames: 10 },
+      { frames: 240, keys: 8 },
+    ]),
+  )
+  const png = join(root, 'capture.png')
+  const { checkpoints } = JSON.parse(
+    execFileSync(join(root, 'dist', entry), ['--replay', input, '--capture', png], { cwd: root }),
+  )
+  const places = checkpoints.map(({ player }) => player)
+  assert.deepEqual([places[2].region, places[2].ground], ['inside', 'floor'])
+  assert.equal(places[3].climb.link, 'flight')
+  assert.deepEqual(places[4].climb, places[3].climb, 'Letting go stops on the stairs')
+  assert.deepEqual([places[5].ground, places[5].climb], ['loft', null])
 })
 
 test('Custom native scripts draw layered art and call the Rust traversal kernel', async (t) => {

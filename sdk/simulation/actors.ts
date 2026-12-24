@@ -2,6 +2,7 @@ import { depthOf } from '../world/traits.ts'
 import { defaultRadius, heightAt } from '../world/spatial.ts'
 import type { Bounds, CompiledWorld, PlacedEntity } from '../world/types.ts'
 import { mix } from './environment.ts'
+import { readClimb } from './save.ts'
 import type { Routines, Stray } from './routines.ts'
 import { HZ, type Player } from './types.ts'
 
@@ -58,12 +59,17 @@ function valid(condition: unknown, field: string): asserts condition {
 const count = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0
 const record = (value: unknown) => !!value && typeof value === 'object' && !Array.isArray(value)
 
-function readStray(data: Stray, clock: number): Stray {
+function readStray(map: CompiledWorld, data: Stray, clock: number): Stray | null {
   valid(record(data), 'strays')
   const { surface, x, dir, toward, deeds } = data
   valid(typeof surface === 'string' && Number.isFinite(x) && (dir === 1 || dir === -1), 'strays')
   valid(count(data.clock) && data.clock <= clock && (toward === undefined || count(toward)), 'strays')
   valid(deeds === undefined || Array.isArray(deeds), 'strays.deeds')
+  valid(data.climb === undefined || record(data.climb), 'strays.climb')
+  const region = map.surfaces.get(surface)?.region ?? ''
+  const climb = data.climb && readClimb(map, region, data.climb)
+  // Someone whose stairs were edited away is back on their plan.
+  if (climb === null) return null
   const done = deeds?.map(({ id, clock: at, set }) => {
     valid(
       typeof id === 'string' && Number.isSafeInteger(at) && at <= clock && record(set),
@@ -85,6 +91,7 @@ function readStray(data: Stray, clock: number): Stray {
     x,
     dir,
     clock: data.clock,
+    ...(climb && { climb }),
     ...(toward !== undefined && { toward }),
     ...(done && { deeds: done }),
   }
@@ -106,10 +113,12 @@ export function readActors(map: CompiledWorld, data: unknown, tick: number, cloc
   }
   valid(record(away), 'strays')
   for (const [id, saved] of Object.entries(away)) {
-    const stray = readStray(saved, clock)
+    const stray = readStray(map, saved, clock)
+    if (!stray) continue
     const points = map.surfaces.get(stray.surface)?.points
     // Someone whose ground was edited away is back on their plan.
-    if (points && stray.x >= points[0][0] && stray.x <= points.at(-1)![0]) strays.set(id, stray)
+    if (points && (stray.climb || (stray.x >= points[0][0] && stray.x <= points.at(-1)![0])))
+      strays.set(id, stray)
   }
   return { pauses, strays, speaker: speaker !== null && map.entities.has(speaker) ? speaker : null }
 }

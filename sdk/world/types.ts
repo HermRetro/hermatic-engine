@@ -1,5 +1,6 @@
 import type { ArtRecipe } from '../atelier/types.ts'
 import type { PixelSprite } from '../authoring/build.ts'
+import type { Use } from './furniture.ts'
 
 export interface World {
   $schema?: string
@@ -45,6 +46,19 @@ export interface Region {
   theme?: string
   /** Scenery behind the terrain. An outdoor region defaults to `lake`, an interior to `cabin`. */
   backdrop?: 'lake' | 'ocean' | 'woods' | 'peaks' | 'dunes' | 'cabin' | 'cave'
+  /** Draws an interior as a building cut open. Without it, the plain wall of the backdrop. */
+  room?: Room
+}
+
+/** The shell of an interior. Its floors are the region's own surfaces. */
+export interface Room {
+  material: 'timber' | 'stone' | 'plaster' | 'brick' | 'cave' | 'ship' | 'tree'
+  roof?: 'gable' | 'flat' | 'dome' | 'none'
+  /** Where a chimney leaves the roof, as an x in the region. */
+  chimney?: number
+  wallpaper?: string
+  /** Dug into the earth, with no daylight. */
+  cellar?: boolean
 }
 
 export interface Surface {
@@ -80,6 +94,11 @@ export interface Link {
   from: string
   to: string
   bidirectional?: boolean
+  /**
+   * How a person gets from one end to the other. All but a door are climbed in place when they
+   * join two floors of one region. Without it the link is used with a prompt.
+   */
+  via?: 'stairs' | 'steps' | 'ladder' | 'rope' | 'vine' | 'door' | 'lift'
 }
 
 /** What a state changes. The entity stays where it is and the ground under it never moves. */
@@ -94,6 +113,23 @@ export interface EntityState {
   label?: string
 }
 
+/** A place part of the way along a climb. */
+export interface Climbing {
+  /** The link being climbed. */
+  link: string
+  /** How far up it, from 0 at the lower end to 1 at the upper. */
+  at: number
+}
+
+/** What a person sits or lies on, cooks at or serves behind. */
+export interface Seat {
+  /** The entity of the piece. */
+  on: string
+  use: Use
+  /** Height of the seat, the mattress or the counter there. */
+  y: number
+}
+
 export interface PlacedEntity extends Entity {
   /** The authored state that holds now. */
   state?: EntityState
@@ -106,6 +142,10 @@ export interface PlacedEntity extends Entity {
   working?: boolean
   /** Has turned to the player nearby. */
   greeting?: boolean
+  /** On a flight of stairs, a ladder or a lift. */
+  climb?: Climbing
+  /** Has taken a place at a piece of furniture. */
+  seat?: Seat
   region: string
   y: number
 }

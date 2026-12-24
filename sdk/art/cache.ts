@@ -48,10 +48,11 @@ export class ArtCache {
   private capacity = 0
   private columns = 0
 
-  begin(width: number, height: number, high: boolean, interior: boolean, dx: number) {
+  /** `rooms` counts the sets of wall tiles in a frame, and `open` says whether it shows any distance. */
+  begin(width: number, height: number, high: boolean, rooms: number, open: boolean, dx: number) {
     this.columns = Math.ceil(width / TILE) + 1
     const terrainRows = Math.ceil(height / TILE) + 1
-    const layers = interior ? terrainRows : high ? 4 : 3
+    const layers = rooms * terrainRows + (open ? (high ? 4 : 3) : 0)
     this.capacity = this.columns * (layers + terrainRows)
     while (this.strips.size > this.capacity) this.strips.delete(this.strips.keys().next().value!)
     this.direction = Math.abs(dx) <= 8 ? Math.sign(dx) : 0

@@ -1,5 +1,6 @@
 import { Gallery } from '../../../lib/art/kinds.js'
 import { palettes } from '../../../lib/art/palette.js'
+import { isEarth } from '../../../lib/art/plans.js'
 import { Setting } from '../../../lib/art/setting.js'
 import { bearings, footprint, groundFor, inspectSupport } from '../../../lib/art/support.js'
 import { heightAt } from '../../../lib/world/index.js'
@@ -170,7 +171,7 @@ function checkBlocks(map, report) {
 function buriedIn(map, e) {
   const box = { left: e.x, right: e.x, top: map.regions.get(e.region).bounds.top, bottom: e.y - 8 }
   for (const s of map.surfacesIn(e.region, box))
-    if (!spans(s) && s.id !== e.surface) return { id: s.id, depth: e.y - heightAt(s, e.x) }
+    if (s.id !== e.surface && isEarth(map, s)) return { id: s.id, depth: e.y - heightAt(s, e.x) }
   const base = footprint(e.kind, indoors(map.regions.get(e.region)), e.state?.variant) ?? [0, 0]
   const feet = { left: e.x + base[0] + 2, right: e.x + base[1] - 2, top: e.y - 6, bottom: e.y - 6 }
   if (feet.left > feet.right) feet.left = feet.right = e.x

@@ -4,6 +4,7 @@ import type { Bounds, CompiledWorld, Region, Surface, Volume } from '../world/ty
 import { chain, ink, strut, trim, wood } from './buildings.ts'
 import type { Palette } from './palette.ts'
 import type { Pixels } from './pixels.ts'
+import { ceilingOf, isEarth, isFloor, planOf } from './plans.ts'
 
 /** One upright under a deck, a stone walk or a block, or a chain above a block. */
 export interface Pillar {
@@ -41,11 +42,16 @@ export function overhead(map: CompiledWorld, region: Region, x: number, from: nu
   const consider = (y: number) => {
     if (y <= from && y >= from - longest && !(nearest! >= y)) nearest = y
   }
+  const plan = planOf(map, region)
   for (const surface of map.surfacesIn(id, view))
-    if (spans(surface)) consider(Math.round(heightAt(surface, x)) + (surface.style === 'deck' ? 9 : 12))
+    if (spans(surface) && !(plan && isFloor(plan, surface)))
+      consider(Math.round(heightAt(surface, x)) + (surface.style === 'deck' ? 9 : 12))
   for (const { kind, bounds } of map.volumesIn(id, view))
     if (kind === 'solid') consider(Math.round(bounds.bottom))
-  if (kind === 'interior') {
+  if (plan) {
+    const beam = ceilingOf(plan, x, from)
+    if (beam !== undefined && beam <= from && !(nearest! >= beam)) nearest = beam
+  } else if (kind === 'interior') {
     // The beams of a room or the vault of a cave, above its painted floor.
     consider(Math.round(bounds.bottom - 70) - (backdrop === 'cave' ? 150 : 136))
     if (nearest === undefined) consider(Math.round(bounds.top))
@@ -55,7 +61,6 @@ export function overhead(map: CompiledWorld, region: Region, x: number, from: nu
 
 const spacing = { deck: 62, stone: 74 }
 const thickness = { deck: 8, stone: 10 }
-const land = (surface: Surface) => !spans(surface)
 
 // How far an arch or a brace can reach along a walk before a step takes the walk away from it.
 function level(surface: Surface, x: number, side: number, reach: number) {
@@ -93,8 +98,8 @@ export class Undercroft {
     return floor
   }
 
-  // Whether land or a block stands at a point, or rises past it.
-  private banked(x: number, y: number) {
+  /** Whether land or a block stands at a point, or rises past it. */
+  banked(x: number, y: number) {
     return this.buried(x, y) || this.solids({ left: x, right: x, top: y, bottom: y }).length > 0
   }
 
@@ -103,8 +108,9 @@ export class Undercroft {
     const { id, bounds } = this.region
     const found: Supports = { pillars: [], braces: [] }
     const view = { left: left - 40, right: right + 40, top: bounds.top, bottom }
+    const plan = planOf(this.map, this.region)
     for (const surface of this.map.surfacesIn(id, view))
-      if (spans(surface)) this.span(surface, view, found)
+      if (spans(surface) && !(plan && isFloor(plan, surface))) this.span(surface, view, found)
     for (const volume of this.solids(view)) this.block(volume, view, found)
     return found
   }
@@ -187,7 +193,9 @@ export class Undercroft {
   // Whether the land reaches up to a point.
   private buried(x: number, y: number) {
     const { bounds, id } = this.region
-    return this.map.surfacesIn(id, { left: x, right: x, top: bounds.top, bottom: y }).some(land)
+    return this.map
+      .surfacesIn(id, { left: x, right: x, top: bounds.top, bottom: y })
+      .some((surface) => isEarth(this.map, surface))
   }
 
   private block(volume: Volume, view: Bounds, found: Supports) {
