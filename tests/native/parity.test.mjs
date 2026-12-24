@@ -92,8 +92,8 @@ const scenes = {
 }
 
 // The same renderer runs on both hosts. Only rounding may differ, by a step for each translucent layer.
-// Daylight stays within one or two. Where many lamps overlap at night it adds up to 4 on x86 and 5 on ARM.
-const rounding = 6
+// Daylight stays within one or two. Where many lamps overlap at night it adds up to 4 on x64 and 5 on ARM.
+const rounding = process.arch === 'x64' ? 4 : 6
 for (const [name, { world, hour, view, panorama, settings, config, days = 0 }] of Object.entries(
   scenes,
 )) {

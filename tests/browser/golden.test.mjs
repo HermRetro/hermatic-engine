@@ -27,6 +27,8 @@ import { comparePixels, decodePng } from '../support/png.mjs'
 // Rendered art is part of the engine's contract. Review a changed capture, then
 // accept it with HERMATIC_UPDATE_GOLDEN=1 node --test tests/browser/golden.test.mjs
 const update = !!process.env.HERMATIC_UPDATE_GOLDEN
+// The accepted captures come from an x64 machine. ARM rounds a stack of translucent layers up to 3 steps away.
+const rounding = process.arch === 'x64' ? 2 : 4
 const file = (name, kind = '') =>
   fileURLToPath(new URL('../golden/' + name + kind + '.png', import.meta.url))
 // A game as it ships, its people living the days of its story.
@@ -259,7 +261,11 @@ for (const [name, { world, steps, hour, prepare, settings, ...view }] of Object.
     const png = Buffer.from(await renderFrame(sim, { ...camera, ...view }), 'base64')
     if (update) return writeFileSync(file(name), png)
     assert.ok(existsSync(file(name)), 'No accepted capture for ' + name)
-    const { different, worst } = comparePixels(decodePng(png), decodePng(readFileSync(file(name))), 2)
+    const { different, worst } = comparePixels(
+      decodePng(png),
+      decodePng(readFileSync(file(name))),
+      rounding,
+    )
     if (different) writeFileSync(file(name, '.actual'), png)
     else rmSync(file(name, '.actual'), { force: true })
     assert.equal(
