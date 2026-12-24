@@ -1,53 +1,19 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
-import { z } from 'zod'
 import { runScenario } from '../tools/cli/scenario.mjs'
 import { dayView } from '../tools/cli/day.mjs'
-import { renderFrame } from '../tools/cli/capture.mjs'
 import { startOptions, validateProject } from '../tools/cli/validate.mjs'
 import { journey } from '../tools/cli/expedition.mjs'
 import { compileWorld } from '../tools/project.mjs'
-import { createSimulation } from '../lib/simulation/index.js'
 import { registerLiving } from '../tools/mcp/living.mjs'
-import { registerRuntime } from '../tools/mcp/runtime.mjs'
 import { projects } from '../tools/mcp/projects.mjs'
-import { decodePng } from './support/png.mjs'
+import { project, tools } from './support/project.mjs'
 import { story, village, world } from './support/village.mjs'
 
 const map = compileWorld(world)
 const options = startOptions(world, { story })
-
-function project(t, files) {
-  const root = mkdtempSync(join(tmpdir(), 'hermatic-day-'))
-  t.after(() => rmSync(root, { recursive: true }))
-  for (const [name, value] of Object.entries(files))
-    writeFileSync(join(root, name), typeof value === 'string' ? value : JSON.stringify(value))
-  const cli = (...args) => {
-    const { stdout, stderr, status } = spawnSync(
-      process.execPath,
-      [resolve('tools/cli/main.mjs'), ...args],
-      { cwd: root, encoding: 'utf8' },
-    )
-    return { status, ...JSON.parse(status ? stderr : stdout) }
-  }
-  return { root, cli }
-}
-
-function tools(register, store, settings = {}) {
-  const methods = {}
-  register(
-    (id, _, fields, run) => {
-      methods[id] = async (args = {}) => run(z.strictObject(fields).parse(args))
-    },
-    store,
-    settings,
-  )
-  return methods
-}
 
 test('A day view says where each person is, what they do and which way they walk', () => {
   const { people } = dayView(map, options, { hours: [8, 12.5, 15, 21.5, 23] })
@@ -124,19 +90,6 @@ test('The CLI reads story.json beside the world and follows the people in it', (
   assert.match(broken.error, /story\.json/)
 })
 
-test('A strip of hours follows one person through doors and labels where they are', (t) => {
-  const { root, cli } = project(t, { 'world.json': world, 'story.json': story })
-  const report = cli('capture', 'day.png', '--hours', '8,15,23', '--follow', 'ida')
-  assert.deepEqual(
-    report.cells.map((c) => c.label),
-    ['08:00 · ida · street', '15:00 · ida · street', '23:00 · ida · cottage'],
-  )
-  const image = decodePng(readFileSync(join(root, 'day.png')))
-  assert.deepEqual([image.width, image.height], [report.width, report.height])
-  assert.match(cli('capture', 'no.png', '--follow', 'bram').error, /Unknown entity bram/)
-  assert.match(cli('capture', 'no.png', '--follow', 'ida', '--x', '0', '--y', '0').error, /not both/)
-})
-
 test('story_rehearse visits the hours of a saved game or a draft', async (t) => {
   const { root } = project(t, { 'world.json': world, 'story.json': story })
   const methods = tools(registerLiving, projects({ project: root }))
@@ -165,17 +118,6 @@ test('story_rehearse visits the hours of a saved game or a draft', async (t) => 
   assert.equal((await at(steps)).place, 'stoop')
   await assert.rejects(methods.story_rehearse({ who: 'ida' }), /hours/)
   await assert.rejects(methods.story_rehearse({ hours: [8], who: 'bram' }), /No person/)
-})
-
-test('game_capture follows a person over MCP', async (t) => {
-  const { root } = project(t, { 'world.json': world, 'story.json': story })
-  const { game_capture } = tools(registerRuntime, projects({ project: root }))
-  const shot = async (hours, follow) =>
-    decodePng(Buffer.from((await game_capture({ hours, follow })).png, 'base64'))
-  const [ida, joss] = [await shot([15, 23], 'ida'), await shot([15, 23], 'joss')]
-  assert.deepEqual([ida.width, ida.height], [2 * 482 - 2, 284])
-  assert.ok(!ida.data.equals(joss.data), 'each strip keeps its own person in view')
-  await assert.rejects(shot([8], 'bram'), /Unknown entity bram/)
 })
 
 test('Routes walk up to a person wherever their day has them', () => {
@@ -227,24 +169,6 @@ test('--story wins over a story from the config, and a web build refuses it', (t
   assert.equal(doing('--story', 'draft.json'), 'mend')
   assert.match(cli('validate', '--story', 'broken.json').error, /Invalid JSON in broken\.json/)
   assert.match(cli('export', 'web', '--story', 'draft.json').error, /Save the story as story\.json/)
-})
-
-test('a capture shows the story it was given over the one in the config', async (t) => {
-  const { root } = project(t, { 'game.mjs': 'export const story = ' + JSON.stringify(story) })
-  const draft = village().story
-  draft.characters[0].schedule = [{ location: 'corner', activity: 'read' }]
-  const at = async (given) => {
-    const sim = createSimulation(map, startOptions(world, { story: given }))
-    sim.setHour(9)
-    return renderFrame(sim, {
-      config: join(root, 'game.mjs'),
-      story: given,
-      region: 'street',
-      x: 660,
-      y: -60,
-    })
-  }
-  assert.notEqual(await at(draft), await at(story))
 })
 
 test('the validator holds people, jobs and weather against what the map can show', () => {

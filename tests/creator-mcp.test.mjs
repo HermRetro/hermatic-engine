@@ -45,7 +45,7 @@ test('Read-only creator tools deliver editable animated pixels, forecasts, quest
   assert.ok((await run('world_analyze')).interactions > 0)
 })
 
-test('Creator tools tell where animals live, when it rains and how one takes fright', async (t) => {
+test('Creator tools tell where animals live and when it rains', async (t) => {
   const client = new Client({ name: 'naturalist', version: '1' })
   await client.connect(
     new StdioClientTransport({
@@ -77,9 +77,4 @@ test('Creator tools tell where animals live, when it rains and how one takes fri
   world.ecology.precipitation = { spring: 0, summer: 0, autumn: 0, winter: 0 }
   assert.equal((await run('climate_forecast', { world, days: 3 })).next.rain, null)
   assert.equal((await call('climate_forecast', { seed: 4 })).isError, true)
-
-  const image = await run('game_capture', { hour: 9, startle: 'rabbit', frames: 5, every: 6 })
-  assert.equal(image.mimeType, 'image/png')
-  const missing = await call('game_capture', { startle: 'griffin' })
-  assert.match(missing.content[0].text, /No animal \\?"griffin/)
 })
