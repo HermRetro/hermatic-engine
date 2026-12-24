@@ -1,3 +1,5 @@
+import { buffer, type Canvas } from './cache.ts'
+
 export interface Palette {
   sky: string
   haze: string
@@ -19,10 +21,10 @@ export interface Palette {
 const coast: Palette = {
   sky: '#539dd0',
   haze: '#ffe7ad',
-  far: '#a6bfbe',
-  ridge: '#759fb1',
-  shadow: '#5986a0',
-  shore: '#36617c',
+  far: '#7fa3b0',
+  ridge: '#6793ab',
+  shadow: '#477392',
+  shore: '#244a69',
   sea: '#288fa3',
   foam: '#9ce7ce',
   leaf: '#194c52',
@@ -31,7 +33,7 @@ const coast: Palette = {
   sunlit: '#f3e87a',
   stone: '#735360',
   soil: '#493752',
-  deep: '#25243f',
+  deep: '#191a35',
 }
 
 export const palettes = {
@@ -40,10 +42,10 @@ export const palettes = {
     ...coast,
     sky: '#4d9b9a',
     haze: '#f8e8a5',
-    far: '#99b997',
-    ridge: '#639f90',
-    shadow: '#4d8380',
-    shore: '#295a64',
+    far: '#7ba694',
+    ridge: '#558d84',
+    shadow: '#386e70',
+    shore: '#1d4854',
     sea: '#226775',
     leaf: '#18474a',
     moss: '#3e8049',
@@ -54,10 +56,10 @@ export const palettes = {
     ...coast,
     sky: '#9b789f',
     haze: '#ffcb91',
-    far: '#d18a85',
-    ridge: '#a66879',
-    shadow: '#814f77',
-    shore: '#54436a',
+    far: '#b56f7c',
+    ridge: '#985873',
+    shadow: '#744669',
+    shore: '#45335c',
     sea: '#745694',
     foam: '#ffe3ba',
     leaf: '#543352',
@@ -69,10 +71,10 @@ export const palettes = {
     ...coast,
     sky: '#729dce',
     haze: '#fff6e3',
-    far: '#b9ccdf',
-    ridge: '#89aaca',
-    shadow: '#6683a6',
-    shore: '#3f5d83',
+    far: '#93aed0',
+    ridge: '#7b9dc4',
+    shadow: '#527299',
+    shore: '#2c4a72',
     sea: '#448db1',
     leaf: '#214962',
     moss: '#47868b',
@@ -82,10 +84,10 @@ export const palettes = {
   desert: {
     sky: '#58a6c8',
     haze: '#ffe2a6',
-    far: '#e4b48c',
-    ridge: '#d6935f',
-    shadow: '#b0694b',
-    shore: '#874a44',
+    far: '#d3966f',
+    ridge: '#c27a50',
+    shadow: '#9c5743',
+    shore: '#6f3a40',
     sea: '#3e9a9b',
     foam: '#c9f3d8',
     leaf: '#4f5b3b',
@@ -94,10 +96,40 @@ export const palettes = {
     sunlit: '#fff1aa',
     stone: '#a9634c',
     soil: '#7a4440',
-    deep: '#3e2739',
+    deep: '#2a1b31',
   },
 } satisfies Record<string, Palette>
 
 export function paletteFor(theme = 'coast'): Palette {
   return Object.hasOwn(palettes, theme) ? palettes[theme as keyof typeof palettes] : palettes.coast
+}
+
+/**
+ * Overrides as #RRGGBB, the form the sky and the night blend. The canvas reads
+ * any other CSS color, so an override can also be a name or a short code.
+ */
+export function overrides(canvas: Canvas, palette: Partial<Palette> = {}): Partial<Palette> {
+  const plain: Partial<Palette> = {}
+  for (const [key, color] of Object.entries(palette)) {
+    if (color === undefined) continue
+    plain[key as keyof Palette] = /^#[0-9a-f]{6}$/i.test(color) ? color : resolve(canvas, key, color)
+  }
+  return plain
+}
+
+function resolve(canvas: Canvas, key: string, color: string) {
+  const ctx = buffer(canvas, 1, 1)
+  // An unreadable color leaves the fill as it was.
+  const read = (fallback: string) => {
+    if (!ctx) return ''
+    ctx.fillStyle = fallback
+    ctx.fillStyle = color
+    ctx.fillRect(0, 0, 1, 1)
+    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data
+    return '#' + ((r << 16) | (g << 8) | b).toString(16).padStart(6, '0')
+  }
+  const found = read('#000000')
+  if (!found || found !== read('#ffffff'))
+    throw Error(`Palette color ${key} must be #RRGGBB, not ${color}`)
+  return found
 }

@@ -20,7 +20,7 @@ export async function expedition(command, map, options, target, values) {
   if (command === 'analyze') {
     const baseline = target ? compileWorld(await document(target, 'baseline')) : undefined
     const checks = values.checks ? await document(values.checks, 'checks file') : undefined
-    return analyze(map, options, { baseline, gap: values.gap, checks })
+    return analyze(map, options, { baseline, gap: values.gap, checks, art: values.art })
   }
   return journey(map, options, { target, ticks: values.ticks, attempts: values.attempts })
 }

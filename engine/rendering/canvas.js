@@ -2,16 +2,18 @@ import { canvas } from '../core/pixels.js'
 import { stride } from './batch.js'
 
 // Seven hard stops, sampled with nearest neighbours like the fragment shader.
-function bands(color) {
-  const tile = canvas(128, 128)
+// Pass a square tile to paint at its own size, so it can be drawn unscaled.
+export function bands(color, tile = canvas(128, 128)) {
+  const size = tile.width
+  const middle = size / 2 - 0.5
   const ctx = tile.getContext('2d')
-  const pixels = ctx.createImageData(128, 128)
+  const pixels = ctx.createImageData(size, size)
   const { data } = pixels
-  for (let y = 0; y < 128; y++) {
-    for (let x = 0; x < 128; x++) {
-      const i = Math.floor((Math.hypot(x - 63.5, y - 63.5) * 7) / 64)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = Math.floor((Math.hypot(x - middle, y - middle) * 14) / size)
       if (i >= 7) continue
-      const offset = 4 * (y * 128 + x)
+      const offset = 4 * (y * size + x)
       data[offset] = color >> 16
       data[offset + 1] = (color >> 8) & 255
       data[offset + 2] = color & 255

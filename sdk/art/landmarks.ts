@@ -5,10 +5,44 @@ import type { Palette } from './palette.ts'
 import { villager, wildlife } from './actors.ts'
 import { noise, Pixels } from './pixels.ts'
 
+/** The kinds `landmark` draws. Any other kind draws as a crystal. */
+export const landmarkKinds = [
+  'spawn',
+  'habitat',
+  'house',
+  'door',
+  'tower',
+  'beacon',
+  'npc',
+  'wildlife',
+  'tree',
+  'checkpoint',
+  'flag',
+  'rock',
+  'sign',
+  'chest',
+  'lamp',
+  'boat',
+  'bridge',
+  'portal',
+  'flower',
+  'windmill',
+  'well',
+  'ruin',
+  'tent',
+  'cactus',
+  'statue',
+  'mushroom',
+  'campfire',
+  'fence',
+  'barrel',
+] as const
+
 const ink = '#29233e'
 const wood = '#89484c'
 const trim = '#dd8b50'
 const gold = '#ffdc76'
+const amber = '#f3a14e'
 
 function door(p: Pixels, x: number, y: number) {
   p.rect(ink, x - 11, y - 36, 22, 36)
@@ -47,7 +81,8 @@ function house(p: Pixels, x: number, y: number) {
     p.rect(wood, x + i - 2, y - 42, 5, 42)
     p.rect(trim, x + i - 2, y - 42, 1, 42)
     p.rect(ink, x + i * 0.7 - 6, y - 31, 12, 18)
-    p.rect(gold, x + i * 0.7 - 4, y - 29, 8, 14)
+    p.rect(amber, x + i * 0.7 - 4, y - 29, 8, 14)
+    p.rect(gold, x + i * 0.7 - 3, y - 28, 6, 4)
     p.rect(wood, x + i * 0.7 - 1, y - 29, 2, 14)
     p.rect(wood, x + i * 0.7 - 4, y - 23, 8, 2)
   }
@@ -56,7 +91,8 @@ function house(p: Pixels, x: number, y: number) {
   p.rect(ink, x + 15, y - 82, 16, 5)
   roof(p, x, y - 85, 41)
   p.oval(ink, x, y - 57, 8)
-  p.oval(gold, x, y - 57, 5)
+  p.oval(amber, x, y - 57, 5)
+  p.oval(gold, x, y - 58, 3)
   p.rect(wood, x - 1, y - 63, 2, 12)
   door(p, x, y)
 }

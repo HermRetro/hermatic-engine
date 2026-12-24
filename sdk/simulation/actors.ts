@@ -40,7 +40,38 @@ function patrol(map: CompiledWorld, entity: PlacedEntity, roam: number) {
   return { sample, vertical }
 }
 
-export function population(map: CompiledWorld, inventory: ReadonlySet<string>) {
+/** Ticks each roaming actor has stood still to talk. Its patrol resumes from where it stopped. */
+export interface ActorSave {
+  paused: Record<string, number>
+  /** The actor whose conversation is open. */
+  speaker?: string
+}
+
+function valid(condition: unknown, field: string): asserts condition {
+  if (!condition) throw Error('Invalid simulation save: actors.' + field)
+}
+
+/** Read the optional `actors` part of a save. An older save has no pauses and no speaker. */
+export function readActors(map: CompiledWorld, data: unknown, tick: number) {
+  const pauses = new Map<string, number>()
+  if (data === undefined) return { pauses, speaker: null }
+  valid(data && typeof data === 'object', 'document')
+  const { paused, speaker = null } = data as ActorSave
+  valid(paused && typeof paused === 'object' && !Array.isArray(paused), 'paused')
+  valid(speaker === null || typeof speaker === 'string', 'speaker')
+  for (const [id, ticks] of Object.entries(paused)) {
+    valid(Number.isSafeInteger(ticks) && ticks > 0 && ticks <= tick, 'paused')
+    // A map revision can retire an actor. Its pause no longer matters.
+    if (map.entities.has(id)) pauses.set(id, ticks)
+  }
+  return { pauses, speaker: speaker !== null && map.entities.has(speaker) ? speaker : null }
+}
+
+export function population(
+  map: CompiledWorld,
+  inventory: ReadonlySet<string>,
+  pauses: ReadonlyMap<string, number>,
+) {
   const movers = new Map<string, (tick: number) => PlacedEntity>()
   const reach = new Map<string, { x: number; y: number }>()
   for (const entity of map.entities.values()) {
@@ -56,7 +87,7 @@ export function population(map: CompiledWorld, inventory: ReadonlySet<string>) {
     reach.set(entity.region, margin)
   }
 
-  return (region: string, left: number, right: number, tick: number, view?: Bounds) => {
+  function nearby(region: string, left: number, right: number, tick: number, view?: Bounds) {
     const margin = reach.get(region)
     const horizontal = margin?.x ?? 0
     const vertical = margin?.y ?? 0
@@ -73,7 +104,7 @@ export function population(map: CompiledWorld, inventory: ReadonlySet<string>) {
         const grants = rewards(entity)!
         if (grants.every((id) => inventory.has(id)) && !map.connections(entity.id).length) continue
       }
-      const actor = movers.get(entity.id)?.(tick) ?? entity
+      const actor = movers.get(entity.id)?.(tick - (pauses.get(entity.id) ?? 0)) ?? entity
       const radius = actor.radius ?? defaultRadius
       if (actor.x + radius < left || actor.x - radius > right) continue
       if (view && (actor.y + radius < view.top || actor.y - radius > view.bottom)) continue
@@ -82,4 +113,5 @@ export function population(map: CompiledWorld, inventory: ReadonlySet<string>) {
     entities.length = count
     return entities
   }
+  return { nearby, roams: (id: string) => movers.has(id) }
 }

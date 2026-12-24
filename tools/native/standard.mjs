@@ -2,15 +2,26 @@ import { buildWorld } from '../../lib/world/index.js'
 import { createSimulation } from '../../lib/simulation/index.js'
 import { createRenderer } from '../../lib/art/index.js'
 import { projectOptions } from '../../lib/authoring/index.js'
+import { soundtrack } from '../../lib/shell/sound.js'
 
 export function standard(world, config) {
   return ({ canvas }) => {
     const options = projectOptions(world, config)
-    const sim = createSimulation(buildWorld(world), options.simulation)
+    const key = world.id + '.save.v1'
+    let muted = localStorage.getItem(key + '.sound') === 'off'
+    // The host's audio bridge plays the same soundscape as the browser shell.
+    let sound
+    const sim = createSimulation(buildWorld(world), {
+      ...options.simulation,
+      onEvent(event) {
+        options.simulation.onEvent?.(event)
+        if (!muted) sound?.event(event)
+      },
+    })
+    sound = soundtrack(sim)
     const renderer = createRenderer(canvas, options.art)
     const ctx = canvas.getContext('2d')
     let paused = false
-    const key = world.id + '.save.v1'
     const saved = localStorage.getItem(key)
     if (saved) {
       try {
@@ -34,7 +45,21 @@ export function standard(world, config) {
       step(held, press) {
         if (press.blur) paused = true
         else if (press.pause || (paused && press.enter)) paused = !paused
-        if (paused) return
+        if (paused) {
+          sound.stop()
+          return
+        }
+        if (press.map) {
+          muted = !muted
+          if (muted) sound.stop()
+          notice = muted ? 'Sound off' : 'Sound on'
+          remaining = 180
+          try {
+            localStorage.setItem(key + '.sound', muted ? 'off' : 'on')
+          } catch {
+            /* The preference lasts for this run. */
+          }
+        }
         if (press.time) sim.setHour(sim.environment.night ? 9 : 23)
         if (press.reset && localStorage.getItem(key)) {
           try {
@@ -66,6 +91,7 @@ export function standard(world, config) {
         })
         if (remaining > 0) remaining--
         if (action) {
+          if (!muted) sound.action(action)
           notice = (action.locked ? action.reason : action.label) ?? ''
           remaining = 180
           if (!action.locked)
@@ -78,6 +104,7 @@ export function standard(world, config) {
       },
       draw() {
         renderer.draw(sim)
+        if (!paused && !muted) sound.update()
         const action = sim.action()
         label(sim.map.regions.get(sim.player.region).name, 12, 16)
         const line = sim.story?.line(sim.environment)

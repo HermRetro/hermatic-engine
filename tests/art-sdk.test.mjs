@@ -33,6 +33,15 @@ function canvas2d(cache = true) {
     fillRect(...args) {
       commands.push([this.fillStyle, ...args])
     },
+    clearRect() {},
+    createImageData: (width, height) => ({
+      width,
+      height,
+      data: new Uint8ClampedArray(width * height * 4),
+    }),
+    putImageData() {
+      commands.push(['pixels'])
+    },
   }
   ctx.canvas = {
     width: 480,
@@ -341,7 +350,8 @@ test('forest, cottage and tower reuse sprites and only illuminate the night', ()
   sim.setHour(23)
   renderer.draw(sim)
   const night = renderer.stats()
-  assert.equal(night.sprites, noon.sprites + 4)
+  // Light tiles for each color and size appear only after dark.
+  assert.ok(night.sprites > noon.sprites)
   renderer.draw(sim)
   assert.equal(renderer.stats().misses, night.misses)
   renderer.invalidate()

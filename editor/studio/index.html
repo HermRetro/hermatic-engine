@@ -288,10 +288,22 @@
       <div class="art-options">
         <label>Light color<input type="color" id="light-color" /></label>
         <label
-          >Light radius (1–48 px)<input type="number" id="light-radius" min="1" max="48" required
+          >Light radius (1–128 px)<input type="number" id="light-radius" min="1" max="128" required
         /></label>
         <label
           >Height above feet (0–120 px)<input type="number" id="light-height" min="0" max="120" required
+        /></label>
+        <label
+          >Flicker (0–3)<input
+            type="number"
+            id="light-flicker"
+            min="0"
+            max="3"
+            step="any"
+            placeholder="1"
+        /></label>
+        <label
+          >Embers (0–16)<input type="number" id="light-embers" min="0" max="16" placeholder="0"
         /></label>
         <p>The glow follows the entity, even when it moves.</p>
       </div>

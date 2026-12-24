@@ -1,5 +1,6 @@
 import { ProjectError } from '../problem.mjs'
 import { z } from 'zod'
+import { validateProject } from '../cli/validate.mjs'
 import { validateWorld, WorldValidationError } from '../project.mjs'
 import { projectLimit as limit } from '../world-file.mjs'
 
@@ -32,10 +33,11 @@ export const operationSchema = z.discriminatedUnion('op', [
 
 const batch = z.array(operationSchema).min(1).max(256)
 
-export function checkWorld(world) {
+/** Refuse a broken world. Report anything else, such as a story the game has yet to write. */
+export function checkWorld(world, hooks) {
   const diagnostics = validateWorld(world)
   if (diagnostics.some((d) => d.severity === 'error')) throw new WorldValidationError(diagnostics)
-  return diagnostics
+  return validateProject(world, hooks)
 }
 
 export function editWorld(previous, { operations, world }) {

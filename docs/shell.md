@@ -11,18 +11,18 @@ mount(document.querySelector('main'), world)
 
 The shell provides these parts.
 
-| Part       | Behavior                                                                                             |
-| ---------- | ---------------------------------------------------------------------------------------------------- |
-| Stage      | A 270 pixel tall canvas scaled by whole device pixels. It shows 280 to 480 game pixels across        |
-| Start card | The title with Play, or Continue and New game when a save exists. Its press also unlocks sound       |
-| Plaque     | The current region name and an optional objective line                                               |
-| Prompt     | The nearest action as a button. A locked action has a dashed border and explains itself when tried   |
-| Message    | One line of text that times out or ends when the player turns to another prompt                      |
-| Talk       | The open [story](story.md) conversation with the speaker, the line and its replies                   |
-| Touch pad  | Left, right and jump buttons on touch devices, and Dive while swimming. A tall page keeps them below |
-| Pause menu | Escape, Start or the pause button. Shows a hint, carried items, the save status, Resume and New game |
-| Saves      | Browser storage on each successful action, every 10 seconds, on pause and when the page is hidden    |
-| Sound      | Movement, pickup, door and locked cues with a remembered toggle                                      |
+| Part       | Behavior                                                                                                  |
+| ---------- | --------------------------------------------------------------------------------------------------------- |
+| Stage      | A 270 pixel tall canvas scaled by whole device pixels. It shows 280 to 480 game pixels across             |
+| Start card | The title with Play, or Continue and New game when a save exists. Its press also unlocks sound            |
+| Plaque     | The current region name and an optional objective line                                                    |
+| Prompt     | The nearest action as a button. A locked action has a dashed border and explains itself when tried        |
+| Message    | One line of text that times out or ends when the player turns to another prompt                           |
+| Talk       | The open [story](story.md) conversation with the speaker, the line and its replies                        |
+| Touch pad  | Left, right and jump buttons on touch devices, and Dive while swimming. A tall page keeps them below      |
+| Pause menu | Escape, Start or the pause button. Shows a hint, carried items, the save status, Resume and New game      |
+| Saves      | Browser storage on each successful action, every 10 seconds, on pause and when the page is hidden         |
+| Sound      | A [soundscape](soundscape.md#games-on-the-shell) of score, weather and footsteps with a remembered toggle |
 
 The stage stays at a whole number of device pixels per game pixel, so every pixel has the same size at any window size. Leftover space takes the `--hm-ink` color. Keep every region at least 480 pixels wide so the widest view stays inside its bounds.
 

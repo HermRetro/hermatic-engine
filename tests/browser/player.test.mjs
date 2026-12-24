@@ -273,6 +273,145 @@ mount(document.querySelector('main'), world, {
   assert.deepEqual(errors, [])
 })
 
+test(`the shell soundscape waits for Play, stops on pause and mutes with its switch (${engine})`, async (t) => {
+  const { dist, manifest } = await starter(t)
+  const browser = await { chromium, firefox, webkit }[engine].launch({
+    executablePath: process.env.BROWSER_EXECUTABLE_PATH,
+  })
+  t.after(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' })
+  page.setDefaultTimeout(5000)
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  // Count every source the game makes. Notes schedule their end and beds run until halted.
+  await page.addInitScript(() => {
+    const made = (window.__sources = [])
+    const Context = window.AudioContext.prototype
+    for (const name of ['createOscillator', 'createBufferSource']) {
+      const create = Context[name]
+      Context[name] = function () {
+        const source = create.call(this)
+        made.push(source)
+        return source
+      }
+    }
+    const resume = Context.resume
+    Context.resume = function () {
+      window.__context = this
+      return resume.call(this)
+    }
+    const stop = AudioScheduledSourceNode.prototype.stop
+    AudioScheduledSourceNode.prototype.stop = function (when) {
+      if (when === undefined) this.halted = true
+      else this.ends = true
+      return stop.call(this, when)
+    }
+  })
+  const url = 'https://game.test/'
+  await page.route('**/*', (route) => {
+    const request = new URL(route.request().url())
+    const name = request.href === url ? manifest.entry : request.pathname.slice(1)
+    return Object.hasOwn(manifest.files, name)
+      ? route.fulfill({ path: join(dist, name) })
+      : route.abort()
+  })
+  await page.clock.install({ time: new Date('2025-01-01T00:00:00Z') })
+  await page.clock.pauseAt(new Date('2025-01-01T00:01:00Z'))
+  await page.goto(url)
+  await page.clock.runFor(512)
+  const sources = () => page.evaluate(() => window.__sources.length)
+  // The audio thread reports state changes. Animation frames stay under the test clock.
+  const settled = (want) =>
+    page.evaluate(
+      (want) =>
+        new Promise((resolve) => {
+          const context = window.__context
+          if (context.state === want) resolve()
+          context.addEventListener('statechange', () => context.state === want && resolve())
+        }),
+      want,
+    )
+  async function walk(ms) {
+    await page.keyboard.down('ArrowRight')
+    await page.clock.runFor(ms)
+    await page.keyboard.up('ArrowRight')
+    await page.clock.runFor(64)
+  }
+  assert.equal(await sources(), 0)
+
+  await page.getByRole('button', { name: 'Play' }).click()
+  await settled('running')
+  await walk(800)
+  const playing = await sources()
+  // Beds, the score and a footfall roughly every 44 pixels walked.
+  assert.ok(playing > 6, String(playing))
+
+  await page.getByRole('button', { name: 'Pause' }).click()
+  assert.ok(
+    await page.evaluate(() => window.__sources.filter((s) => !s.ends).every((s) => s.halted)),
+    'pausing stops every bed',
+  )
+  const paused = await sources()
+  await page.clock.runFor(512)
+  assert.equal(await sources(), paused)
+  await page.getByRole('dialog').getByRole('button', { name: 'Resume' }).click()
+
+  const toggle = page.getByRole('button', { name: 'Sound' })
+  await toggle.click()
+  await settled('suspended')
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'false')
+  const muted = await sources()
+  await walk(400)
+  await page.keyboard.press('KeyE')
+  await page.clock.runFor(64)
+  assert.equal(await sources(), muted, 'the switch mutes footsteps, cues and the score')
+
+  await toggle.click()
+  await settled('running')
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'true')
+  await walk(400)
+  assert.ok((await sources()) > muted)
+  assert.equal(await page.evaluate(() => localStorage.getItem('first-light.save.v1.sound')), 'on')
+
+  // Hiding the page silences it, and the beds return with it.
+  const beds = () => page.evaluate(() => window.__sources.filter((s) => !s.ends && !s.halted).length)
+  const hide = (hidden) =>
+    page.evaluate((hidden) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }, hidden)
+  assert.ok((await beds()) > 0)
+  await hide(true)
+  assert.equal(await beds(), 0)
+  await hide(false)
+  await walk(64)
+  assert.ok((await beds()) > 0)
+
+  // A browser can hold the sound of a game that started without a click. The first press turns it on.
+  await page.addInitScript(() => {
+    const { resume } = AudioContext.prototype
+    let held = true
+    AudioContext.prototype.resume = function () {
+      if (!held) return resume.call(this)
+      held = false
+      return new Promise(() => {})
+    }
+  })
+  await page.reload()
+  await page.clock.runFor(32)
+  await page.getByRole('button', { name: 'Continue' }).press('Enter')
+  await page.clock.runFor(64)
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'false')
+  assert.equal(await beds(), 0)
+  await toggle.click()
+  await settled('running')
+  await page.clock.runFor(64)
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'true')
+  assert.ok((await beds()) > 0)
+  assert.equal(await page.evaluate(() => localStorage.getItem('first-light.save.v1.sound')), 'on')
+  assert.deepEqual(errors, [])
+})
+
 test(`a story plays through the shell by keyboard and controller (${engine})`, async (t) => {
   const { dist, manifest } = await starter(
     t,

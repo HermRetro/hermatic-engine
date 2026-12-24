@@ -60,7 +60,8 @@ function loadSnapshot(dir, snapshot) {
   return world
 }
 
-export function projects({ workspace, project }) {
+/** `hooks` holds a single project's trusted art, story and ecology, for the diagnostics of an edit. */
+export function projects({ workspace, project, hooks }) {
   if (Boolean(workspace) === Boolean(project)) throw new ProjectError('Specify one workspace or project')
   const base = realpathSync(workspace || project)
   function checkBase() {
@@ -117,7 +118,7 @@ export function projects({ workspace, project }) {
     const next = editWorld(current.world, { operations, world })
     let diagnostics
     if (dryRun) {
-      diagnostics = checkWorld(next)
+      diagnostics = checkWorld(next, hooks)
       mapText(next, limit)
     } else {
       writeMap(
@@ -125,7 +126,7 @@ export function projects({ workspace, project }) {
         next,
         current.world,
         (draft) => {
-          diagnostics = checkWorld(draft)
+          diagnostics = checkWorld(draft, hooks)
         },
         limit,
       )

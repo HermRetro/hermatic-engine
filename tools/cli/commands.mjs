@@ -2,19 +2,19 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
-import { compileWorld, validateWorld } from '../project.mjs'
-import { projectOptions } from '../../lib/authoring/index.js'
+import { compileWorld } from '../project.mjs'
 import { createSimulation } from '../../lib/simulation/index.js'
 import { createProject, linkProject } from './create.mjs'
 import { inspect, measure, nearby, payload } from './report.mjs'
 import { runScenario, snapshot } from './scenario.mjs'
+import { analysisOptions, passes, startOptions, validateProject } from './validate.mjs'
 
 const help = {
   commands: [
     'library help',
     'create <new-directory>',
     'link <project-directory>',
-    'validate [--strict]',
+    'validate [--strict] [--config game.mjs]',
     'analyze [baseline.json] [--gap N] [--checks file.json]',
     'journey [entity] [--ticks N] [--attempts N]',
     'inspect [region|surface|entity]',
@@ -22,7 +22,7 @@ const help = {
     'simulate [--ticks N]',
     'playtest <route.json>',
     'explore <entity>',
-    'capture <new.png> [--route route.json] [--hour N] [--low] [--phone|--panorama] [--region ID --x N --y N]',
+    'capture <new.png> [--route route.json] [--hour N | --hours N,N | --frames N [--every ticks]] [--low] [--phone|--panorama] [--region ID --x N --y N]',
     'benchmark [--seconds N]',
     'profile [--low] [--phone]',
     'edit',
@@ -36,35 +36,58 @@ const help = {
 const string = { type: 'string' },
   boolean = { type: 'boolean' }
 const read = async (path) => JSON.parse(await readFile(path, 'utf8'))
+
+const parameters = {
+  world: string,
+  gap: string,
+  checks: string,
+  attempts: string,
+  config: string,
+  route: string,
+  strict: boolean,
+  region: string,
+  x: string,
+  y: string,
+  radius: string,
+  low: boolean,
+  wasm: boolean,
+  streaming: boolean,
+  hour: string,
+  hours: string,
+  frames: string,
+  every: string,
+  phone: boolean,
+  panorama: boolean,
+  ticks: string,
+  seconds: string,
+  help: boolean,
+}
+
+// parseArgs reads a value such as -480 as an option. Attach it to the option it follows.
+function attachNegatives(args) {
+  const joined = []
+  for (const arg of args) {
+    const option = joined.at(-1)
+    if (
+      /^-\.?\d/.test(arg) &&
+      /^--[a-z]+$/.test(option) &&
+      parameters[option.slice(2)]?.type === 'string'
+    )
+      joined[joined.length - 1] = option + '=' + arg
+    else joined.push(arg)
+  }
+  return joined
+}
+
 export async function main() {
   if (process.argv[2] === 'library') {
     const { libraryCommand } = await import('../library/cli.mjs')
     return libraryCommand(process.argv.slice(3))
   }
   const { positionals, values } = parseArgs({
+    args: attachNegatives(process.argv.slice(2)),
     allowPositionals: true,
-    options: {
-      world: string,
-      gap: string,
-      checks: string,
-      attempts: string,
-      config: string,
-      route: string,
-      strict: boolean,
-      region: string,
-      x: string,
-      y: string,
-      radius: string,
-      low: boolean,
-      wasm: boolean,
-      streaming: boolean,
-      hour: string,
-      phone: boolean,
-      panorama: boolean,
-      ticks: string,
-      seconds: string,
-      help: boolean,
-    },
+    options: parameters,
   })
   const [command, target] = positionals
   if (!command || values.help || command === 'help') return help
@@ -78,9 +101,11 @@ export async function main() {
   if (!help.commands.some((line) => line.split(' ')[0] === command))
     throw Error('Unknown command ' + command)
   const world = await read(values.world ?? 'world.json')
+  const hooks = values.config ? await import(pathToFileURL(resolve(values.config))) : undefined
   if (command === 'validate') {
-    const diagnostics = validateWorld(world)
-    const ok = !diagnostics.some((d) => d.severity === 'error' || values.strict)
+    const diagnostics = validateProject(world, hooks)
+    // Without --config a custom artist is out of sight, so its kind alone does not fail the check.
+    const ok = passes(diagnostics, { strict: values.strict, art: !!hooks })
     if (!ok) process.exitCode = 1
     return { ok, diagnostics }
   }
@@ -110,11 +135,10 @@ export async function main() {
       ...payload(files, '.', target),
     }
   }
-  const hooks = values.config ? await import(pathToFileURL(resolve(values.config))) : undefined
-  const options = projectOptions(world, hooks).simulation
+  const options = command === 'analyze' ? analysisOptions(world, hooks) : startOptions(world, hooks)
   if (command === 'analyze' || command === 'journey') {
     const { expedition } = await import('./expedition.mjs')
-    return expedition(command, map, options, target, values)
+    return expedition(command, map, options, target, { ...values, art: hooks?.art })
   }
   if (command === 'explore') {
     const { explore } = await import('./explore.mjs')

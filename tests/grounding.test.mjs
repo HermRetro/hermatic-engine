@@ -142,8 +142,10 @@ test('An animated facade and its light share one level as the bottom row changes
   assert.equal(plan.level, 97)
   for (const tick of [0, 1]) {
     const { pixels, has } = layer()
+    const lights = []
     const frame = {
       pixels,
+      light: (light) => lights.push(light),
       sim: { map, tick },
       palette: palettes.coast,
       time: 1,
@@ -154,6 +156,6 @@ test('An animated facade and its light share one level as the bottom row changes
     assert.ok(has(100, 95))
     assert.ok(!has(100, 97))
     entityLights.arrival(frame, actor, plan)
-    assert.ok(has(100, 99))
+    assert.deepEqual([lights[0].x, lights[0].y], [100, 97])
   }
 })

@@ -332,3 +332,88 @@ test('scripted playtests answer conversations and searches talk their way throug
   assert.ok(route.some((step) => step.choose === 'help'))
   assert.equal(route.filter((step) => step.use === 'pile').length, 2)
 })
+
+test('a villager stays put while their conversation is open and walks on without a jump', () => {
+  const village = compileWorld({
+    version: 1,
+    id: 'chat',
+    seed: 5,
+    spawn: 'start',
+    regions: [
+      {
+        id: 'lane',
+        name: 'Lane',
+        kind: 'outdoor',
+        bounds: { left: 0, top: -60, right: 960, bottom: 270 },
+      },
+    ],
+    surfaces: [
+      {
+        id: 'road',
+        region: 'lane',
+        points: [
+          [0, 200],
+          [960, 200],
+        ],
+      },
+    ],
+    entities: [
+      { id: 'start', surface: 'road', x: 240, kind: 'spawn' },
+      {
+        id: 'sol',
+        surface: 'road',
+        x: 240,
+        kind: 'npc',
+        data: { roam: 60, hermatic: { story: [{ type: 'talk', id: 'chat' }] } },
+      },
+    ],
+    links: [],
+  })
+  const story = {
+    id: 'chat',
+    characters: [{ id: 'sol' }],
+    dialogues: [{ id: 'chat', label: 'Talk', nodes: [{ id: 'start', speaker: 'sol', text: 'Nets.' }] }],
+  }
+  const { simulation } = projectOptions(village.world, { story })
+  const sim = createSimulation(village, simulation)
+  const where = (s) =>
+    s.actors({ left: 0, right: 960, top: -60, bottom: 270 }).find((e) => e.id === 'sol').x
+  while (sim.action()?.id !== 'sol') assert.ok(sim.step({}) === null && sim.tick < 1200)
+  sim.step({ use: true })
+  assert.ok(sim.story.save().conversation)
+  const stopped = where(sim)
+  const saved = sim.save()
+  for (let i = 0; i < 600; i++) {
+    sim.step({})
+    assert.equal(where(sim), stopped)
+  }
+  // A reload in the middle of the conversation keeps the villager where they stopped.
+  const reloaded = createSimulation(village, simulation)
+  reloaded.load(JSON.parse(JSON.stringify(saved)))
+  assert.equal(where(reloaded), stopped)
+  for (let i = 0; i < 600; i++) reloaded.step({})
+  assert.deepEqual(reloaded.save(), sim.save())
+
+  sim.step({ leave: true })
+  assert.equal(sim.story.save().conversation, null)
+  let previous = where(sim)
+  assert.ok(Math.abs(previous - stopped) < 1)
+  const moved = new Set()
+  for (let i = 0; i < 1200; i++) {
+    sim.step({})
+    const x = where(sim)
+    assert.ok(Math.abs(x - previous) < 1, 'The villager jumped from ' + previous + ' to ' + x)
+    moved.add(x)
+    previous = x
+  }
+  assert.ok(moved.size > 100)
+  const resumed = createSimulation(village, simulation)
+  resumed.load(JSON.parse(JSON.stringify(sim.save())))
+  assert.equal(where(resumed), previous)
+  assert.throws(() => resumed.load({ ...sim.save(), actors: { paused: { sol: -1 } } }), /actors.paused/)
+  // A save from before villagers paused still loads, with the patrol on its own clock.
+  const { actors, ...older } = sim.save()
+  assert.ok(actors.paused.sol > 600)
+  resumed.load(older)
+  assert.notEqual(where(resumed), previous)
+})

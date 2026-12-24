@@ -15,10 +15,33 @@ export function buffer(canvas: Canvas, width: number, height: number) {
   return null
 }
 
-/** LRU for moving scenery, plus a separate fixed vocabulary of landmark and light sprites. */
+/** One transparent buffer the size of the canvas, emptied on each use. */
+export class Overlay {
+  private layer: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null = null
+
+  begin(canvas: Canvas) {
+    const { width, height } = canvas
+    if (this.layer?.canvas.width !== width || this.layer.canvas.height !== height)
+      this.layer = buffer(canvas, width, height)
+    else this.layer.clearRect(0, 0, width, height)
+    return this.layer
+  }
+
+  clear() {
+    this.layer = null
+  }
+}
+
+/** Bytes of light tiles kept. Games choose their own light sizes and colors, so old ones make room. */
+const lightBytes = 12 * 1024 * 1024
+const bytesOf = ({ width, height }: Canvas) => width * height * 4
+
+/** LRU for moving scenery and for light tiles, plus a separate fixed vocabulary of landmark sprites. */
 export class ArtCache {
   private strips = new Map<string, Canvas>()
   private sprites = new Map<string, Canvas>()
+  private lights = new Map<string, Canvas>()
+  private lit = 0
   private hits = 0
   private misses = 0
   private direction = 0
@@ -28,19 +51,19 @@ export class ArtCache {
   begin(width: number, height: number, high: boolean, interior: boolean, dx: number) {
     this.columns = Math.ceil(width / TILE) + 1
     const terrainRows = Math.ceil(height / TILE) + 1
-    const layers = interior ? terrainRows : high ? 5 : 3
+    const layers = interior ? terrainRows : high ? 4 : 3
     this.capacity = this.columns * (layers + terrainRows)
     while (this.strips.size > this.capacity) this.strips.delete(this.strips.keys().next().value!)
     this.direction = Math.abs(dx) <= 8 ? Math.sign(dx) : 0
   }
 
   stats() {
-    let bytes = 0
+    let bytes = this.lit
     for (const cache of [this.strips, this.sprites])
-      for (const { width, height } of cache.values()) bytes += width * height * 4
+      for (const image of cache.values()) bytes += bytesOf(image)
     return {
       count: this.strips.size,
-      sprites: this.sprites.size,
+      sprites: this.sprites.size + this.lights.size,
       bytes,
       hits: this.hits,
       misses: this.misses,
@@ -49,16 +72,54 @@ export class ArtCache {
 
   clearEffects() {
     for (const key of this.strips.keys())
-      if (key.startsWith('land') || key.startsWith('cloud/') || key.startsWith('plants/'))
-        this.strips.delete(key)
+      if (key.startsWith('land') || key.startsWith('plants/')) this.strips.delete(key)
   }
 
   clear() {
     this.strips.clear()
     this.sprites.clear()
+    this.lights.clear()
+    this.lit = 0
   }
 
-  /** Internal keys come from a finite set of variants, never individual entity IDs. */
+  /** A fixed image painted on first use. Internal keys come from a finite set of variants, never individual entity IDs. */
+  sprite(p: Pixels, id: string, width: number, height: number, paint: (p: Pixels) => void) {
+    const known = this.sprites.get(id)
+    if (known) {
+      this.hits++
+      return known
+    }
+    const ctx = buffer(p.ctx.canvas, width, height)
+    if (!ctx) return null
+    paint(new Pixels(ctx))
+    this.sprites.set(id, ctx.canvas)
+    this.misses++
+    return ctx.canvas
+  }
+
+  /** A light tile, painted on first use and dropped once newer tiles need its room. */
+  light(p: Pixels, id: string, size: number, paint: (tile: Canvas) => void) {
+    const known = this.lights.get(id)
+    if (known) {
+      this.hits++
+      this.lights.delete(id)
+      this.lights.set(id, known)
+      return known
+    }
+    const tile = buffer(p.ctx.canvas, size, size)?.canvas
+    if (!tile) return null
+    paint(tile)
+    this.misses++
+    this.lights.set(id, tile)
+    this.lit += bytesOf(tile)
+    for (const [oldest, image] of this.lights) {
+      if (this.lit <= lightBytes || image === tile) break
+      this.lights.delete(oldest)
+      this.lit -= bytesOf(image)
+    }
+    return tile
+  }
+
   stamp(
     p: Pixels,
     id: string,
@@ -68,21 +129,11 @@ export class ArtCache {
     height: number,
     paint: (p: Pixels) => void,
   ) {
-    let image = this.sprites.get(id)
     const left = Math.round(x - p.originX)
     const top = Math.round(y - p.originY)
-    if (!image) {
-      const ctx = buffer(p.ctx.canvas, width, height)
-      if (!ctx) {
-        paint(new Pixels(p.ctx, -left, -top))
-        return
-      }
-      paint(new Pixels(ctx))
-      image = ctx.canvas
-      this.sprites.set(id, image)
-      this.misses++
-    } else this.hits++
-    p.ctx.drawImage(image, left, top)
+    const image = this.sprite(p, id, width, height, paint)
+    if (image) p.ctx.drawImage(image, left, top)
+    else paint(new Pixels(p.ctx, -left, -top))
   }
 
   private raster(p: Pixels, key: string, left: number, height: number, paint: PaintStrip) {

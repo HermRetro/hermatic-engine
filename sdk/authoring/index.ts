@@ -166,12 +166,19 @@ export function validateAuthored(world: World): Diagnostic[] {
         'story-dialogue',
         'Use either dialogue lines or story commands on one entity.',
       )
-    if (light !== undefined && fields(light, path + '.light', ['color', 'radius', 'height'])) {
+    const glow = ['color', 'radius', 'height', 'flicker', 'embers']
+    if (light !== undefined && fields(light, path + '.light', glow)) {
       lights++
       if (!hex(light.color)) fail(path + '.light.color', 'light-color', 'Use #RRGGBB.')
-      if (!integer(light.radius, 1, 48)) fail(path + '.light.radius', 'light-radius', 'Use 1–48 pixels.')
+      if (!integer(light.radius, 1, 128))
+        fail(path + '.light.radius', 'light-radius', 'Use 1–128 pixels.')
       if (light.height !== undefined && !integer(light.height, 0, 120))
         fail(path + '.light.height', 'light-height', 'Use 0–120 pixels above ground.')
+      const { flicker } = light
+      if (flicker !== undefined && !(typeof flicker === 'number' && flicker >= 0 && flicker <= 3))
+        fail(path + '.light.flicker', 'light-flicker', 'Use 0 for a steady light, up to 3 for a fire.')
+      if (light.embers !== undefined && !integer(light.embers, 0, 16))
+        fail(path + '.light.embers', 'light-embers', 'Use 0–16 embers.')
     }
     if (lights > 64 || cells > 262144 || characters > 65536) {
       fail(

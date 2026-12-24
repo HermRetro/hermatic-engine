@@ -3,6 +3,7 @@ export type { Movement } from '../../engine/physics/collision.js'
 import type { Bounds, CompiledWorld, PlacedEntity } from '../world/types.ts'
 import type { Story, StoryCommand, StoryDefinition, StorySave } from '../story/types.ts'
 import type { EcologyAction, EcologyFrame, EcologyOptions, EcologySave } from '../ecology/types.ts'
+import type { ActorSave } from './actors.ts'
 
 export const HZ = 120
 
@@ -42,6 +43,8 @@ export interface Environment {
   day: number
   hour: number
   night: boolean
+  /** How dark it is, 0 to 1, easing through dawn and dusk. A climate that holds `night` holds this too. */
+  darkness: number
   weather: string
   rainIntensity: number
   tide: number
@@ -120,6 +123,8 @@ export interface SimulationSave {
   inventory: string[]
   story?: StorySave
   ecology?: EcologySave
+  /** Ticks each roaming actor has paused to talk, and the actor whose conversation is open. */
+  actors?: ActorSave
 }
 
 export interface Simulation {

@@ -4,7 +4,7 @@ import { lstatSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { compileWorld } from '../project.mjs'
-import { projectOptions } from '../../lib/authoring/index.js'
+import { startOptions } from '../cli/validate.mjs'
 import { createSimulation } from '../../lib/simulation/index.js'
 import { inspect, nearby, measure, payload } from '../cli/report.mjs'
 import { explore } from '../cli/explore.mjs'
@@ -34,7 +34,7 @@ export function registerRuntime(tool, store, options) {
   async function replay(args) {
     const { simulation: hooks, story, ecology, config } = await settings(args.name)
     const map = args.world ? compileWorld(bounded(args.world)) : await load(args.name)
-    const { simulation } = projectOptions(map.world, { simulation: hooks, story, ecology })
+    const simulation = startOptions(map.world, { simulation: hooks, story, ecology })
     const { sim, events } = args.steps
       ? runScenario(map, args.steps, simulation)
       : { sim: createSimulation(map, simulation), events: [] }
@@ -74,11 +74,7 @@ export function registerRuntime(tool, store, options) {
     async ({ name, target, world }) => {
       const { simulation: hooks, story, ecology } = await settings(name)
       const map = world ? compileWorld(bounded(world)) : await load(name)
-      return explore(
-        map,
-        target,
-        projectOptions(map.world, { simulation: hooks, story, ecology }).simulation,
-      )
+      return explore(map, target, startOptions(map.world, { simulation: hooks, story, ecology }))
     },
   )
   tool(
@@ -95,7 +91,7 @@ export function registerRuntime(tool, store, options) {
   )
   tool(
     'game_capture',
-    'Render a PNG after an optional route. For a free camera supply top-left x and y. Panorama draws 1920 world pixels.',
+    'Render a PNG after an optional route. For a free camera supply top-left x and y. Panorama draws 1920 world pixels. List hours for a labelled grid of the same view at each hour, or set frames and every for a labelled sheet of frames that many ticks apart.',
     {
       ...preview,
       ...graphics,
@@ -103,11 +99,17 @@ export function registerRuntime(tool, store, options) {
       region: z.string().optional(),
       x: z.number().optional(),
       y: z.number().optional(),
+      hours: z.array(z.number().min(0).lt(24)).min(1).max(12).optional(),
+      frames: z.int().min(2).max(24).optional(),
+      every: z.int().min(1).max(7200).optional().describe('Ticks between frames at 120 Hz. Default 30.'),
     },
     async (args) => {
-      const { renderFrame } = await import('../cli/capture.mjs')
+      const { renderFrame, renderStrip, stripOf } = await import('../cli/capture.mjs')
+      const strip = stripOf(args)
       const { sim, config } = await replay(args)
-      return { png: await renderFrame(sim, { ...args, config }) }
+      if (!strip) return { png: await renderFrame(sim, { ...args, config }) }
+      const { png } = await renderStrip(sim, { ...args, ...strip, config })
+      return { png }
     },
   )
   tool(
@@ -117,11 +119,7 @@ export function registerRuntime(tool, store, options) {
     async (args) => {
       const { simulation: hooks, story, ecology } = await settings(args.name)
       const map = args.world ? compileWorld(bounded(args.world)) : await load(args.name)
-      return measure(
-        map,
-        projectOptions(map.world, { simulation: hooks, story, ecology }).simulation,
-        args.seconds,
-      )
+      return measure(map, startOptions(map.world, { simulation: hooks, story, ecology }), args.seconds)
     },
   )
   tool(

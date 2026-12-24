@@ -630,6 +630,26 @@ test('Steep interior descents land identically regardless of the cache at the sa
   for (const split of [99, 115, 135, 150, 160, 180]) assert.deepEqual(journey(split), baseline)
 })
 
+test('darkness follows the hour through twilight and a climate that holds night or day', () => {
+  const world = scene()
+  const darkness = (climate) => {
+    const sim = createSimulation(world, climate && { climate })
+    return [12, 17, 18, 19.5, 0, 6].map((hour) => {
+      sim.setHour(hour)
+      return Math.round(sim.environment.darkness * 100) / 100
+    })
+  }
+  const clock = darkness()
+  assert.deepEqual(clock, [0, 0, 0.5, 1, 1, 0.5])
+  // A climate that repeats the clock ramps with it. One that ignores it holds steady.
+  assert.deepEqual(
+    darkness(({ hour }) => ({ night: hour >= 18 || hour < 6 })),
+    clock,
+  )
+  assert.deepEqual(new Set(darkness(() => ({ night: true }))), new Set([1]))
+  assert.deepEqual(new Set(darkness(() => ({ night: false }))), new Set([0]))
+})
+
 test('A rejected climate update leaves time, state and the next weather sample intact', () => {
   const map = scene()
   let fail = false

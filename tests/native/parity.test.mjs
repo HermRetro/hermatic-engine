@@ -28,6 +28,9 @@ const scenes = {
   'desert dunes': { world: showcase('desert', 'dunes') },
   'a cave': { world: showcase('coast', 'cave', 'interior') },
   'blocks and a pool': { world: basin('forest', 'woods') },
+  'a campfire night': { world: showcase('forest', 'woods'), hour: 21.5 },
+  'a cabin at night': { world: starter, view: { region: 'loft', x: 0, y: 0 }, hour: 22 },
+  'a dusk sky': { world: showcase('dusk', 'ocean'), hour: 18.4 },
   'a snowy meadow': {
     world: meadow('alpine', 'peaks'),
     settings: { ecology },

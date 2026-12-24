@@ -30,6 +30,18 @@ function rainy(sim) {
   assert.equal(sim.environment.weather, 'rain')
 }
 
+// The first rain to fall in the dark, a few days on.
+function wetNight(sim) {
+  for (let day = 0; day < 40; day++) {
+    for (const hour of [21, 22, 23]) {
+      sim.setHour(hour)
+      if (sim.environment.weather === 'rain' && sim.environment.rainIntensity > 0.8) return
+    }
+    sim.step({ waitHours: 24 })
+  }
+  assert.fail('No rain fell at night')
+}
+
 const scenes = {
   starter: { world: starter },
   'starter-phone': { world: starter, phone: true },
@@ -38,7 +50,9 @@ const scenes = {
   grove: { world: template(grove) },
   'grove-night': { world: template(grove), hour: 21 },
   shore: { world: template(shore) },
+  'shore-dawn': { world: template(shore), hour: 6 },
   'shore-rain': { world: template(shore), prepare: rainy },
+  'shore-rain-night': { world: template(shore), prepare: wetNight },
   summit: { world: template(summit) },
   'gallery-coast': { world: gallery('coast'), panorama: true },
   'gallery-forest': { world: gallery('forest'), panorama: true },
@@ -46,6 +60,7 @@ const scenes = {
   'gallery-alpine': { world: gallery('alpine'), panorama: true },
   'gallery-low': { world: gallery('coast'), panorama: true, low: true },
   ocean: { world: showcase('coast', 'ocean') },
+  'ocean-sunset': { world: showcase('coast', 'ocean'), hour: 18.5 },
   'ocean-dusk': { world: showcase('dusk', 'ocean'), hour: 19 },
   woods: { world: showcase('forest', 'woods') },
   'woods-night': { world: showcase('forest', 'woods'), hour: 22 },

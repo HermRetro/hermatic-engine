@@ -1,24 +1,9 @@
 import type { Palette } from './palette.ts'
 import { noise, Pixels } from './pixels.ts'
+import { nightfall, pane, sky, type Body, type SkyFrame } from './sky.ts'
+import { crystal, lamplight, type Light } from './light.ts'
 
 import { type ArtCache, TILE } from './cache.ts'
-
-function clouds(p: Pixels, left: number, right: number, seed: number, height: number) {
-  for (let i = Math.floor(left / 155) - 1; i <= Math.ceil(right / 155); i++) {
-    const x = i * 155 + Math.floor(noise(i, seed) * 60)
-    const y = Math.floor(height * (0.09 + 0.19 * noise(i, seed + 1)))
-    const color = '#fff1ce'
-    for (let j = 0; j < 8; j++) {
-      const h = 3 + Math.floor(noise(i * 19 + j, seed + 2) * 10)
-      p.oval(color, x + j * 9, y - h / 2, h + 7, h)
-    }
-    p.rect(color, x - 25, y - 2, 130, 3)
-    p.rect('#fcdcb7', x + 4, y + 1, 75, 3)
-    p.rect('#fcdcb7', x + 15, y + 3, 46, 4)
-    p.rect(color, x + 63, y + 9, 34, 2)
-    p.rect(color, x + 113, y - 2, 17, 2)
-  }
-}
 
 interface Range {
   span: number
@@ -49,7 +34,8 @@ function mountains(
     const peak = i * span + Math.floor((noise(i, seed) * span) / 2)
     const half = Math.floor(span * (0.7 + noise(i, seed + 3) * 0.3))
     const height = Math.floor(low + noise(i, seed + 4) * extra)
-    for (let x = Math.max(peak - half, left); x < Math.min(peak + half, right); x++) {
+    // Start a tree's width early, so one on a tile's edge keeps both sides.
+    for (let x = Math.max(peak - half, left - 3); x < Math.min(peak + half, right + 3); x++) {
       const dx = x - peak
       const roughness = noise(Math.floor(x / 5), seed) * 4 + noise(x, seed + 6) * 2
       const rise = Math.round(height * (1 - Math.abs(dx) / half) + roughness + 3 * Math.sin(dx / 6))
@@ -58,7 +44,15 @@ function mountains(
       p.rect(far ? c.far : c.shadow, x, y, 1, rise + 1)
       if (dx < 0) {
         const face = Math.round(-dx * 2 + Math.sin(x * 0.4) * 6)
-        if (face > 0) p.rect(far ? '#fff2ce51' : c.ridge, x, y, 1, Math.min(rise, face))
+        if (face > 0) p.rect(far ? c.haze + '51' : c.ridge, x, y, 1, Math.min(rise, face))
+      }
+      // Trees along a wooded ridge break its edge against the sky.
+      if (snowline > 1 && noise(x, seed + 9) < 0.3) {
+        const tree = 4 + Math.floor(noise(x, seed + 8) * 7)
+        for (let j = 0; j < tree; j += 2) {
+          const w = Math.floor((j + 1) / 4)
+          p.rect(c.shadow, x - w, y - tree + j + 1, 2 * w + 1, 2)
+        }
       }
       const cap = Math.round(rise - height * snowline + 6 * Math.sin(dx / 5))
       if (cap > 0) p.rect(c.haze, x, y, 1, dx < 0 ? cap : Math.ceil(cap / 3))
@@ -105,7 +99,7 @@ function islands(p: Pixels, c: Palette, left: number, right: number, seed: numbe
       const rise = Math.round(height * (1 - dx * dx) ** 0.7 + noise(Math.floor(x / 3), seed + 4) * 3)
       if (rise <= 0) continue
       p.rect(c.far, x, h - rise, 1, rise)
-      if (dx < -0.15) p.rect('#fff2ce51', x, h - rise, 1, Math.min(rise, Math.ceil(-dx * 7)))
+      if (dx < -0.15) p.rect(c.haze + '51', x, h - rise, 1, Math.min(rise, Math.ceil(-dx * 7)))
     }
   }
 }
@@ -190,7 +184,7 @@ function mesas(p: Pixels, c: Palette, left: number, right: number, seed: number,
       // Sunlit west walls and shaded east walls on both tiers.
       if (edge > -6 || (top <= 0 && top > -5)) {
         const lit = x < middle + (edge > -6 ? 0 : lean)
-        p.rect(lit ? '#fff2ce51' : c.ridge, x, y, 1, rise - 14)
+        p.rect(lit ? c.haze + '51' : c.ridge, x, y, 1, rise - 14)
       }
     }
   }
@@ -244,78 +238,91 @@ export const waters: Record<Backdrop, 'open' | 'brook' | 'none'> = {
   dunes: 'none',
 }
 
-export interface Vista {
-  p: Pixels
-  strips: ArtCache
+type Layer = 'far' | 'near' | 'shore'
+const layerNames: readonly Layer[] = ['far', 'near', 'shore']
+
+/** The palette of one layer of distant land and the name of its step of night. */
+interface Shade {
   c: Palette
-  seed: number
-  cx: number
-  horizon: number
-  time: number
-  hour: number
-  high: boolean
-  night: number
+  tone: string
+}
+
+/** Distant land in the light of the hour. */
+export class Horizon {
+  private steps = new Map<number, Palette>()
+
+  // Cached strips are drawn again for each step into the night. The layers take
+  // their steps in turn, so no frame repaints more than one of them.
+  shades(c: Palette, night: number): Record<Layer, Shade> {
+    const shades = layerNames.map((name, i) => {
+      const step = Math.min(1, Math.floor(night * 8 + (night > 0 ? i / 3 : 0)) / 8)
+      if (!step) return [name, { c, tone: '' }]
+      if (!this.steps.has(step)) this.steps.set(step, nightfall(c, step))
+      return [name, { c: this.steps.get(step)!, tone: '@' + step }]
+    })
+    return Object.fromEntries(shades)
+  }
+
+  clear() {
+    this.steps.clear()
+  }
+}
+
+export interface Vista extends SkyFrame {
+  strips: ArtCache
+  /** The palette in the light of the hour, for the water and haze drawn each frame. */
+  tint: Palette
+  shades: Record<Layer, Shade>
 }
 
 const H = 145
 
-// Sky, sun or moon, stars and drifting clouds. Returns the sun's column for reflections.
-function sky({ p, strips, c, seed, cx, horizon, time, hour, high, night }: Vista) {
-  const { width, height } = p.ctx.canvas
-  const gradient = p.ctx.createLinearGradient(0, 0, 0, Math.max(1, horizon))
-  gradient.addColorStop(0, c.sky)
-  gradient.addColorStop(1, c.haze)
-  p.ctx.fillStyle = gradient
-  p.ctx.fillRect(0, 0, width, height)
-  if (night > 0) {
-    p.ctx.globalAlpha = night * 0.87
-    p.rect('#111945', 0, 0, width, height)
-    p.ctx.globalAlpha = 1
-  }
-  const phase = ((hour + 6) % 12) / 12
-  const sun = Math.round(width * (0.15 + phase * 0.7))
-  const top = Math.round(horizon * (0.67 - 0.47 * Math.sin(phase * Math.PI)))
-  p.oval('#fff4bf32', sun, top, 34)
-  p.oval('#fff4bf50', sun, top, 22)
-  p.oval(night >= 0.5 ? '#c9ecff' : '#fff9cf', sun, top, 15)
-  if (night > 0) {
-    p.ctx.globalAlpha = night
-    for (let i = 0; i < 63; i++) p.rect('#fffdfb', noise(i, seed) * width, noise(i, seed + 1) * horizon)
-    p.ctx.globalAlpha = 1
-  }
-  if (high) {
-    p.ctx.globalAlpha = 0.72 - 0.61 * night
-    strips.paint(p, 'cloud', Math.round(cx * 0.08 + time * 3), 0, height, (b, l, r) =>
-      clouds(b, l, r, seed, height),
-    )
-    p.ctx.globalAlpha = 1
-  }
-  return sun
+// One parallax layer of cached strips, `top` pixels from the top of the frame.
+function land(
+  { p, strips, cx, shades }: Vista,
+  layer: Layer,
+  speed: number,
+  top: number,
+  paint: (p: Pixels, c: Palette, left: number, right: number) => void,
+) {
+  const { c, tone } = shades[layer]
+  strips.paint(p, layer + tone, Math.round(cx * speed), top, H, (b, left, right) =>
+    paint(b, c, left, right),
+  )
 }
 
-// Open water from the horizon down, with glints gathered under the sun.
-function water({ p, c, seed, horizon, time, high }: Vista, sun: number, depth: number) {
-  const { width, height } = p.ctx.canvas
-  const gradient = p.ctx.createLinearGradient(0, horizon, 0, height)
+// Open water from the horizon down, with the light of the sun or moon broken across it.
+function water({ p, tint: c, seed, horizon, time, high }: Vista, body: Body, depth: number) {
+  const { ctx } = p
+  const { width, height } = ctx.canvas
+  const gradient = ctx.createLinearGradient(0, horizon, 0, height)
   gradient.addColorStop(0, c.sea)
   gradient.addColorStop(1, c.leaf)
-  p.ctx.fillStyle = gradient
-  p.ctx.fillRect(0, horizon, width, height - horizon)
+  ctx.fillStyle = gradient
+  ctx.fillRect(0, horizon, width, height - horizon)
   p.rect(c.foam, 0, horizon, width, 2)
-  for (let i = 0; i < (high ? 92 : 28); i++) {
-    const y = noise(i, seed + 12) * depth
-    const x = i % 3 ? noise(i, seed + 18) * width : sun + (noise(i, seed) - 0.5) * (y + 38)
-    p.rect(
-      i % 3 ? '#b0ffdd70' : '#fff3b6',
-      x + Math.sin(time * 2 + i) * 4,
-      horizon + y,
-      2 + noise(i, seed) * 15,
-    )
+  for (let i = 0; i < (high ? 60 : 18); i++) {
+    const x = noise(i, seed + 18) * width + Math.sin(time * 2 + i) * 4
+    p.rect(c.foam + '70', x, horizon + noise(i, seed + 12) * depth, 2 + noise(i, seed) * 15)
   }
+  if (body.light <= 0) return
+  const { x, radius, moon } = body
+  const glints = moon
+    ? ['#fff8da', '#8ab1cf', '#95748a', '#998bb2']
+    : ['#ffdb91', '#ffb981', '#ffdb91', '#c98f86']
+  ctx.globalAlpha = body.light * 0.85
+  for (let i = 0; i < (high ? 72 : 24); i++) {
+    const near = noise(i + 13, seed)
+    const y = 3 + near * depth
+    const spread = (noise(i + 57, seed) - 0.5) * radius * (1.9 - near * 0.7)
+    const w = 3 + noise(i + 50, seed) * radius * 0.4
+    p.rect(glints[i % 4], x + spread - w / 2 + 3 * Math.sin(y * 0.43 + time * 2), horizon + y, w)
+  }
+  ctx.globalAlpha = 1
 }
 
 // Valley mist that thickens toward the ground of the layer in front of it.
-function mist({ p, c, horizon }: Vista, rise: number, depth: number) {
+function mist({ p, tint: c, horizon }: Vista, rise: number, depth: number) {
   const { width } = p.ctx.canvas
   const gradient = p.ctx.createLinearGradient(0, horizon - rise, 0, horizon + depth)
   gradient.addColorStop(0, c.haze + '00')
@@ -325,7 +332,8 @@ function mist({ p, c, horizon }: Vista, rise: number, depth: number) {
 }
 
 // Land under the nearest layer, darkening into any chasm the terrain leaves open.
-function earth({ p, c, horizon }: Vista) {
+function earth({ p, shades, horizon }: Vista) {
+  const { c } = shades.shore
   const { width, height } = p.ctx.canvas
   const gradient = p.ctx.createLinearGradient(0, horizon, 0, height)
   gradient.addColorStop(0.5, c.shore)
@@ -334,85 +342,70 @@ function earth({ p, c, horizon }: Vista) {
   p.ctx.fillRect(0, horizon, width, height - horizon)
 }
 
-const layers: Record<Backdrop, (v: Vista, sun: number, forest: boolean) => void> = {
-  lake(v, sun, forest) {
-    const { p, strips, c, seed, cx, horizon } = v
-    strips.paint(p, 'far', Math.round(cx * 0.14), horizon - H, H, (b, l, r) =>
-      mountains(b, c, l, r, seed, H, true),
-    )
-    strips.paint(p, 'near', Math.round(cx * 0.28), horizon - H, H, (b, l, r) =>
-      mountains(b, c, l, r, seed + 15, H, false),
-    )
-    water(v, sun, 60)
-    strips.paint(p, 'shore', Math.round(cx * 0.46), horizon - H + 14, H, (b, l, r) =>
-      headlands(b, c, l, r, seed, H, forest),
-    )
+const layers: Record<Backdrop, (v: Vista, body: Body, forest: boolean) => void> = {
+  lake(v, body, forest) {
+    const { seed, horizon } = v
+    land(v, 'far', 0.14, horizon - H, (b, c, l, r) => mountains(b, c, l, r, seed, H, true))
+    land(v, 'near', 0.28, horizon - H, (b, c, l, r) => mountains(b, c, l, r, seed + 15, H, false))
+    water(v, body, 60)
+    land(v, 'shore', 0.46, horizon - H + 14, (b, c, l, r) => headlands(b, c, l, r, seed, H, forest))
   },
-  ocean(v, sun) {
-    const { p, strips, c, seed, cx, horizon } = v
-    strips.paint(p, 'far', Math.round(cx * 0.1), horizon - H, H, (b, l, r) =>
-      islands(b, c, l, r, seed, H),
-    )
-    water(v, sun, 96)
-    strips.paint(p, 'shore', Math.round(cx * 0.4), horizon - H + 44, H, (b, l, r) =>
-      stacks(b, c, l, r, seed, H),
-    )
+  ocean(v, body) {
+    const { seed, horizon } = v
+    land(v, 'far', 0.1, horizon - H, (b, c, l, r) => islands(b, c, l, r, seed, H))
+    water(v, body, 96)
+    land(v, 'shore', 0.4, horizon - H + 44, (b, c, l, r) => stacks(b, c, l, r, seed, H))
   },
   woods(v) {
-    const { p, strips, c, seed, cx, horizon } = v
+    const { seed, horizon } = v
     earth(v)
-    strips.paint(p, 'far', Math.round(cx * 0.12), horizon - 70, H, (b, l, r) =>
+    land(v, 'far', 0.12, horizon - 70, (b, c, l, r) =>
       conifers(b, l, r, seed, { color: c.far, spacing: 11, tall: 26, floor: 40 }),
     )
     mist(v, 34, 18)
-    strips.paint(p, 'near', Math.round(cx * 0.26), horizon - 62, H, (b, l, r) =>
+    land(v, 'near', 0.26, horizon - 62, (b, c, l, r) =>
       conifers(b, l, r, seed + 15, { color: c.shadow, spacing: 19, tall: 52, floor: 58, rim: c.ridge }),
     )
-    strips.paint(p, 'shore', Math.round(cx * 0.46), horizon - 46, H, (b, l, r) =>
+    land(v, 'shore', 0.46, horizon - 46, (b, c, l, r) =>
       conifers(b, l, r, seed + 31, { color: c.shore, spacing: 31, tall: 92, floor: 96 }),
     )
   },
   peaks(v) {
-    const { p, strips, c, seed, cx, horizon } = v
+    const { seed, horizon } = v
     earth(v)
-    strips.paint(p, 'far', Math.round(cx * 0.1), horizon - H + 12, H, (b, l, r) =>
+    land(v, 'far', 0.1, horizon - H + 12, (b, c, l, r) =>
       mountains(b, c, l, r, seed, H, true, ranges.summit),
     )
-    strips.paint(p, 'near', Math.round(cx * 0.24), horizon - H + 30, H, (b, l, r) =>
+    land(v, 'near', 0.24, horizon - H + 30, (b, c, l, r) =>
       mountains(b, c, l, r, seed + 15, H, false, ranges.spur),
     )
     mist(v, 26, 46)
-    strips.paint(p, 'shore', Math.round(cx * 0.46), horizon - 24, H, (b, l, r) =>
+    land(v, 'shore', 0.46, horizon - 24, (b, c, l, r) =>
       conifers(b, l, r, seed + 31, { color: c.shore, spacing: 23, tall: 44, floor: 58 }),
     )
   },
   dunes(v) {
-    const { p, strips, c, seed, cx, horizon } = v
+    const { seed, horizon } = v
     earth(v)
-    strips.paint(p, 'far', Math.round(cx * 0.12), horizon - H + 8, H, (b, l, r) =>
-      mesas(b, c, l, r, seed, H),
-    )
-    strips.paint(p, 'near', Math.round(cx * 0.26), horizon - 30, H, (b, l, r) =>
-      dunes(b, c, l, r, seed + 15, 30, false),
-    )
-    strips.paint(p, 'shore', Math.round(cx * 0.46), horizon + 10, H, (b, l, r) =>
-      dunes(b, c, l, r, seed + 31, 34, true),
-    )
+    land(v, 'far', 0.12, horizon - H + 8, (b, c, l, r) => mesas(b, c, l, r, seed, H))
+    land(v, 'near', 0.26, horizon - 30, (b, c, l, r) => dunes(b, c, l, r, seed + 15, 30, false))
+    land(v, 'shore', 0.46, horizon + 10, (b, c, l, r) => dunes(b, c, l, r, seed + 31, 34, true))
   },
 }
 
 export function vista(v: Vista, backdrop: Backdrop, forest: boolean) {
-  const { p, c, seed, cx, time, high, night } = v
+  const { p, seed, cx, time, high } = v
   const { width } = p.ctx.canvas
   layers[backdrop](v, sky(v), forest)
-  if (high && night === 0) {
+  if (high && v.air.night === 0) {
+    const { shore } = v.shades.shore.c
     for (let i = 0; i < 5; i++) {
       const x =
         ((((time * 12 + i * 13 + seed * 7 - cx * 0.17) % (width + 25)) + width + 25) % (width + 25)) - 10
       const y = 23 + Math.sin(i * 4) * 7 + Math.sin(time + i) * 2
       const wing = Math.round(Math.sin(time * 4 + i) * 2)
-      p.line(c.shore, x - 3, y - wing, x, y)
-      p.line(c.shore, x, y, x + 3, y - wing)
+      p.line(shore, x - 3, y - wing, x, y)
+      p.line(shore, x, y, x + 3, y - wing)
     }
   }
 }
@@ -458,10 +451,14 @@ export function room(
     strips.paint(p, 'room' + top, x, top - y, TILE, (b, left, right) =>
       interior === 'cave'
         ? rock(b, c, left, right, floor - top, seed)
-        : wall(b, c, left, right, floor - top),
+        : wall(b, left, right, floor - top),
     )
   }
 }
+
+// Pillars stand about every 230 pixels, with a crystal seam beside every other one.
+const pillarAt = (i: number, seed: number) => i * 230 + Math.floor(noise(i, seed + 2) * 60)
+const seamAt = (i: number, seed: number) => pillarAt(i, seed) + 78
 
 // A cavern of layered rock with pillars, dripstone and glowing seams.
 function rock(p: Pixels, c: Palette, left: number, right: number, floor: number, seed: number) {
@@ -482,7 +479,7 @@ function rock(p: Pixels, c: Palette, left: number, right: number, floor: number,
   if (floor <= 0) return
   const ceiling = floor - 150
   for (let i = Math.floor(left / 230) - 1; i <= Math.ceil(right / 230); i++) {
-    const x = i * 230 + Math.floor(noise(i, seed + 2) * 60)
+    const x = pillarAt(i, seed)
     // A pillar flares where it meets the floor and the roof.
     for (let y = Math.max(0, ceiling); y < floor; y++) {
       const flare = Math.max(0, 14 - (y - ceiling) / 3, 10 - (floor - y) / 2)
@@ -493,8 +490,7 @@ function rock(p: Pixels, c: Palette, left: number, right: number, floor: number,
     }
     // Crystals grow from a seam beside every other pillar.
     if (i % 2) continue
-    const seam = x + 78
-    p.oval(c.foam + '22', seam, floor - 14, 30, 22)
+    const seam = seamAt(i, seed)
     for (let j = -2; j <= 2; j++) {
       const tall = 9 + Math.floor(noise(i * 7 + j, seed + 3) * 15)
       for (let y = 0; y < tall; y++) {
@@ -519,7 +515,7 @@ function rock(p: Pixels, c: Palette, left: number, right: number, floor: number,
   }
 }
 
-function wall(p: Pixels, c: Palette, left: number, right: number, floor: number) {
+function wall(p: Pixels, left: number, right: number, floor: number) {
   p.rect('#3a273d', left, 0, right - left, p.ctx.canvas.height)
   // Start at the last visible plank even in a room millions of pixels tall.
   const first = floor - 12 - Math.max(0, Math.ceil((floor - 12 - TILE) / 11)) * 11
@@ -546,18 +542,51 @@ function wall(p: Pixels, c: Palette, left: number, right: number, floor: number)
           p.rect('#efb970', x + 33 + k * 7, y + 22 + j * 23 - h, 6)
         }
       }
-    } else {
-      p.rect(c.sky, x + 32, y, 56, 68)
-      p.rect(c.haze, x + 32, y + 42, 56, 6)
-      p.rect(c.sea, x + 32, y + 48, 56, 20)
-      for (const dx of [49, 69]) p.rect('#543548', x + dx, y, 3, 68)
-      p.rect('#543548', x + 32, y + 32, 56, 3)
     }
     p.rect('#b77351', x + 24, y + 71, 72, 4)
     p.rect('#e57939', x - 5, y + 15, 12, 17)
     p.rect('#ffdf7e', x - 3, y + 17, 8, 13)
-    p.oval('#ffac452a', x, y + 23, 31)
   }
   p.rect('#452639', left, floor - 152, right - left, 16)
   p.rect('#9d5f4a', left, floor - 139, right - left, 3)
+}
+
+/** Where a room's lamps and glowing seams stand, in world pixels. */
+export function fixtures(interior: Interior, left: number, right: number, floor: number, seed: number) {
+  const lights: Light[] = []
+  if (interior === 'cave') {
+    for (let i = Math.floor((left - 120) / 230); i <= Math.ceil((right + 40) / 230); i++)
+      if (i % 2 === 0)
+        lights.push({
+          x: seamAt(i, seed),
+          y: floor - 14,
+          radius: 44,
+          color: crystal,
+          power: 0.7,
+          flicker: 0.5,
+        })
+    return lights
+  }
+  for (let i = Math.floor((left - 60) / 120); i <= Math.ceil((right + 60) / 120); i++)
+    lights.push({ x: i * 120 + 1, y: floor - 89, radius: 52, color: lamplight, power: 0.9 })
+  return lights
+}
+
+/** Glaze the cabin windows with the sky of the hour. Panes change every frame and stay out of the wall tiles. */
+export function panes(
+  frame: Pick<Vista, 'p' | 'air' | 'heavens' | 'seed' | 'tint'>,
+  left: number,
+  right: number,
+  floor: number,
+) {
+  const { p, tint } = frame
+  const y = floor - 112
+  for (let i = Math.ceil((left - 88) / 240) * 2; i * 120 + 32 < right; i += 2) {
+    const x = i * 120
+    pane(frame, x + 32, y, 56, 42)
+    p.rect(tint.haze, x + 32, y + 42, 56, 6)
+    p.rect(tint.sea, x + 32, y + 48, 56, 20)
+    for (const dx of [49, 69]) p.rect('#543548', x + dx, y, 3, 68)
+    p.rect('#543548', x + 32, y + 32, 56, 3)
+  }
 }

@@ -90,6 +90,23 @@ test('A dry run previews an ordered batch validated as one complete world', (t) 
   assert.deepEqual(store.apply('isle', { revision, world: starter }).world, starter)
 })
 
+test('An edit reports kinds nobody draws and roaming nobody does without refusing them', (t) => {
+  const { store, project } = fixture(t)
+  const cart = { surface: 'shore', x: 700, kind: 'lantern-cart' }
+  const operations = [
+    { op: 'add', collection: 'entities', id: 'cart', value: cart },
+    { ...move, value: { data: { roam: 40 } } },
+  ]
+  const edit = (store, id) => {
+    const { revision } = store.read(id)
+    const { diagnostics } = store.apply(id, { revision, operations, dryRun: true })
+    return diagnostics.map((d) => d.code)
+  }
+  assert.deepEqual(edit(store, 'isle'), ['ignored-roam', 'unknown-kind'])
+  const hooks = { art: { artists: { 'lantern-cart'() {} } } }
+  assert.deepEqual(edit(projects({ project, hooks })), ['ignored-roam'])
+})
+
 test('Bad operations, invalid references and oversized edits leave the original bytes intact', (t) => {
   const { store, file } = fixture(t)
   const { revision } = store.read('isle')

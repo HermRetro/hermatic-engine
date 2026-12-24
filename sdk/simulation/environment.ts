@@ -17,6 +17,9 @@ export function mix(seed: number, key: number) {
 
 export const dark = (hour: number) => hour < 6 || hour >= 18
 
+// How dark the hour is, easing over the two hours around six.
+export const twilight = (hour: number) => Math.min(1, Math.max(0, (Math.abs(hour - 12) - 5) / 2))
+
 // Low water falls at midnight and noon, high water at six.
 export const tideAt = (hour: number) => 1 - Math.abs((hour % 12) - 6) / 6
 
@@ -31,6 +34,7 @@ export function calendar(seed: number, daySeconds = 240, climate?: SimulationOpt
     day: -1,
     hour: 0,
     night: true,
+    darkness: 1,
     weather: 'clear',
     rainIntensity: 0,
     tide: 0,
@@ -55,6 +59,7 @@ export function calendar(seed: number, daySeconds = 240, climate?: SimulationOpt
     candidate.day = day
     candidate.hour = hour
     candidate.night = dark(hour)
+    candidate.darkness = twilight(hour)
     const wet = time >= nextStart && time < nextEnd
     candidate.weather = wet ? 'rain' : 'clear'
     candidate.rainIntensity = wet
@@ -63,6 +68,8 @@ export function calendar(seed: number, daySeconds = 240, climate?: SimulationOpt
     candidate.tide = tideAt(hour)
     if (climate) {
       const overrides = climate(candidate)
+      if (overrides.night !== undefined && holds(climate, overrides.night))
+        candidate.darkness = Number(overrides.night)
       candidate.night = overrides.night ?? candidate.night
       candidate.weather = overrides.weather ?? candidate.weather
       candidate.tide = overrides.tide ?? candidate.tide
@@ -75,6 +82,17 @@ export function calendar(seed: number, daySeconds = 240, climate?: SimulationOpt
     if (climate) Object.assign(environment, candidate)
     start = nextStart
     end = nextEnd
+  }
+
+  // A climate that calls for the same night twelve hours away does not follow the clock.
+  function holds(climate: NonNullable<SimulationOptions['climate']>, night: boolean) {
+    const { hour, darkness } = candidate
+    if (night !== dark(hour)) return true
+    if (darkness === 0 || darkness === 1) return false
+    const opposite = (hour + 12) % 24
+    return (
+      climate({ ...candidate, hour: opposite, night: !night, darkness: 1 - darkness }).night === night
+    )
   }
 
   function setHour(hour: number) {

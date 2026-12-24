@@ -60,11 +60,16 @@ export function lightEditor({ map, entity, state, record, check }) {
     preview.setHour(hour.valueAsNumber)
     draw()
   }
-  const keys = ['color', 'radius', 'height']
+  const keys = ['color', 'radius', 'height', 'flicker', 'embers']
+  // Flicker and embers are optional, so clearing them restores the defaults.
+  const optional = ['flicker', 'embers']
   for (const key of keys) {
     const field = find('light-' + key)
     field.oninput = () => {
-      state.value[key] = key === 'color' ? field.value : field.value === '' ? null : field.valueAsNumber
+      if (optional.includes(key) && field.value === '') delete state.value[key]
+      else
+        state.value[key] =
+          key === 'color' ? field.value : field.value === '' ? null : field.valueAsNumber
       draw()
     }
     field.onchange = record

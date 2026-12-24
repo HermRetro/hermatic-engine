@@ -1,9 +1,9 @@
 import { Worker } from 'node:worker_threads'
 import { ProjectError } from '../problem.mjs'
 import { z } from 'zod'
-import { projectOptions } from '../../lib/authoring/index.js'
 import { analyze, journey } from '../cli/expedition.mjs'
 import { compileWorld } from '../project.mjs'
+import { analysisOptions, startOptions, validateProject } from '../cli/validate.mjs'
 import { bounded, document, projectName } from './contracts.mjs'
 
 export function registerExpedition(tool, store, { workspace, ...defaults } = {}) {
@@ -11,12 +11,23 @@ export function registerExpedition(tool, store, { workspace, ...defaults } = {})
     name: projectName(workspace),
     world: document.optional().describe('Candidate world to inspect without saving.'),
   }
-  async function load({ name, world }) {
-    const { simulation: hooks, story, ecology } = store.settings ? await store.settings(name) : defaults
+  const settings = async (name) => (store.settings ? store.settings(name) : defaults)
+  async function load({ name, world }, options = startOptions) {
+    const { simulation: hooks, story, ecology, art } = await settings(name)
     const map = compileWorld(world ? bounded(world) : (await store.read(name)).world)
-    const { simulation } = projectOptions(map.world, { simulation: hooks, story, ecology })
-    return { map, simulation, hooks, story, ecology }
+    const simulation = options(map.world, { simulation: hooks, story, ecology })
+    return { map, simulation, hooks, story, ecology, art }
   }
+  tool(
+    'world_validate',
+    'Check a proposed document or the saved world, with the game’s story, ecology and art hooks when it has them. Returns structural errors and exploration warnings.',
+    fields,
+    async ({ name, world }) => {
+      const hooks = await settings(name)
+      const diagnostics = validateProject(bounded(world ?? (await store.read(name)).world), hooks)
+      return { valid: !diagnostics.some((d) => d.severity === 'error'), diagnostics }
+    },
+  )
   tool(
     'world_analyze',
     'Check routes, gates, supports, density and save risks. Optional checks for water paths and puzzle graphs. Static estimates only.',
@@ -29,10 +40,10 @@ export function registerExpedition(tool, store, { workspace, ...defaults } = {})
       gap: z.int().positive().max(2_000_000_000).optional(),
     },
     async (args) => {
-      const { map, simulation } = await load(args)
+      const { map, simulation, art } = await load(args, analysisOptions)
       const baseline = args.baseline && compileWorld(bounded(args.baseline))
       const checks = args.checks && bounded(args.checks)
-      return analyze(map, simulation, { baseline, gap: args.gap, checks })
+      return analyze(map, simulation, { baseline, gap: args.gap, checks, art })
     },
   )
   tool(

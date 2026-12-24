@@ -158,10 +158,12 @@ An entity offers commands through `data.hermatic.story` in [authored data](autho
 ```
 
 - A command blocked by a missing item, a relationship score, the hour or the weather shows a locked prompt with the reason, such as `Requires 2 board`. A command blocked by progress, such as a flag or a quest stage, is skipped. An entity with nothing to offer has no prompt.
-- Using a `talk` prompt opens the conversation. The player stands still until it ends, while time keeps passing. The shell shows the speaker's `name`, the line and its replies. A reply the story blocks is shown but cannot be chosen. A line without open replies gets a Continue button.
+- Using a `talk` prompt opens the conversation. The player stands still until it ends, while time keeps passing. The villager who is speaking stands still until the conversation ends. The shell shows the speaker's `name`, the line and its replies. A reply the story blocks is shown but cannot be chosen. A line without open replies gets a Continue button.
 - Story flags and items the player holds also count as [simulation](simulation.md) flags, and held items as inventory. A door with `"requires": ["open"]` opens when the story sets `open`, and closes again if the story clears it. Use different names for story flags and for the world's own `grants`.
 - The entity's own `requires`, `when`, `grants` and links still apply, so a door can also offer a story action that acts as its key.
 - The world's rewards do not reach the story. Count a supply the story needs with a story action on the entity that hands it out.
+
+`validate --config game.mjs` and `world_validate` check the story against the world. An entity that offers a command the story does not define is the error `unknown-story-command`, since the game would refuse to start. A character with a schedule and no entity of the same ID gets the warning `unshown-schedule`. A scheduled location can be off the map, such as a home nobody visits.
 
 Outside the shell, pass the definition as `story` to `projectOptions` or `createSimulation`. Read progress from `sim.story`, which offers every query on this page. Send replies as input with `sim.step({ choose: 'help' })` and `sim.step({ leave: true })`, so a recorded run repeats them. A used prompt carries its command in `action.story`, and each command the story accepts arrives as a `story` event.
 

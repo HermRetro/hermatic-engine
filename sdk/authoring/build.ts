@@ -19,6 +19,10 @@ export interface Glow {
   color: string
   radius: number
   height?: number
+  /** How strongly the light breathes. 0 holds it steady, 1 is a lamp (default) and 3 a roaring fire. */
+  flicker?: number
+  /** Sparks rising from the light, up to 16. */
+  embers?: number
 }
 
 export interface DialogueLine {
@@ -66,21 +70,9 @@ function sprite({ colors, frames, ticks = 12 }: PixelSprite): Artist {
   return paint
 }
 
-function glow({ color, radius, height = 0 }: Glow): Artist {
-  return ({ pixels: { ctx }, camera, quality }, entity, plan) => {
-    const x = Math.round(entity.x - camera.x)
-    const y = Math.round((plan?.level ?? entity.y) - camera.y - height)
-    if (quality === 'low') {
-      ctx.fillStyle = color + '80'
-      ctx.fillRect(x - 2, y - 2, 5, 5)
-      return
-    }
-    const light = ctx.createRadialGradient(x, y, 0, x, y, radius)
-    light.addColorStop(0, color + 'cc')
-    light.addColorStop(1, color + '00')
-    ctx.fillStyle = light
-    ctx.fillRect(x - radius, y - radius, 2 * radius, 2 * radius)
-  }
+function glow({ color, radius, height = 0, flicker, embers }: Glow): Artist {
+  return (frame, entity, plan) =>
+    frame.light({ x: entity.x, y: (plan?.level ?? entity.y) - height, radius, color, flicker, embers })
 }
 
 function dialogue(lines: Map<string, DialogueLine[]>): Behavior {

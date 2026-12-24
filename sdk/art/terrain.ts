@@ -4,13 +4,15 @@ import type { Palette } from './palette.ts'
 import { noise, Pixels } from './pixels.ts'
 import { type ArtCache, TILE } from './cache.ts'
 
+// A bright broken edge, a ragged fringe of roots and stone, then solid dark earth.
 function turf(p: Pixels, c: Palette, seed: number, x: number, y: number, bottom: number) {
   const grain = noise(x, seed)
-  const clump = Math.floor(x / 7)
-  const depth = Math.floor(4 + grain * 3 + noise(clump, seed) * 4)
+  const clump = noise(Math.floor(x / 7), seed)
+  const depth = Math.floor(4 + grain * 3 + clump * 4)
+  const fringe = depth + 5 + Math.floor(noise(Math.floor(x / 5), seed + 10) * 9 + grain * 5)
   p.rect(c.deep, x, y, 1, bottom - y)
-  p.rect(c.soil, x, y, 1, depth + 8 + Math.floor(noise(clump, seed + 10) * 10))
-  p.rect(c.stone, x, y, 1, depth + 2 + Math.round(grain * 3))
+  p.rect(c.soil, x, y, 1, fringe)
+  p.rect(c.stone, x, y, 1, depth + 1 + Math.round(grain * 4))
   p.rect(c.leaf, x, y, 1, depth)
   p.rect(c.moss, x, y, 1, depth - 3)
   p.rect(c.grass, x, y, 1, 2 + grain * 2)
@@ -24,18 +26,16 @@ function accents(p: Pixels, c: Palette, seed: number, x: number, y: number) {
     p.rect(c.grass, x, y - 2, 1, -noise(x, seed + 11) * 4)
     p.rect(c.sunlit, x, y - 2)
   }
-  if (x % 9 === 0) {
-    const h = Math.floor(12 + 18 * grain)
-    p.rect(c.soil, x, y + h, 8, 7)
-    p.rect(c.stone, x + 2, y + h, 6, 2)
-    p.rect(c.soil, x + 2, y + h + 7, 5, 2)
-  }
-  if (x % 17 === 0) {
-    const h = Math.floor(30 + 44 * grain)
-    p.rect('#18173169', x, y + h, 14, 7)
-    p.rect('#18173169', x + 3, y + h + 7, 9, 3)
-    p.rect('#694b6049', x + 3, y + h, 9)
-    p.rect('#694b6049', x + 6, y + h - 4, 4)
+  const loose = noise(x, seed + 21)
+  // Pebbles and crumbs thin out with depth.
+  if (loose < 0.3)
+    p.rect(loose < 0.1 ? c.stone : c.soil, x, y + 11 + loose * 60, 1 + grain * 3, 1 + grain)
+  // A few roots hang into the dark.
+  if (loose > 0.985) {
+    const h = Math.floor(20 + 22 * grain)
+    for (let i = 0; i < 5 + grain * 9; i++) {
+      p.rect(c.soil, x + Math.round(Math.sin(i * 0.7 + grain * 9)), y + h + i, 1 + (i % 4 === 1 ? 1 : 0))
+    }
   }
   if (x % 33 === 0 && grain < 0.4) {
     for (let i = -2; i <= 2; i++) {

@@ -2,8 +2,9 @@ import { inspectSupport } from '../../../lib/art/support.js'
 import { defaultRadius } from '../../../lib/world/index.js'
 import { potentialRewards, rewards } from '../../../lib/world/traits.js'
 import { terrainStamp } from '../../../lib/simulation/save.js'
-import { validateWorld } from '../../project.mjs'
+import { validateProject } from '../validate.mjs'
 import { checkDesign, missingContacts } from './checks.mjs'
+import { checkDoorways } from './doorways.mjs'
 import { interactive, limit, sample } from './shared.mjs'
 
 function checkPlatforms(map, seams, report) {
@@ -227,7 +228,7 @@ function checkContent(map, options, gap, report) {
   return { interactions, gaps: sample(gaps, 12, 8192) }
 }
 
-export function analyze(map, options = {}, { baseline, gap = 480, checks } = {}) {
+export function analyze(map, options = {}, { baseline, gap = 480, checks, art } = {}) {
   gap = limit(gap, 'gap', 2_000_000_000)
   const findings = [],
     counts = {}
@@ -236,13 +237,15 @@ export function analyze(map, options = {}, { baseline, gap = 480, checks } = {})
     findings.push({ code, evidence, ...details })
   }
   if (baseline) checkSaves(map, baseline, report)
-  for (const { code, path, message } of validateWorld(map.world)) {
+  const { story, ecology } = options
+  for (const { code, path, message } of validateProject(map.world, { art, story, ecology })) {
     const match = /^\$\.(entities|surfaces|regions|links)\[(\d+)\]/.exec(path)
     const id = match && map.world[match[1]][match[2]].id
     report(code, { id, path, message }, 'validator')
   }
   const density = checkDesign(map, checks, report)
   checkLinks(map, report)
+  checkDoorways(map, report)
   const { interactions, gaps } = checkContent(map, options, gap, report)
   checkDialogue(map, report)
   return {

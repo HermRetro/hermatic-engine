@@ -1,4 +1,4 @@
-import { createAudio, type RendererOptions } from '../art/index.ts'
+import type { RendererOptions } from '../art/index.ts'
 import { projectOptions } from '../authoring/index.ts'
 import { play, type GamepadOptions } from '../player/index.ts'
 import {
@@ -12,7 +12,10 @@ import type { EcologyOptions } from '../ecology/types.ts'
 import type { StoryDefinition } from '../story/types.ts'
 import { buildWorld, type World } from '../world/index.ts'
 import { menuPad } from './pad.ts'
+import { soundtrack, type Soundtrack } from './sound.ts'
 import { button, createView } from './view.ts'
+
+export { actionCue, groundAt, soundtrack, type Material, type Soundtrack } from './sound.ts'
 
 export interface ShellOptions {
   /** Shown on the start card. Defaults to the page title. */
@@ -51,15 +54,15 @@ export function mount(root: HTMLElement, world: World, options: ShellOptions = {
   const { signal } = lifetime
   const view = createView(root, options.title ?? (document.title || world.id))
   const project = projectOptions(world, options)
-  let audio: ReturnType<typeof createAudio> | undefined
+  let sound: Soundtrack | undefined
   let context: AudioContext | undefined
+  let sounding = false
   const sim = createSimulation(buildWorld(world), {
     ...project.simulation,
     onEvent(event) {
       project.simulation.onEvent?.(event)
-      if (event.type === 'jump') audio?.play('jump')
-      else if (event.type === 'land' || event.type === 'splash') audio?.play('step')
-      else if (event.type === 'story') told()
+      if (sounding) sound?.event(event)
+      if (event.type === 'story') told()
     },
   })
   const beginning = sim.save()
@@ -120,11 +123,9 @@ export function mount(root: HTMLElement, world: World, options: ShellOptions = {
   }
 
   function acted(action: Action) {
-    if (action.locked) {
-      audio?.play('locked')
-      say(action.reason ?? 'Locked', action.id)
-    } else {
-      audio?.play(action.to ? 'door' : 'pickup')
+    if (sounding) sound?.action(action)
+    if (action.locked) say(action.reason ?? 'Locked', action.id)
+    else {
       // Success ends the explanation of why this prompt was locked.
       if (speaker === action.id) until = 0
       save()
@@ -204,6 +205,8 @@ export function mount(root: HTMLElement, world: World, options: ShellOptions = {
       write(view.prompt, prompt.label)
     }
     if (sim.tick - saved >= 10 * HZ) save()
+    // A redraw while paused, such as after a resize, keeps the soundscape silent.
+    if (sounding && !game.paused) sound?.update()
   }
 
   const game = play(view.canvas, sim, {
@@ -222,21 +225,22 @@ export function mount(root: HTMLElement, world: World, options: ShellOptions = {
 
   async function setSound(on: boolean) {
     try {
+      sounding = on
       if (on) {
         context ??= new AudioContext()
         await context.resume()
-        audio ??= createAudio(context)
+        sound ??= soundtrack(sim, context)
       } else {
-        audio?.dispose()
-        audio = undefined
+        sound?.stop()
         await context?.suspend()
       }
     } catch {
+      sounding = false
       say('Sound is unavailable in this browser.')
     }
-    view.sound.setAttribute('aria-pressed', String(!!audio))
+    view.sound.setAttribute('aria-pressed', String(sounding))
     try {
-      if (slot) localStorage.setItem(slot + '.sound', audio ? 'on' : 'off')
+      if (slot) localStorage.setItem(slot + '.sound', sounding ? 'on' : 'off')
     } catch {
       /* The preference lasts for this visit. */
     }
@@ -275,6 +279,7 @@ export function mount(root: HTMLElement, world: World, options: ShellOptions = {
   function pause() {
     if (!started || view.menu.open) return
     game.pause()
+    sound?.stop()
     asked = undefined
     write(view.restart, 'New game')
     write(view.hint, options.hint?.(sim) ?? '')
@@ -314,7 +319,8 @@ export function mount(root: HTMLElement, world: World, options: ShellOptions = {
   view.sound.addEventListener(
     'click',
     () => {
-      void setSound(!audio)
+      // A browser can hold a controller's start silent. The switch turns on whatever it shows as off.
+      void setSound(view.sound.getAttribute('aria-pressed') !== 'true')
       view.canvas.focus()
     },
     { signal },
@@ -372,7 +378,15 @@ export function mount(root: HTMLElement, world: World, options: ShellOptions = {
       },
     })
   }
-  document.addEventListener('visibilitychange', () => document.hidden && started && save(), { signal })
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      if (!document.hidden || !started) return
+      sound?.stop()
+      save()
+    },
+    { signal },
+  )
   window.addEventListener('pagehide', () => started && save(), { signal })
 
   const resize = new ResizeObserver(() => view.layout() && game.render())
@@ -388,7 +402,7 @@ export function mount(root: HTMLElement, world: World, options: ShellOptions = {
       lifetime.abort()
       resize.disconnect()
       game.dispose()
-      audio?.dispose()
+      sound?.dispose()
       void context?.close()
       view.remove()
     },

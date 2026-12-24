@@ -20,7 +20,7 @@ Each editor opens a working copy of one property in `data.hermatic`. Its undo an
 
 ## Adjust light
 
-Open **Light** to set a glow without changing the sprite. Choose a color, a radius of 1–48 pixels and a height of 0–120 pixels above the entity's feet. Move **Preview time** to check daylight and night independently of the map clock. The glow stays with a roaming actor.
+Open **Light** to set a glow without changing the sprite. Choose a color, a radius of 1–128 pixels and a height of 0–120 pixels above the entity's feet. **Flicker** runs from 0 for a steady lamp to 3 for a fire and defaults to 1. **Embers** sets how many sparks rise from it, 0–16. Leave either empty for its default. Move **Preview time** to check daylight and night independently of the map clock. The glow stays with a roaming actor.
 
 ## Write conditional dialogue
 

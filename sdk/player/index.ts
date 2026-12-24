@@ -65,7 +65,7 @@ export function play(canvas: HTMLCanvasElement, simulation: Simulation, options:
     Object.assign(pose, player)
     pose.x = previousX + (player.x - previousX) * alpha
     pose.y = previousY + (player.y - previousY) * alpha
-    renderer.draw(scene)
+    renderer.draw(scene, alpha)
     options.onFrame?.(simulation)
   }
   function frame(now: number) {

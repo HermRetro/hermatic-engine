@@ -1,39 +1,11 @@
 import * as project from '#project'
-import { backdrops, interiors, palettes } from '../../lib/art/index.js'
+import { backdrops, interiors, landmarkKinds, palettes } from '../../lib/art/index.js'
 import { defaultRadius } from '../../lib/world/index.js'
 import { button, element, find } from './ui.js'
 
 const kinds = new Set([
-  'spawn',
+  ...landmarkKinds,
   'pickup',
-  'checkpoint',
-  'npc',
-  'wildlife',
-  'door',
-  'portal',
-  'tree',
-  'house',
-  'tower',
-  'beacon',
-  'flag',
-  'rock',
-  'sign',
-  'chest',
-  'lamp',
-  'boat',
-  'bridge',
-  'flower',
-  'windmill',
-  'well',
-  'ruin',
-  'tent',
-  'campfire',
-  'habitat',
-  'cactus',
-  'statue',
-  'mushroom',
-  'barrel',
-  'fence',
   ...Object.keys(project.simulation?.behaviors ?? {}),
   ...Object.keys(project.art?.artists ?? {}),
 ])

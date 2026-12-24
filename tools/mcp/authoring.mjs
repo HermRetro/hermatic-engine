@@ -1,9 +1,8 @@
 import { ProjectError } from '../problem.mjs'
 import { z } from 'zod'
-import { validateWorld } from '../project.mjs'
 import { operationSchema } from './projects.mjs'
 
-import { projectName, revision, document, bounded } from './contracts.mjs'
+import { projectName, revision, document } from './contracts.mjs'
 function response(result, includeWorld) {
   if (includeWorld) return result
   const { world, ...summary } = result
@@ -62,15 +61,6 @@ export function registerAuthoring(tool, store, { workspace, readOnly, library })
     'List saved snapshots newest first with timestamps and sizes.',
     { name },
     async ({ name }) => ({ snapshots: await store.snapshots(name, true) }),
-  )
-  tool(
-    'world_validate',
-    'Check a proposed document or the saved world. Returns structural errors and exploration warnings.',
-    { name, world: document.optional() },
-    async ({ name, world }) => {
-      const diagnostics = validateWorld(bounded(world ?? (await store.read(name)).world))
-      return { valid: !diagnostics.some((d) => d.severity === 'error'), diagnostics }
-    },
   )
   if (readOnly) return
   if (workspace && !library)

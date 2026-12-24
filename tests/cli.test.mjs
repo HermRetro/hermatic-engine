@@ -98,3 +98,25 @@ test('Scenarios guard against vacuous passes and drive custom game behaviors', (
   })
   assert.ok(sim.flags.has('lens'))
 })
+
+test('Negative coordinates follow their option', () => {
+  const { stdout, status, stderr } = spawnSync(
+    process.execPath,
+    [
+      resolve('tools/cli/main.mjs'),
+      'query',
+      'island',
+      '--x',
+      '-480.5',
+      '--y',
+      '-.5',
+      '--radius',
+      '2',
+      '--world',
+      'tools/starter/world.json',
+    ],
+    { encoding: 'utf8' },
+  )
+  assert.equal(status, 0, stderr)
+  assert.deepEqual(JSON.parse(stdout).bounds, { left: -482.5, top: -2.5, right: -478.5, bottom: 1.5 })
+})

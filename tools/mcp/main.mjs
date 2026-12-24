@@ -37,14 +37,16 @@ export async function start(args) {
     : undefined
   if (values.adapter && typeof adapter !== 'function') throw Error('Adapter must export register')
   const config = values.config ? resolve(project, values.config) : undefined
-  const { simulation, story, ecology } = config ? await import(pathToFileURL(config)) : {}
+  const { simulation, story, ecology, art } = config ? await import(pathToFileURL(config)) : {}
   const scope = values.workspace
     ? { workspace: resolve(values.workspace) }
     : { project: resolve(values.project ?? '.') }
   const library = values.library
     ? (await import('../library/registry.mjs')).openLibrary(values.library)
     : undefined
-  const store = library ? (await import('./library.mjs')).libraryStore(library) : projects(scope)
+  const store = library
+    ? (await import('./library.mjs')).libraryStore(library)
+    : projects({ ...scope, hooks: config && { art, story, ecology } })
   const factory = () =>
     makeServer(store, {
       readOnly: !!values['read-only'],
@@ -55,6 +57,7 @@ export async function start(args) {
       simulation,
       story,
       ecology,
+      art,
       adapter,
     })
   if (values.http === undefined) return serveStdio(factory)

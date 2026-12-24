@@ -50,6 +50,7 @@ export const cues = {
   door: [220, 165],
   locked: [145, 109],
   land: [116, 73],
+  talk: [523, 659],
 }
 
 // Impact pitch, texture cutoff, decay in seconds and texture level.

@@ -1,6 +1,8 @@
+import * as project from '#project'
 import { inspectSupport } from '../../lib/art/support.js'
 import { createSession } from '../session.js'
-import { compileWorld, validateWorld } from '../../tools/project.mjs'
+import { validateProject } from '../../tools/cli/validate.mjs'
+import { compileWorld } from '../../tools/project.mjs'
 import { addItem, inspect } from './inspector.js'
 import { button, element, find, icon } from './ui.js'
 import { viewport } from './viewport.js'
@@ -66,7 +68,7 @@ function explorer(map, region, selected, select, add) {
 
 function diagnostics({ doc, map }) {
   const issues = find('issues')
-  const list = validateWorld(doc)
+  const list = validateProject(doc, project)
   for (const actor of map.entities.values()) {
     if (list.length >= 100) break
     const contact = inspectSupport(map, actor)

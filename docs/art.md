@@ -33,7 +33,7 @@ Set a region's `theme` to `coast` (default), `forest`, `dusk`, `alpine` or `dese
 | `cabin`  | Interior | Default. Timber walls, bookshelves, windows and lamps                 |
 | `cave`   | Interior | Boulder walls, pillars, dripstone and glowing crystal seams           |
 
-The exported `backdrops` and `interiors` list these names. The `palette` option overrides individual colors across all regions. The world seed controls the mountains, trees, clouds and ground detail. Pass a renderer `seed` to change the scenery independently of simulation weather.
+The exported `backdrops` and `interiors` list these names. The `palette` option overrides individual colors across all regions. Write them as `#RRGGBB`. Other CSS colors such as `red` or `#f00` are converted, and one the canvas cannot read throws an error naming the key. An override of `sky` or `haze` takes most of the weight over the hour by day, so a green sky stays green, and yields to the night after dark. The world seed controls the mountains, trees, clouds and ground detail. Pass a renderer `seed` to change the scenery independently of simulation weather.
 
 - A `ground` surface fills the space below its contour. Use `deck` or `stone` for narrow platforms that leave a route visible underneath.
 - A `solid` volume is drawn as masonry in the region's theme. A `water` volume tints everything in it down to the first `ground` surface, so the banks of a pool stay dry, and its top ripples. Dig the pool into the terrain and let the water volume span the hollow.
@@ -54,7 +54,7 @@ The exported `backdrops` and `interiors` list these names. The `palette` option 
 | `cactus`, `mushroom`                                | Saguaro and a pair of toadstools                       |
 | `windmill`                                          | Stone mill with turning sails, about 90 pixels tall    |
 | `well`, `ruin`, `statue`, `tent`                    | Roofed well, broken colonnade, robed figure, camp tent |
-| `campfire`                                          | Flickering fire that lights its surroundings at night  |
+| `campfire`                                          | Flickering fire that throws embers and lights the dark |
 | `barrel`, `fence`                                   | Small props for yards and docks                        |
 
 Drawings use the entity's surface anchor. A bridge prop needs a walkable surface. Set up behavior and links in the [world](world.md). Gold arrows mark authored interactions. The current action shows an exclamation or lock. Set `markers: false` for a custom prompt.
@@ -99,17 +99,36 @@ const renderer = createRenderer(canvas, {
 })
 ```
 
-All hooks draw in world pixels with positive y pointing down. Each receives an `ArtFrame` with `pixels`, `sim`, `region`, `camera`, `palette`, `quality` and `time`. Treat simulation and camera data as read-only. Use `time` for ambient animation. It tracks simulation seconds and stays at zero in reduced motion. For gameplay timing, use `sim.tick`.
+All hooks draw in world pixels with positive y pointing down. Each receives an `ArtFrame` with `pixels`, `sim`, `region`, `camera`, `palette`, `quality`, `time` and `light`. Treat simulation and camera data as read-only. Use `time` for ambient animation. It tracks simulation seconds and stays at zero in reduced motion. For gameplay timing, use `sim.tick`.
 
 1. `background(frame)` draws over the sky or room, behind terrain.
-2. `entityArtists[id](frame, entity)` takes priority over `artists[kind](frame, entity)`. The selected function replaces that entity's art and receives scene lighting. The renderer queries nearby actors with 70 pixels of horizontal overscan and up to 170 pixels of vertical space above their feet.
-3. `entityLights[id](frame, entity)` paints a custom light after the night overlay. Default lights fade at dawn. Custom lights have control over their own timing.
-4. `hero(frame)` replaces the player after lighting.
-5. `foreground(frame)` draws above the player and near foliage, before rain and markers.
+2. `entityArtists[id](frame, entity)` takes priority over `artists[kind](frame, entity)`. The selected function replaces that entity's art and its default light. The renderer queries nearby actors with 70 pixels of horizontal overscan and up to 170 pixels of vertical space above their feet. Entities further out still add their built-in, authored or `entityLights` light, so a glow never pops into view. An artist that calls `frame.light` itself only runs once its entity is this close, so give a wide light to `entityLights` instead.
+3. `entityLights[id](frame, entity)` runs after the entity is drawn and replaces its default light. Call `frame.light` to add lights.
+4. `hero(frame)` replaces the player.
+5. `foreground(frame)` draws above the player and near foliage, before the night, rain and markers.
+
+Everything the hooks draw outdoors sits under the night, so a figure is dark until it steps into light. The hero carries a small one that clears the dark without a glow. After dark the land, actors, hero and hooks share a transparent layer of their own, which keeps the night off the sky and open water. A hook that reads pixels back or uses a blend mode there sees that layer, not the sky.
 
 For a variation on a built-in, import `landmark`, `hero`, `marker`, `villager` or `wildlife` from the art module. For instance, a custom keeper can call `villager(frame.pixels, entity.x, entity.y, frame.time, entity.dir)` before drawing an accessory. For data-only projects, see [authored sprites and lighting](authoring.md).
 
 Use `pixels.rect(color, x, y, width, height)`, `line(color, x, y, endX, endY)`, `oval(color, x, y, rx, ry)`. The raw `pixels.ctx` uses canvas coordinates. Subtract `camera.x` and `camera.y` from world positions before calling it directly. Pass `true` as the last argument to `sprite(rows, colors, x, y, flip)` to mirror horizontally. `frameAt(frames, tick, ticksPerFrame, false)` holds the last frame. `noise(integer, seed)` returns a repeatable sample in [0, 1).
+
+## Light and sky
+
+Each frame keeps one list of lights. Lamps, towers, beacons, the windows of houses and outdoor doors, campfires, pickups, the wall lamps of a cabin, the crystal seams of a cave and authored `data.hermatic.light` add to it as they are drawn. Any hook can add one with `frame.light({ x, y, radius, color, power, glow, flicker, embers })` in world pixels.
+
+| Field     | Meaning                                                                             |
+| --------- | ----------------------------------------------------------------------------------- |
+| `radius`  | Reach of the glow, up to `lightRadius`, 128 pixels. The pool in the dark is wider   |
+| `color`   | `#RRGGBB`, lamplight `#ff9a51` by default. `candle` and `crystal` are also exported |
+| `power`   | Brightness, 1 for a lamp                                                            |
+| `glow`    | Strength of the colored glow, 1 by default. 0 only clears the dark                  |
+| `flicker` | How strongly it breathes, 0 steady, 1 a lamp (default) and 2 a fire                 |
+| `embers`  | Sparks rising from it                                                               |
+
+At night the renderer lays a navy layer over the land with a steady, stepped hole for every light, then draws banded glows in each light's color. Dusk and dawn also wash the land in the color low in the sky. Lights breathe at two frequencies offset by their position, as in World 4-04, and hold still under reduced motion. Outdoors the glows appear from dusk. Indoors lamps always glow and the room stays dim. A frame holds up to `lightLimit` lights in view and ignores one whose place or size is not a number. Low quality draws one glow band per light at a steady size, breathing in brightness only, and at most four embers.
+
+The sky is eight flat bands joined by a checkered dither, six pixels deep outdoors and two in a window. Their colors follow the hour, tinted toward the region's `sky` and `haze` so each theme keeps its hue. A large sun crosses by day and a moon by night, each with a lower half in a second color and lines of cloud across it. Stars come out at dusk, twinkle and a few flare into crosses. Open water carries a broken reflection in the color of whichever is up. Rain and falling snow close the sky over in grey and hide the sun. A wet night stays navy, with a dimmed moon and fewer stars. Mist, open water, the tide line and cabin windows take the same hour colors, so a window shows dusk at dusk and stars at night. Distant ridges and forests turn plum and then navy in eight steps as night falls. A climate that holds `night` on or off holds the whole sky with it. `skyColors(palette, { hour, night, storm })` returns the eight band colors as RGB numbers for custom art.
 
 ## Seasons and wildlife
 
@@ -145,7 +164,11 @@ const point = renderer.screenToWorld(
 )
 ```
 
-The optional `camera` hook receives the default target, the previous rendered origin, ticks since the last draw, simulation and region. Explicit views bypass the hook. This example eases vertical motion at up to six pixels per simulation tick.
+By default the camera eases toward the player at World 4-04's rates and looks ahead of the player's motion. It keeps the player on screen and snaps on the first frame, in a new region, after a door, respawn or load, after more than 30 ticks between draws and under reduced motion, so a single capture shows the settled view.
+
+A host that interpolates the player's pose between ticks passes how much of the latest tick it shows, as `renderer.draw(sim, alpha)`. The camera then moves by the same fraction and holds the player steady at any display rate. The browser player does this. `elapsedTicks` can be fractional for that reason.
+
+The optional `camera` hook replaces that easing. It receives the default target, the previous rendered origin, ticks since the last draw, simulation and region. Explicit views bypass the hook. This example limits vertical motion to six pixels per simulation tick.
 
 ```js
 function camera({ target, previous, elapsedTicks }) {
@@ -158,7 +181,7 @@ function camera({ target, previous, elapsedTicks }) {
 }
 ```
 
-The cache sizes itself to the viewport, up to 32 moving scenery strips at 480 × 270 on high quality. Larger pixel canvases need more memory. The renderer can also draw into an `OffscreenCanvas` in a worker. `stats()` returns the current strip `count`, number of cached landmark and glow `sprites`, estimated total RGBA `bytes` and cumulative `hits` and `misses`. Driver overhead and the visible canvas are excluded. `setQuality('low')` skips clouds, birds, close foliage and fine ground accents and uses fewer raindrops and ripples. `setReducedMotion(true)` freezes decorative motion and sprite cycles. Both settings preserve simulation updates.
+The cache sizes itself to the viewport, up to 28 moving scenery strips at 480 × 270 on high quality. The sky, the night and the land after dark add one canvas each. Light tiles for each color and size count as sprites and keep to 12 MiB, dropping the oldest. Larger pixel canvases need more memory. The renderer can also draw into an `OffscreenCanvas` in a worker. `stats()` returns the current strip `count`, number of cached landmark and glow `sprites`, estimated total RGBA `bytes` and cumulative `hits` and `misses`. Driver overhead and the visible canvas are excluded. `setQuality('low')` skips birds, close foliage and fine ground accents and uses fewer cloud lines, twinkling stars, glow bands, embers, raindrops and ripples. `setReducedMotion(true)` freezes decorative motion and sprite cycles. Both settings preserve simulation updates.
 
 A new compiled map, region or canvas size clears cached art automatically. Quality changes keep shared imagery and invalidate only effect-dependent strips. Call `invalidate()` after editing an existing palette override in place. Call `dispose()` to release cached canvases.
 

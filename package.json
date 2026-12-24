@@ -46,6 +46,7 @@
     "./art": "./lib/art/index.js",
     "./player": "./lib/player/index.js",
     "./shell": "./lib/shell/index.js",
+    "./shell/sound": "./lib/shell/sound.js",
     "./schema": "./lib/world/schema.json",
     "./streaming": "./lib/streaming/index.js",
     "./authoring": "./lib/authoring/index.js",

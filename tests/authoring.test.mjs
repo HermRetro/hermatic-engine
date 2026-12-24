@@ -111,12 +111,12 @@ test('animated pixels use the active palette, camera and reduced motion while pr
   }
   draw()
   assert.ok(draws.some(([color, x, y]) => color === '#bbccaa' && x === 239 && y === 199))
-  assert.ok(draws.some(([, x, y, w]) => x === 222 && y === 174 && w === 36))
-  const lampVisible = () => draws.some(([, x, y, w]) => x === 292 && y === 132 && w === 56)
-  assert.equal(lampVisible(), false)
+  const glows = (color) => draws.some(([fill]) => fill === color)
+  assert.equal(glows('#ffbb22') || glows('#ff9a51'), false)
   sim.setHour(22)
   draw()
-  assert.equal(lampVisible(), true)
+  assert.ok(glows('#ffbb22'), 'the authored light')
+  assert.ok(glows('#ff9a51'), 'the sibling lamp')
   sim.step({})
   draw()
   assert.ok(draws.some(([color, x, y]) => color === '#aabbcc' && x === 240 && y === 199))
@@ -124,7 +124,7 @@ test('animated pixels use the active palette, camera and reduced motion while pr
   renderer.setQuality('low')
   draw()
   assert.ok(draws.some(([color, x]) => color === '#bbccaa' && x === 239))
-  assert.ok(draws.some(([color, x]) => color === '#ffbb2280' && x === 238))
+  assert.ok(glows('#ffbb22'))
 })
 
 test('invalid authored fields have stable codes and JSON paths and reject unsafe color inputs', () => {
@@ -140,7 +140,9 @@ test('invalid authored fields have stable codes and JSON paths and reject unsafe
     [{ sprite: { ...sprite, frames: [['x']] } }, 'sprite.frames[0][0]', 'sprite-pixel'],
     [{ sprite: { ...sprite, frames: [['a'], ['bb']] } }, 'sprite.frames[1][0]', 'sprite-width'],
     [{ sprite: { ...sprite, frames: Array(9).fill(['a']) } }, 'sprite.frames', 'sprite-frames'],
-    [{ light: { ...light, radius: 49 } }, 'light.radius', 'light-radius'],
+    [{ light: { ...light, radius: 129 } }, 'light.radius', 'light-radius'],
+    [{ light: { ...light, flicker: 4 } }, 'light.flicker', 'light-flicker'],
+    [{ light: { ...light, embers: 1.5 } }, 'light.embers', 'light-embers'],
     [{ dialogue: [{ label: 'Hello', hours: [6, 6] }] }, 'dialogue[0].hours', 'dialogue-hours'],
     [{ dialogue: [{ label: 'Hello', grants: [''] }] }, 'dialogue[0].grants', 'dialogue-ids'],
     [{ dialogue: [{ label: 'Hi' }, { label: 'Bye' }] }, 'dialogue[0]', 'dialogue-order'],

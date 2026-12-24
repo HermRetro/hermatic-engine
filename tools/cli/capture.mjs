@@ -9,25 +9,62 @@ import { build } from 'vite'
 // capture document never serves a port, runs a game loop, or touches a save.
 export async function capture(file, sim, options) {
   if (!file?.endsWith('.png')) throw new ProjectError('Expected capture <new-file.png>')
-  const image = await renderFrame(sim, options)
-  await writeFile(file, Buffer.from(image, 'base64'), { flag: 'wx' })
-  return {
-    file: resolve(file),
-    width: options.panorama ? 1920 : options.phone ? 280 : 480,
-    height: 270,
-    tick: sim.tick,
+  const number = (value) => (value === undefined ? undefined : value.trim() ? Number(value) : NaN)
+  const strip = stripOf({
+    hour: options.hour,
+    hours: options.hours?.split(',').map(number),
+    frames: number(options.frames),
+    every: number(options.every),
+  })
+  const { png, width, height, cells } = strip
+    ? await renderStrip(sim, { ...options, ...strip })
+    : { png: await renderFrame(sim, options), width: viewWidth(options), height: 270 }
+  await writeFile(file, Buffer.from(png, 'base64'), { flag: 'wx' })
+  return { file: resolve(file), width, height, tick: sim.tick, ...(cells && { cells }) }
+}
+
+const viewWidth = ({ panorama, phone }) => (panorama ? 1920 : phone ? 280 : 480)
+
+/**
+ * A strip shows one place at each listed hour, or a number of frames a fixed
+ * number of ticks apart. Returns null for a single frame.
+ */
+export function stripOf({ hour, hours, frames, every }) {
+  if (hours !== undefined) {
+    if (hour !== undefined || frames !== undefined)
+      throw new ProjectError('Choose one of hour, hours or frames')
+    if (every !== undefined) throw new ProjectError('Set every with frames, not hours')
+    if (!(hours.length >= 1 && hours.length <= 12 && hours.every((h) => h >= 0 && h < 24)))
+      throw new ProjectError('Expected 1–12 hours in [0, 24)')
+    return { hours }
   }
+  if (frames === undefined) {
+    if (every !== undefined) throw new ProjectError('Set frames with every')
+    return null
+  }
+  if (!(Number.isInteger(frames) && frames >= 2 && frames <= 24))
+    throw new ProjectError('Expected 2–24 frames')
+  every ??= 30
+  if (!(Number.isInteger(every) && every >= 1 && every <= 7200))
+    throw new ProjectError('Expected every 1–7200 ticks')
+  return { frames, every }
 }
 
 export async function renderFrame(sim, options) {
   return browserScene(sim, options)
 }
 
-export async function profile(sim, options) {
-  return browserScene(sim, options, true)
+/** Draw a labelled grid of frames. Each cell is the same view as renderFrame. */
+export async function renderStrip(sim, options) {
+  return browserScene(sim, options, 'strip')
 }
 
-async function browserScene(sim, { x, y, region, low, config, phone, panorama }, measure = false) {
+export async function profile(sim, options) {
+  return browserScene(sim, options, 'profile')
+}
+
+async function browserScene(sim, options, mode = 'frame') {
+  const { x, y, region, low, config, hours, frames, every } = options
   if (region && !sim.map.regions.has(region)) throw new ProjectError('Unknown region ' + region)
   if ((x !== undefined || y !== undefined || region) && ![Number(x), Number(y)].every(Number.isFinite))
     throw new ProjectError('Specify both x and y for a free camera')
@@ -67,9 +104,9 @@ async function browserScene(sim, { x, y, region, low, config, phone, panorama },
   try {
     const page = await browser.newPage({ offline: true })
     await page.addScriptTag({ content: output.find((item) => item.type === 'chunk').code })
-    const width = panorama ? 1920 : phone ? 280 : 480
+    const width = viewWidth(options)
     const image = page.evaluate(
-      ({ world, save, view, width, quality, measure }) => {
+      ({ world, save, view, width, quality, mode, strip }) => {
         const { buildWorld, createSimulation, createRenderer, projectOptions, settings } =
           window.Hermatic
         const { simulation, art } = projectOptions(world, settings)
@@ -80,7 +117,7 @@ async function browserScene(sim, { x, y, region, low, config, phone, panorama },
         canvas.height = 270
         const renderer = createRenderer(canvas, { ...art, quality })
         if (view) renderer.setView(view)
-        if (measure) {
+        if (mode === 'profile') {
           const samples = []
           const context = canvas.getContext('2d')
           for (let i = 0; i < 180; i++) {
@@ -106,14 +143,58 @@ async function browserScene(sim, { x, y, region, low, config, phone, panorama },
             height: 270,
           }
         }
-        renderer.draw(scene)
-        return canvas.toDataURL('image/png').split(',')[1]
+        if (mode === 'frame') {
+          renderer.draw(scene)
+          return canvas.toDataURL('image/png').split(',')[1]
+        }
+        // Compose the strip here, so a capture needs no image library.
+        const count = strip.hours?.length ?? strip.frames
+        const columns = Math.min(count, Math.max(1, Math.floor(1920 / width)))
+        const band = 14,
+          gap = 2
+        const sheet = document.createElement('canvas')
+        sheet.width = columns * width + (columns - 1) * gap
+        sheet.height = Math.ceil(count / columns) * (band + 270 + gap) - gap
+        const ink = sheet.getContext('2d')
+        ink.fillStyle = '#14112b'
+        ink.fillRect(0, 0, sheet.width, sheet.height)
+        ink.font = '10px monospace'
+        ink.textBaseline = 'middle'
+        const cells = []
+        const clock = (hour) => {
+          const minutes = Math.floor(hour * 60)
+          const pad = (n) => String(n).padStart(2, '0')
+          return pad(Math.floor(minutes / 60)) + ':' + pad(minutes % 60)
+        }
+        for (let i = 0; i < count; i++) {
+          if (strip.hours) {
+            scene.load(save)
+            scene.setHour(strip.hours[i])
+          } else if (i) for (let t = 0; t < strip.every; t++) scene.step({})
+          renderer.draw(scene)
+          const label = strip.hours
+            ? clock(strip.hours[i])
+            : '+' + ((i * strip.every) / 120).toFixed(2) + ' s · tick ' + scene.tick
+          const left = (i % columns) * (width + gap)
+          const top = Math.floor(i / columns) * (band + 270 + gap)
+          ink.fillStyle = '#f4e2c0'
+          ink.fillText(label, left + 4, top + band / 2)
+          ink.drawImage(canvas, left, top + band)
+          cells.push({ label, tick: scene.tick, hour: Math.round(scene.environment.hour * 100) / 100 })
+        }
+        return {
+          png: sheet.toDataURL('image/png').split(',')[1],
+          width: sheet.width,
+          height: sheet.height,
+          cells,
+        }
       },
       {
         world: sim.map.world,
         save: sim.save(),
         width,
-        measure,
+        mode,
+        strip: { hours, frames, every },
         quality: low ? 'low' : 'high',
         view: x === undefined ? null : { x: +x, y: +y, region: region ?? sim.player.region },
       },
