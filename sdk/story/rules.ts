@@ -29,12 +29,12 @@ function stage(required: Map<string, string> | undefined, state: State): StoryBl
 
 export function unmet(when: Rule['when'], state: State, context: StoryContext): StoryBlock | null {
   if (!when) return null
-  const { hour, weather } = context
+  const { hour, weather, night, season, snow } = context
   const { flags, restored } = state
-  const failed = failing(when.needs, { flags, restored, hour, weather })
+  const failed = failing(when.needs, { flags, restored, hour, weather, night, season, snow })
   if (failed)
     return failed.id === undefined
-      ? { code: failed.key as 'hours' | 'weather' }
+      ? { code: failed.key as 'hours' | 'weather' | 'night' | 'season' | 'snow' }
       : { code: blocks[failed.key as keyof typeof blocks], id: failed.id }
   return (
     minimum(when.items, state.items, 'item') ??

@@ -71,6 +71,9 @@ export function holdersOf<T extends Entity>(entities: ReadonlyMap<string, T>, e:
   return [...chain]
 }
 
+/** Something to lie on that a world puts at the spot. */
+export const beds: ReadonlySet<string> = new Set(['bed', 'cot', 'bunk'])
+
 /** 1 on the path. Below 1 the entity is scenery in the distance. */
 export function depthOf(e: Entity) {
   const depth = authored(e)?.mount?.depth

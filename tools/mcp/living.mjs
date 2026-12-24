@@ -2,7 +2,11 @@ import { z } from 'zod'
 import { createStory, StoryDataError } from '../../lib/story/index.js'
 import { createClimate } from '../../lib/ecology/index.js'
 import { ProjectError } from '../problem.mjs'
-import { document } from './contracts.mjs'
+import { createSimulation } from '../../lib/simulation/index.js'
+import { dayView } from '../cli/day.mjs'
+import { startOptions } from '../cli/validate.mjs'
+import { compileWorld } from '../project.mjs'
+import { bounded, document, projectName, settingsOf } from './contracts.mjs'
 
 const hour = z.number().min(0).lt(24)
 const context = z.strictObject({ hour: hour.optional(), weather: z.string().max(64).optional() })
@@ -14,33 +18,60 @@ const command = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('choose'), id: z.string(), node: z.string(), choice: z.string() }),
 ])
 
-export function registerLiving(tool) {
+export function registerLiving(tool, store, { workspace, ...options } = {}) {
+  const settings = settingsOf(store, options)
+
+  // The rehearsed progress decides the day, so carry it into a fresh game.
+  async function day({ name, world, who, hours }, story, definition) {
+    const hooks = { ...(await settings(name)), story: definition }
+    const map = compileWorld(world ? bounded(world) : (await store.read(name)).world)
+    const simulation = startOptions(map.world, hooks)
+    const save = { ...createSimulation(map, simulation).save(), story: story.save() }
+    return dayView(map, simulation, { save, who, hours })
+  }
+
   tool(
     'story_rehearse',
-    'Rehearse an authored story, restore a save and inspect schedules, progress and blocked choices. See engine_help story.',
+    'Rehearse the game’s story or a draft, restore a save and inspect schedules, progress and blocked choices. List hours to see where each person is then, what they do and which way they walk, with a summary of their whole day. See engine_help story.',
     {
-      story: document,
+      name: projectName(workspace).optional(),
+      story: document
+        .optional()
+        .describe('A draft to try. Omit it for the story.json beside the world.'),
+      world: document.optional().describe('A candidate world for the hours, without saving.'),
       save: document.optional(),
       context: context.optional(),
       steps: z
         .array(z.strictObject({ command, context: context.optional() }))
         .max(1024)
         .default([]),
+      hours: z
+        .array(hour)
+        .min(1)
+        .max(24)
+        .optional()
+        .describe('Hours of the day to visit, after the steps.'),
+      who: z.string().min(1).optional().describe('One character or its entity. Needs hours.'),
     },
-    (args) => {
-      if (Buffer.byteLength(JSON.stringify(args)) > 262144)
+    async (args) => {
+      const { save, steps, hours, who } = args
+      if (Buffer.byteLength(JSON.stringify({ ...args, world: undefined })) > 262144)
         throw new ProjectError('Use at most 256 KiB per rehearsal.')
+      if (who !== undefined && !hours) throw new ProjectError('List the hours to look for ' + who)
+      const definition = args.story ?? (await settings(args.name)).story
+      if (!definition) throw new ProjectError('This game has no story.json. Pass a story to rehearse.')
       try {
-        const story = createStory(args.story)
-        if (args.save) story.load(args.save)
+        const story = createStory(definition)
+        if (save) story.load(save)
         let index = 0
-        for (const step of args.steps) {
+        for (const step of steps) {
           const at = step.context ?? args.context
           const result = story.act(step.command, at)
           if (!result.ok) return { ok: false, index, reason: result.reason, ...story.inspect(at) }
           index++
         }
-        return { ok: true, steps: index, ...story.inspect(args.context) }
+        const report = { ok: true, steps: index, ...story.inspect(args.context) }
+        return hours ? { ...report, ...(await day(args, story, definition)) } : report
       } catch (e) {
         if (e instanceof StoryDataError) throw new ProjectError(e.message, 'STORY')
         throw e

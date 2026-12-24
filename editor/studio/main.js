@@ -2,7 +2,8 @@ import * as project from '#project'
 import { createSession } from '../session.js'
 import { checkSupports } from '../../tools/cli/expedition/supports.mjs'
 import { validateProject } from '../../tools/cli/validate.mjs'
-import { compileWorld } from '../../tools/project.mjs'
+import { compileWorld, WorldValidationError } from '../../tools/project.mjs'
+import { problemsIn } from './options.js'
 import { addItem, inspect } from './inspector.js'
 import { button, element, find, icon } from './ui.js'
 import { viewport } from './viewport.js'
@@ -11,7 +12,7 @@ import { playtest } from './playtest.js'
 import { openAuthor } from './author.js'
 
 // Two inspector fields show these, so both must follow a change to either.
-const shared = ['data', 'states', 'mount', 'hero']
+const shared = ['data', 'look', 'states', 'mount', 'hero']
 
 function status(message, error = false) {
   find('status').textContent = message
@@ -83,12 +84,26 @@ function diagnostics({ doc, map }) {
     .replaceChildren(...list.map((d) => element('li', d.path + ' · ' + d.message)))
 }
 
+// The view plays the game's story, so turn away a change that would stop it, such as a lost actor.
+// What the two already disagreed on is there to mend, one edit at a time.
+const standing = new Set()
+function compile(doc) {
+  const map = compileWorld(doc)
+  const fresh = project.story ? problemsIn(doc).filter(({ message }) => !standing.has(message)) : []
+  if (fresh.length) throw new WorldValidationError(fresh)
+  return map
+}
+
 async function start() {
   const response = await fetch('/world.json')
   if (!response.ok) throw Error(await response.text())
   const saved = await response.json()
+  if (project.story) {
+    compileWorld(saved)
+    for (const { message } of problemsIn(saved)) standing.add(message)
+  }
   const key = 'hermatic:' + response.headers.get('X-Hermatic-Session')
-  const Session = createSession(saved, compileWorld, key, { historyCharacters: 8 * 1024 * 1024 })
+  const Session = createSession(saved, compile, key, { historyCharacters: 8 * 1024 * 1024 })
   const session = new Session()
   let storageAvailable = true
   try {
@@ -365,6 +380,11 @@ async function start() {
   for (const node of document.querySelectorAll('[data-icon]')) node.prepend(icon(node.dataset.icon))
   render(true)
   diagnostics(session)
+  if (standing.size)
+    status(
+      'The story needs things this map does not have, listed below. Add them to see its people.',
+      true,
+    )
 }
 
 start().catch((error) => status(error.message, true))

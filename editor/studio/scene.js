@@ -1,14 +1,14 @@
-import * as project from '#project'
 import { createRenderer, palettes } from '../../lib/art/index.js'
-import { buildAuthoredOptions, projectOptions } from '../../lib/authoring/index.js'
+import { buildAuthoredOptions } from '../../lib/authoring/index.js'
 import { createSimulation } from '../../lib/simulation/index.js'
+import { optionsFor } from './options.js'
 import { find } from './ui.js'
 
 // Freeze the surroundings, hide the player and replace only the selected
 // artist or light. The preview can follow a roaming actor away from its marker.
 export function scene(map, entity, key) {
   const canvas = find('art-preview')
-  const { art, simulation } = projectOptions(map.world, project)
+  const { art, simulation } = optionsFor(map.world)
   const sim = createSimulation(map, {
     ...simulation,
     hour: find('hour').valueAsNumber,

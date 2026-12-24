@@ -22,10 +22,12 @@ export function libraryStore(library) {
         .games.filter((game) => game.kind === 'standard' && game.status !== 'Unavailable')
         .map((game) => game.name),
   }
-  for (const key of ['root', 'read', 'open', 'apply', 'snapshot', 'snapshots', 'restore']) {
+  const reads = ['root', 'read', 'story', 'open', 'openStory', 'snapshots']
+  const writes = ['apply', 'applyStory', 'snapshot', 'restore']
+  for (const key of [...reads, ...writes]) {
     store[key] = (name, ...args) => {
       const game = standard(library, name)
-      if (!game.trusted && ['apply', 'snapshot', 'restore'].includes(key))
+      if (!game.trusted && writes.includes(key))
         throw new ProjectError('Register the game locally before writing')
       return projects({ project: game.root })[key](undefined, ...args)
     }

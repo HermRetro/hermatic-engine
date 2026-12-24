@@ -1,6 +1,6 @@
 # Analyze a world and test player journeys
 
-Use `analyze` to choose places to test, then `journey` to collect a route from spawn. Both commands work on a compiled SDK world. Run `validate` first if the document has invalid geometry or references. Both accept `--world draft.json` and a trusted `--config game.mjs`.
+Use `analyze` to choose places to test, then `journey` to collect a route from spawn. Both commands work on a compiled SDK world. Run `validate` first if the document has invalid geometry or references. Both accept `--world draft.json`, `--story draft.json` and a trusted `--config game.mjs`. The findings about people are explained in [reading analyze](cli.md#reading-analyze).
 
 ```sh
 npx hermatic analyze --gap 320

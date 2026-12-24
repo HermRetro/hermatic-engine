@@ -1,3 +1,4 @@
+import { landmarkKinds, landmarkVariants } from '../art/landmarks.ts'
 import { flattenArt, paintArt } from '../atelier/compile.ts'
 import type { EntityState, KindArt, LitPicture, Picture, World } from '../world/types.ts'
 import type { HeroArt, HeroPose, PixelSprite } from './build.ts'
@@ -8,6 +9,7 @@ interface Look {
 }
 
 export interface CompiledKind extends Look {
+  rest?: number
   variants: Map<string, Look>
 }
 
@@ -26,6 +28,7 @@ export function compileKinds(art: World['art'] = {}) {
       kind,
       {
         ...look(entry),
+        ...(entry.rest !== undefined && { rest: entry.rest }),
         variants: new Map(Object.entries(entry.variants ?? {}).map(([name, art]) => [name, look(art)])),
       },
     ]),
@@ -36,6 +39,12 @@ export function compileKinds(art: World['art'] = {}) {
 export function pictureOf(kind: CompiledKind, state?: EntityState): PixelSprite {
   const { base, lit } = kind.variants.get(state?.variant ?? '') ?? kind
   return (state?.lit && lit) || base
+}
+
+/** The variants of a kind, or undefined for one that only a game's own artist knows. */
+export function variantsOf({ art = {} }: World, kind: string): readonly string[] | undefined {
+  if (Object.hasOwn(art, kind)) return Object.keys(art[kind].variants ?? {})
+  if (landmarkKinds.some((known) => known === kind)) return landmarkVariants[kind] ?? []
 }
 
 export function heroSprite({ sprites }: HeroArt, pose: HeroPose): PixelSprite {

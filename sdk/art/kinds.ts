@@ -55,6 +55,11 @@ export class Gallery {
     return this.look(entity)?.art
   }
 
+  /** How high people sit, lie or serve on this kind, when the world says so. */
+  rest({ kind }: PlacedEntity) {
+    return this.kinds.get(kind)?.rest
+  }
+
   draw(
     p: Pixels,
     cache: ArtCache,

@@ -2,8 +2,8 @@
   "id": "grove",
   "title": "Firefly Grove",
   "description": "Borrow a jar from the keeper, catch a firefly across the brook and bring it back.",
-  "notes": "The keeper gives a jar on the first visit. The firefly needs that jar. On the return trip the keeper checks inventory and grants `lantern-lit`. The keeper’s dialogue lives in `data.hermatic.dialogue` and matches from top to bottom.",
-  "idea": "Write a different final line for visitors who arrive after dusk.",
+  "notes": "The keeper, Oona, lends a jar on the first visit and the story’s `lantern` quest begins. The firefly needs that jar. Bringing it back sets `lantern-lit`, which lights the lantern in the alder through its `states`. Oona and her grandson Bram live in the kitchen behind the cottage door, and story.json holds their day. Oona lights the porch at dusk and puts it out in the morning, which is the `affects` of two entries. She sleeps from nine, but waits up on the doorstep for anyone who has caught the firefly.",
+  "idea": "Let Bram hear about the firefly and ask to see it before the player gives it back.",
   "world": {
     "version": 1,
     "seed": 87,
@@ -15,13 +15,23 @@
         "kind": "outdoor",
         "theme": "forest",
         "backdrop": "woods",
-        "bounds": { "left": 0, "top": -60, "right": 980, "bottom": 270 }
+        "bounds": {
+          "left": 0,
+          "top": -60,
+          "right": 980,
+          "bottom": 270
+        }
       },
       {
         "id": "kitchen",
         "name": "The Keeper’s Kitchen",
         "kind": "interior",
-        "bounds": { "left": 0, "top": 0, "right": 480, "bottom": 270 }
+        "bounds": {
+          "left": 0,
+          "top": 0,
+          "right": 480,
+          "bottom": 270
+        }
       }
     ],
     "surfaces": [
@@ -89,21 +99,45 @@
       }
     ],
     "entities": [
-      { "id": "path", "surface": "clearing", "x": 155, "kind": "spawn" },
+      {
+        "id": "path",
+        "surface": "clearing",
+        "x": 155,
+        "kind": "spawn"
+      },
       {
         "id": "cottage",
         "surface": "clearing",
         "x": 76,
         "kind": "house",
         "label": "Go in",
-        "data": { "hermatic": { "states": [{ "when": {}, "set": { "variant": "cottage" } }] } }
+        "data": {
+          "hermatic": {
+            "states": [
+              {
+                "when": {},
+                "set": {
+                  "variant": "cottage"
+                }
+              }
+            ]
+          }
+        }
       },
       {
         "id": "porch",
         "surface": "clearing",
         "x": 114,
         "kind": "lantern",
-        "data": { "hermatic": { "mount": { "as": "hang", "lift": 15, "on": "cottage" } } }
+        "data": {
+          "hermatic": {
+            "mount": {
+              "as": "hang",
+              "lift": 15,
+              "on": "cottage"
+            }
+          }
+        }
       },
       {
         "id": "keeper",
@@ -112,16 +146,74 @@
         "kind": "npc",
         "data": {
           "hermatic": {
-            "dialogue": [
-              { "flags": ["lantern-lit"], "label": "Our path is bright!" },
-              { "items": ["firefly"], "label": "Fill the lantern", "grants": ["lantern-lit"] },
-              { "items": ["jar"], "label": "Look past the brook" },
-              { "label": "Borrow a jar", "gives": ["jar"] }
+            "look": {
+              "body": "elder",
+              "hair": "bun",
+              "outfit": "dress",
+              "palette": {
+                "skin": "#d9a77c",
+                "hair": "#e9e4da",
+                "top": "#6b4a7a",
+                "bottom": "#4b3558",
+                "accent": "#f3d27a"
+              }
+            },
+            "story": [
+              {
+                "type": "talk",
+                "id": "ask"
+              },
+              {
+                "type": "talk",
+                "id": "past-brook"
+              },
+              {
+                "type": "talk",
+                "id": "return"
+              },
+              {
+                "type": "talk",
+                "id": "bright"
+              }
             ]
           }
         }
       },
-      { "id": "alder", "surface": "clearing", "x": 320, "kind": "tree" },
+      {
+        "id": "bram",
+        "surface": "clearing",
+        "x": 356,
+        "kind": "npc",
+        "data": {
+          "hermatic": {
+            "look": {
+              "body": "child",
+              "hair": "curly",
+              "outfit": "overalls",
+              "hat": "straw",
+              "palette": {
+                "skin": "#b97a50",
+                "hair": "#3a2418",
+                "top": "#d98e3a",
+                "bottom": "#3f5a48",
+                "accent": "#f6e3a1"
+              }
+            },
+            "story": [
+              {
+                "type": "talk",
+                "id": "bram"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "alder",
+        "surface": "clearing",
+        "x": 320,
+        "kind": "tree"
+      },
       {
         "id": "lantern",
         "surface": "clearing",
@@ -129,26 +221,60 @@
         "kind": "lantern",
         "data": {
           "hermatic": {
-            "mount": { "as": "hang", "lift": 22, "on": "alder" },
-            "states": [{ "when": { "without": ["lantern-lit"] }, "set": { "lit": false } }]
+            "mount": {
+              "as": "hang",
+              "lift": 22,
+              "on": "alder"
+            },
+            "states": [
+              {
+                "when": {
+                  "without": ["lantern-lit"]
+                },
+                "set": {
+                  "lit": false
+                }
+              }
+            ]
           }
         }
       },
-      { "id": "stump", "surface": "clearing", "x": 385, "kind": "mushroom" },
-      { "id": "clover", "surface": "bank", "x": 606, "kind": "flower" },
-      { "id": "fir", "surface": "bank", "x": 660, "kind": "tree" },
+      {
+        "id": "stump",
+        "surface": "clearing",
+        "x": 385,
+        "kind": "mushroom"
+      },
+      {
+        "id": "clover",
+        "surface": "bank",
+        "x": 606,
+        "kind": "flower"
+      },
+      {
+        "id": "fir",
+        "surface": "bank",
+        "x": 660,
+        "kind": "tree"
+      },
       {
         "id": "firefly",
         "surface": "bank",
         "x": 747,
         "kind": "pickup",
-        "label": "Catch firefly",
-        "requires": ["jar"],
         "data": {
           "hermatic": {
-            "light": { "color": "#f7ff70", "radius": 23, "height": 17 },
+            "light": {
+              "color": "#f7ff70",
+              "radius": 23,
+              "height": 17
+            },
             "sprite": {
-              "colors": { "w": "#fffbdf", "s": "#f7ff70", "k": "deep" },
+              "colors": {
+                "w": "#fffbdf",
+                "s": "#f7ff70",
+                "k": "deep"
+              },
               "ticks": 20,
               "frames": [
                 [
@@ -194,45 +320,534 @@
                   "....."
                 ]
               ]
-            }
+            },
+            "story": [
+              {
+                "type": "action",
+                "id": "catch"
+              }
+            ],
+            "states": [
+              {
+                "when": {
+                  "flags": ["lantern-lit"]
+                },
+                "set": {
+                  "hidden": true
+                }
+              }
+            ]
           }
         }
       },
-      { "id": "hare", "surface": "bank", "x": 826, "kind": "wildlife", "data": { "roam": 45 } },
-      { "id": "oak", "surface": "bank", "x": 920, "kind": "tree" },
-      { "id": "door", "surface": "flagstones", "x": 120, "kind": "door", "label": "Go out" },
+      {
+        "id": "hare",
+        "surface": "bank",
+        "x": 826,
+        "kind": "wildlife",
+        "data": {
+          "roam": 45
+        }
+      },
+      {
+        "id": "oak",
+        "surface": "bank",
+        "x": 920,
+        "kind": "tree"
+      },
+      {
+        "id": "door",
+        "surface": "flagstones",
+        "x": 120,
+        "kind": "door",
+        "label": "Go out"
+      },
+      {
+        "id": "kitchen-fire",
+        "surface": "flagstones",
+        "x": 190,
+        "kind": "hearth"
+      },
+      {
+        "id": "kitchen-table",
+        "surface": "flagstones",
+        "x": 250,
+        "kind": "table"
+      },
+      {
+        "id": "fern",
+        "surface": "flagstones",
+        "x": 56,
+        "kind": "plant"
+      },
       {
         "id": "kitchen-light",
         "surface": "flagstones",
         "x": 300,
         "kind": "lantern",
-        "data": { "hermatic": { "mount": { "as": "hang", "lift": 56 } } }
+        "data": {
+          "hermatic": {
+            "mount": {
+              "as": "hang",
+              "lift": 56
+            }
+          }
+        }
       },
-      { "id": "flour", "surface": "flagstones", "x": 360, "kind": "barrel" },
-      { "id": "blanket-box", "surface": "flagstones", "x": 410, "kind": "chest" }
+      {
+        "id": "flour",
+        "surface": "flagstones",
+        "x": 290,
+        "kind": "barrel"
+      },
+      {
+        "id": "blanket-box",
+        "surface": "flagstones",
+        "x": 436,
+        "kind": "chest"
+      },
+      {
+        "id": "oona-bed",
+        "surface": "flagstones",
+        "x": 328,
+        "kind": "bed"
+      },
+      {
+        "id": "bram-bed",
+        "surface": "flagstones",
+        "x": 388,
+        "kind": "bed"
+      }
     ],
-    "links": [{ "id": "cottage-door", "from": "cottage", "to": "door", "bidirectional": true }],
+    "links": [
+      {
+        "id": "cottage-door",
+        "from": "cottage",
+        "to": "door",
+        "bidirectional": true
+      }
+    ],
     "volumes": [
       {
         "id": "stream",
         "region": "grove",
         "kind": "water",
-        "bounds": { "left": 440, "top": 212, "right": 562, "bottom": 236 }
+        "bounds": {
+          "left": 440,
+          "top": 212,
+          "right": 562,
+          "bottom": 236
+        }
+      }
+    ]
+  },
+  "story": {
+    "id": "fern-hollow",
+    "items": ["jar", "firefly"],
+    "flags": ["lantern-lit"],
+    "characters": [
+      {
+        "id": "oona",
+        "name": "Oona",
+        "actor": "keeper",
+        "home": "cot",
+        "schedule": [
+          {
+            "when": {
+              "quests": {
+                "lantern": "return"
+              }
+            },
+            "location": "doorstep",
+            "activity": "stand"
+          },
+          {
+            "when": {
+              "hours": [5, 12]
+            },
+            "location": "path",
+            "activity": "sweep",
+            "affects": {
+              "entities": ["porch"],
+              "set": {
+                "lit": false
+              }
+            }
+          },
+          {
+            "when": {
+              "hours": [12, 14]
+            },
+            "location": "stove",
+            "activity": "cook"
+          },
+          {
+            "when": {
+              "hours": [14, 18]
+            },
+            "location": "clover",
+            "activity": "tend"
+          },
+          {
+            "when": {
+              "hours": [18, 21]
+            },
+            "location": "doorstep",
+            "activity": "read",
+            "affects": {
+              "entities": ["porch"],
+              "set": {
+                "lit": true
+              }
+            }
+          },
+          {
+            "location": "cot",
+            "activity": "sleep"
+          }
+        ],
+        "barks": [
+          {
+            "text": "Leaves again. The wood is never tidy.",
+            "when": {
+              "hours": [6, 12]
+            }
+          },
+          {
+            "text": "Grow, little ones.",
+            "when": {
+              "hours": [15, 18]
+            }
+          },
+          {
+            "text": "Look at it shine up there.",
+            "when": {
+              "flags": ["lantern-lit"],
+              "hours": [18, 21]
+            }
+          },
+          {
+            "text": "Wash your hands, Bram.",
+            "with": "bram"
+          }
+        ]
+      },
+      {
+        "id": "bram",
+        "name": "Bram",
+        "actor": "bram",
+        "home": "bunk",
+        "schedule": [
+          {
+            "when": {
+              "hours": [6, 12]
+            },
+            "location": "woodpile",
+            "activity": "chop"
+          },
+          {
+            "when": {
+              "hours": [12, 17]
+            },
+            "location": "bridge",
+            "activity": "fish"
+          },
+          {
+            "when": {
+              "hours": [17, 20]
+            },
+            "location": "oak",
+            "activity": "play-music"
+          },
+          {
+            "location": "bunk",
+            "activity": "sleep"
+          }
+        ],
+        "barks": [
+          {
+            "text": "Shh. You will scare the big one.",
+            "when": {
+              "hours": [13, 17]
+            }
+          },
+          {
+            "text": "The hare is watching us.",
+            "when": {
+              "hours": [17, 20]
+            }
+          }
+        ]
+      }
+    ],
+    "locations": [
+      {
+        "id": "path",
+        "spot": {
+          "surface": "clearing",
+          "x": 235
+        }
+      },
+      {
+        "id": "doorstep",
+        "spot": {
+          "surface": "clearing",
+          "x": 128
+        }
+      },
+      {
+        "id": "woodpile",
+        "spot": {
+          "surface": "clearing",
+          "x": 356
+        }
+      },
+      {
+        "id": "bridge",
+        "spot": {
+          "surface": "bridge",
+          "x": 500
+        }
+      },
+      {
+        "id": "clover",
+        "spot": {
+          "surface": "bank",
+          "x": 618
+        }
+      },
+      {
+        "id": "oak",
+        "spot": {
+          "surface": "bank",
+          "x": 884
+        }
+      },
+      {
+        "id": "stove",
+        "spot": {
+          "surface": "flagstones",
+          "x": 178
+        }
+      },
+      {
+        "id": "cot",
+        "spot": {
+          "entity": "oona-bed"
+        }
+      },
+      {
+        "id": "bunk",
+        "spot": {
+          "entity": "bram-bed"
+        }
+      }
+    ],
+    "quests": [
+      {
+        "id": "lantern",
+        "steps": [
+          {
+            "id": "catch",
+            "label": "Catch a firefly past the brook"
+          },
+          {
+            "id": "return",
+            "label": "Bring the firefly to Oona"
+          }
+        ]
+      }
+    ],
+    "dialogues": [
+      {
+        "id": "ask",
+        "label": "Talk to Oona",
+        "when": {
+          "quests": {
+            "lantern": "inactive"
+          }
+        },
+        "nodes": [
+          {
+            "id": "dark",
+            "speaker": "oona",
+            "text": "The lantern in the alder went out, and Bram walks home under it. A firefly would do, if my knees were younger.",
+            "choices": [
+              {
+                "id": "borrow",
+                "label": "Lend me a jar.",
+                "advance": {
+                  "lantern": "inactive"
+                },
+                "give": {
+                  "jar": 1
+                },
+                "next": "jar"
+              },
+              {
+                "id": "later",
+                "label": "Another time."
+              }
+            ]
+          },
+          {
+            "id": "jar",
+            "speaker": "oona",
+            "text": "Here. They gather past the brook, over the bridge. Mind you leave the lid loose."
+          }
+        ]
+      },
+      {
+        "id": "past-brook",
+        "label": "Talk to Oona",
+        "when": {
+          "quests": {
+            "lantern": "catch"
+          }
+        },
+        "nodes": [
+          {
+            "id": "where",
+            "speaker": "oona",
+            "text": "Over the bridge and past the tall fir. You will see it blink."
+          }
+        ]
+      },
+      {
+        "id": "return",
+        "label": "Fill the lantern",
+        "when": {
+          "quests": {
+            "lantern": "return"
+          }
+        },
+        "nodes": [
+          {
+            "id": "found",
+            "speaker": "oona",
+            "text": "Oh, it is a lively one. Shall we?",
+            "choices": [
+              {
+                "id": "fill",
+                "label": "Let it light the path.",
+                "advance": {
+                  "lantern": "return"
+                },
+                "consume": {
+                  "jar": 1,
+                  "firefly": 1
+                },
+                "set": ["lantern-lit"],
+                "relationships": {
+                  "oona": 1
+                },
+                "next": "bright"
+              },
+              {
+                "id": "keep",
+                "label": "One moment more."
+              }
+            ]
+          },
+          {
+            "id": "bright",
+            "speaker": "oona",
+            "text": "There. Nobody will trip on that root again."
+          }
+        ]
+      },
+      {
+        "id": "bright",
+        "label": "Talk to Oona",
+        "when": {
+          "flags": ["lantern-lit"]
+        },
+        "nodes": [
+          {
+            "id": "thanks",
+            "speaker": "oona",
+            "text": "Our path is bright. Come by at dusk and see it."
+          }
+        ]
+      },
+      {
+        "id": "bram",
+        "label": "Talk to Bram",
+        "nodes": [
+          {
+            "id": "hello",
+            "speaker": "bram",
+            "text": "I chop, I fish, and Grandmother says I must also wash. Did you know a hare lives by the oak?"
+          }
+        ]
+      }
+    ],
+    "actions": [
+      {
+        "id": "catch",
+        "label": "Catch firefly",
+        "when": {
+          "items": {
+            "jar": 1
+          }
+        },
+        "advance": {
+          "lantern": "catch"
+        },
+        "give": {
+          "firefly": 1
+        }
       }
     ]
   },
   "route": [
-    { "walk": "firefly" },
-    { "locked": "firefly" },
-    { "walk": "keeper" },
-    { "use": "keeper" },
-    { "has": "jar" },
-    { "walk": "firefly" },
-    { "use": "firefly" },
-    { "reload": true },
-    { "has": "firefly" },
-    { "walk": "keeper" },
-    { "use": "keeper" },
-    { "has": "lantern-lit" }
+    {
+      "walk": "firefly"
+    },
+    {
+      "locked": "firefly"
+    },
+    {
+      "walk": "keeper"
+    },
+    {
+      "use": "keeper"
+    },
+    {
+      "choose": "borrow"
+    },
+    {
+      "leave": true
+    },
+    {
+      "has": "jar"
+    },
+    {
+      "walk": "firefly"
+    },
+    {
+      "use": "firefly"
+    },
+    {
+      "reload": true
+    },
+    {
+      "has": "firefly"
+    },
+    {
+      "walk": "keeper"
+    },
+    {
+      "use": "keeper"
+    },
+    {
+      "choose": "fill"
+    },
+    {
+      "leave": true
+    },
+    {
+      "has": "lantern-lit"
+    }
   ]
 }

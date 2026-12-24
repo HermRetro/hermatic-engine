@@ -21,24 +21,27 @@ export function mapText(doc, maxBytes = limit) {
   return text
 }
 
+/** Replace a document that still reads as `previous`, or create it when that is undefined. */
 export function writeMap(filename, doc, previous, validate, maxBytes = limit) {
   validate(doc)
   const text = mapText(doc, maxBytes)
   // Independent editor and MCP processes must compare and replace under the same lock.
   return withLock(filename, (ticket) => {
-    const info = lstatSync(filename)
-    if (!info.isFile() || info.size > maxBytes)
+    const info = lstatSync(filename, { throwIfNoEntry: previous !== undefined })
+    if (info && (!info.isFile() || info.size > maxBytes))
       throw new ProjectError('Expected a regular project document within the size limit')
-    const current = JSON.parse(
-      readFileSync(filename, { encoding: 'utf8', flag: constants.O_RDONLY | constants.O_NOFOLLOW }),
-    )
+    const current =
+      info &&
+      JSON.parse(
+        readFileSync(filename, { encoding: 'utf8', flag: constants.O_RDONLY | constants.O_NOFOLLOW }),
+      )
     if (JSON.stringify(current) !== JSON.stringify(previous))
       throw new ProjectError(
         'Map changed on disk. Reopen the project and reapply your edit.',
         'CONFLICT',
       )
     const temp = resolve(ticket, 'document.tmp')
-    writeFileSync(temp, text, { flag: 'wx', mode: info.mode & 0o777 })
+    writeFileSync(temp, text, { flag: 'wx', mode: info ? info.mode & 0o777 : 0o666 })
     renameSync(temp, filename)
   })
 }

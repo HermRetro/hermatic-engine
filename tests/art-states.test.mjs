@@ -12,7 +12,7 @@ import { projectOptions } from '../lib/authoring/index.js'
 import { createSimulation } from '../lib/simulation/index.js'
 import { compileWorld } from '../lib/world/index.js'
 import { host } from './support/raster.mjs'
-import { village } from './support/village.mjs'
+import { village } from './support/waterside.mjs'
 
 /** One entity alone beside a hero far from it, on flat ground. */
 function world(kind, hermatic = {}, extra = {}) {

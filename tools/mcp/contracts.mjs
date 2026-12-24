@@ -15,6 +15,12 @@ export const projectName = (workspace) =>
 export const revision = z.string().regex(/^[0-9a-f]{64}$/)
 export const document = z.record(z.string(), z.unknown())
 
+/** What the host knows about a game, with the story.json beside its world when no config brings one. */
+export const settingsOf = (store, options) => async (name) => {
+  const settings = store.settings ? await store.settings(name) : options
+  return settings.story || !store.story ? settings : { ...settings, story: store.story(name) }
+}
+
 export function bounded(doc) {
   if (Buffer.byteLength(JSON.stringify(doc)) > limit) throw new ProjectError('Map too large')
   return doc

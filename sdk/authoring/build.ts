@@ -3,6 +3,7 @@ import { drawBase, placeArt } from '../art/placement.ts'
 import type { Palette } from '../art/palette.ts'
 import { frameAt } from '../art/pixels.ts'
 import type { RendererOptions } from '../art/index.ts'
+import type { LookChoice } from '../art/looks.ts'
 import { meets, type Condition } from '../simulation/conditions.ts'
 import type { Behavior, Effect, SimulationOptions, StoryStart } from '../simulation/types.ts'
 import { createStory } from '../story/index.ts'
@@ -73,6 +74,8 @@ export interface AuthoredData {
   /** What the entity looks like and says. The first one that holds wins. */
   states?: StateEntry[]
   mount?: Mount
+  /** How a person is built and dressed. */
+  look?: LookChoice
   /** The player's art, on the spawn entity. */
   hero?: HeroArt
 }
@@ -123,7 +126,7 @@ function dialogue(lines: Map<string, DialogueLine[]>): Behavior {
 function explain(block: StoryBlock) {
   if (block.code === 'item') return 'Requires ' + block.required + ' ' + block.id
   if (block.code === 'relationship') return 'Requires more trust'
-  if (block.code === 'hours') return 'Come back at another time'
+  if (block.code === 'hours' || block.code === 'night') return 'Come back at another time'
   if (block.code === 'weather') return 'Wait for the weather to change'
 }
 

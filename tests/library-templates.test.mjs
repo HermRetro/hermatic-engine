@@ -19,6 +19,9 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { readContext, writeMemory } from '../tools/library/context.mjs'
 import { scaffold, templates } from '../tools/library/templates.mjs'
+import { runScenario } from '../tools/cli/scenario.mjs'
+import { startOptions } from '../tools/cli/validate.mjs'
+import { compileWorld } from '../tools/project.mjs'
 import { withLock } from '../tools/world-file.mjs'
 
 const run = promisify(execFile)
@@ -36,7 +39,7 @@ function fixture(t) {
 }
 
 const outcomes = {
-  shore: { region: 'spit', ground: 'pier', flag: 'fleet-home' },
+  shore: { region: 'spit', ground: 'dunes', flag: 'fleet-home' },
   grove: { region: 'grove', ground: 'clearing', flag: 'lantern-lit' },
   summit: { region: 'pass', ground: 'west', flag: 'summited' },
 }
@@ -74,7 +77,8 @@ for (const { id, title, description } of templates) {
     const command = async (...args) =>
       JSON.parse((await run(process.execPath, [cli, ...args], { cwd: root })).stdout)
     assert.deepEqual(await command('validate', '--strict'), { ok: true, diagnostics: [] })
-    const { player, flags } = await command('playtest', 'route.json')
+    const { player, flags, story } = await command('playtest', 'route.json')
+    assert.equal(story.state.story, JSON.parse(read(root, 'story.json')).id)
     assert.equal(player.region, outcomes[id].region)
     assert.equal(player.ground, outcomes[id].ground)
     assert.ok(flags.includes(outcomes[id].flag))
@@ -166,4 +170,23 @@ test('Linked roots, files and lock directories cannot redirect a context operati
   }
   assert.equal(read(outside, 'MEMORY.md'), 'private')
   assert.deepEqual(readdirSync(outside).sort(), ['MEMORY.md', 'child'])
+})
+
+test('Whoever ends a quest waits up for the player, even at night', async () => {
+  for (const [id, last] of [
+    ['shore', { use: 'bell' }],
+    ['grove', { use: 'firefly' }],
+  ]) {
+    const starter = readFileSync(
+      new URL(`../tools/library/templates/${id}.json`, import.meta.url),
+      'utf8',
+    )
+    const { story, route, ...rest } = JSON.parse(starter)
+    const world = { ...rest.world, id }
+    const at = route.findIndex((step) => step.use === last.use) + 1
+    assert.ok(at > 0, id)
+    const late = [...route.slice(0, at), { hour: 23 }, { rest: 1 }, ...route.slice(at)]
+    const { sim } = runScenario(compileWorld(world), late, startOptions(world, { story }))
+    assert.ok(Object.values(sim.save().story.quests).includes('complete'), id)
+  }
 })

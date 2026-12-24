@@ -238,6 +238,12 @@ export function inspect(world, selection, change, run, author) {
     field('When', 'when', { options: ['', 'day', 'night', 'rain', 'low-tide'] })
     field('Requires', 'requires', { lines: 1, placeholder: '["key"]' })
     field('Grants', 'grants', { lines: 1, placeholder: '["lit"]' })
+    if (current.kind === 'npc' || current.data?.hermatic?.look)
+      field('Look', 'look', {
+        authored: true,
+        lines: 3,
+        placeholder: '{"body":"tall","hair":"bun","outfit":"apron"}',
+      })
     field('States', 'states', {
       authored: true,
       lines: 3,
@@ -245,6 +251,8 @@ export function inspect(world, selection, change, run, author) {
     })
     field('Mount', 'mount', { authored: true, lines: 1, placeholder: '{"as":"wall","lift":30}' })
     if (world.spawn === id) field('Hero', 'hero', { authored: true, lines: 3 })
+    const person = project.story?.characters?.find(({ actor }) => actor === id)
+    if (person) container.append(dayOf(person))
     const extra = element('details')
     extra.append(element('summary', 'Custom data'))
     field('JSON', 'data', { parent: extra, lines: 5 })
@@ -309,6 +317,35 @@ export function inspect(world, selection, change, run, author) {
   )
   remove.className = 'remove'
   container.append(remove)
+}
+
+const clock = (hour) =>
+  String(Math.floor(hour)).padStart(2, '0') + ':' + String(Math.round((hour % 1) * 60)).padStart(2, '0')
+
+// The story decides where a person is, so list their day here to read beside the map.
+function dayOf({ id, name = id, home, schedule = [] }) {
+  const section = element('details')
+  section.className = 'day'
+  section.append(element('summary', name + '’s day'))
+  const list = element('ol')
+  for (const { when = {}, location, activity } of schedule) {
+    const { hours, ...rest } = when
+    const parts = [
+      hours
+        ? clock(hours[0]) + '–' + clock(hours[1])
+        : Object.keys(rest).length
+          ? 'Any time'
+          : 'Otherwise',
+      location + (activity ? ', ' + activity : ''),
+    ]
+    if (Object.keys(rest).length) parts.push('when ' + JSON.stringify(rest))
+    list.append(element('li', parts.join(' · ')))
+  }
+  // Home is where the day leads when no entry holds.
+  if (home !== undefined && schedule.every(({ when = {} }) => Object.keys(when).length))
+    list.append(element('li', 'Otherwise · ' + home))
+  section.append(list, element('p', 'Edit this in story.json and restart Studio.'))
+  return section
 }
 
 // Offer touch and keyboard users the same point edits as the canvas.

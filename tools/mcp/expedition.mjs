@@ -5,14 +5,14 @@ import { analyze, journey } from '../cli/expedition.mjs'
 import { compileWorld } from '../project.mjs'
 import { analysisOptions, startOptions, validateProject } from '../cli/validate.mjs'
 import { amplitudes, profiles, shapeWorld, wavelengths } from '../cli/shape.mjs'
-import { bounded, document, projectName, revision } from './contracts.mjs'
+import { bounded, document, projectName, revision, settingsOf } from './contracts.mjs'
 
 export function registerExpedition(tool, store, { workspace, readOnly, ...defaults } = {}) {
   const fields = {
     name: projectName(workspace),
     world: document.optional().describe('Candidate world to inspect without saving.'),
   }
-  const settings = async (name) => (store.settings ? store.settings(name) : defaults)
+  const settings = settingsOf(store, defaults)
   async function load({ name, world }, options = startOptions) {
     const { simulation: hooks, story, ecology, art } = await settings(name)
     const map = compileWorld(world ? bounded(world) : (await store.read(name)).world)

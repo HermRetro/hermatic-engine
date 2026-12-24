@@ -8,6 +8,7 @@ import { registerLibrary, libraryStore } from '../mcp/library.mjs'
 import { registerRuntime } from '../mcp/runtime.mjs'
 import { registerNative } from '../mcp/native.mjs'
 import { registerExpedition } from '../mcp/expedition.mjs'
+import { registerLiving } from '../mcp/living.mjs'
 
 async function execute({ base, id, args, readOnly }) {
   const library = openLibrary(base)
@@ -22,7 +23,7 @@ async function execute({ base, id, args, readOnly }) {
   if (id.startsWith('library_adapter_')) registerLibrary(select, options)
   else {
     const store = libraryStore(library)
-    for (const register of [registerRuntime, registerNative, registerExpedition])
+    for (const register of [registerRuntime, registerNative, registerExpedition, registerLiving])
       register(select, store, options)
   }
   if (!handler) throw new ProjectError('Unknown game hook')

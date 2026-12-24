@@ -8,7 +8,7 @@ import { bundleGame } from './bundle.mjs'
 import { installedPlayer } from './export.mjs'
 
 const exec = promisify(execFile)
-export async function probeNative({ world, config, route, capture }) {
+export async function probeNative({ world, config, story, route, capture }) {
   if (route.reduce((total, item) => total + item.frames, 0) > 3600)
     throw new ProjectError('Use at most 3600 native frames.')
   const dir = await mkdtemp(join(tmpdir(), 'hermatic-probe-'))
@@ -16,7 +16,7 @@ export async function probeNative({ world, config, route, capture }) {
     const game = join(dir, 'game.hpk'),
       replay = join(dir, 'input.json'),
       image = join(dir, 'frame.png')
-    await writeFile(game, await bundleGame({ world, config, id: world.id }))
+    await writeFile(game, await bundleGame({ world, config, story, id: world.id }))
     await writeFile(replay, JSON.stringify(route))
     const args = ['--game', game, '--replay', replay]
     if (capture) args.push('--capture', image)

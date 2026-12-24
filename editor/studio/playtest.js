@@ -1,15 +1,14 @@
-import * as project from '#project'
 import { compileWorld } from '../../lib/world/index.js'
-import { projectOptions } from '../../lib/authoring/index.js'
 import { createSimulation } from '../../lib/simulation/index.js'
 import { play } from '../../lib/player/index.js'
+import { optionsFor } from './options.js'
 import { find } from './ui.js'
 
 export function playtest(doc, start, hour, report) {
   const dialog = find('playtest')
   const game = find('game')
   const copy = structuredClone(doc)
-  const { art, simulation } = projectOptions(doc, project)
+  const { art, simulation } = optionsFor(doc)
   if (start) copy.spawn = start
   const scene = createSimulation(compileWorld(copy), { ...simulation, hour })
   const place = find('location')

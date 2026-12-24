@@ -87,6 +87,7 @@ Ask how a person would get from one place to the other, and build that. The play
 | Floors of one building            | A flight of stairs as a stepped surface, or a stair door on each floor when there is no room for the flight.                                                                  |
 | A cliff foot and its top          | A path that climbs in stages, a stair cut into the rock, or a lift with a landing at each end.                                                                                |
 
+- People with a [day of their own](story.md#people-with-a-day) use the same paths and links, so link a door both ways or nobody comes home through it.
 - Match the two ends. A door in a cottage leads into a room of that cottage, and the way out returns to the same door.
 - Prefer a walkable surface to a link. Links suit doors, boats and lifts, where the scene changes or something carries the player.
 - Use a ladder only where a real place has one, such as a treehouse, a ship's hold or a loft over a barn. Everywhere else stairs, steps or a door read better.

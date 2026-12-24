@@ -10,7 +10,7 @@ import { inspect, nearby, measure, payload } from '../cli/report.mjs'
 import { explore } from '../cli/explore.mjs'
 import { runScenario, snapshot } from '../cli/scenario.mjs'
 import { withLock } from '../world-file.mjs'
-import { projectName, revision, document, bounded, steps } from './contracts.mjs'
+import { projectName, revision, document, bounded, settingsOf, steps } from './contracts.mjs'
 const draft = document.optional().describe('Optional candidate world to test without saving.')
 const graphics = { low: z.boolean().optional(), phone: z.boolean().optional() }
 
@@ -18,7 +18,7 @@ const graphics = { low: z.boolean().optional(), phone: z.boolean().optional() }
 // server-side filename, arbitrary command, browser URL, or JavaScript source.
 export function registerRuntime(tool, store, options) {
   const { readOnly, workspace, library } = options
-  const settings = store.settings ?? (() => options)
+  const settings = settingsOf(store, options)
   const name = projectName(workspace)
   const preview = {
     name,
@@ -40,7 +40,7 @@ export function registerRuntime(tool, store, options) {
       : { sim: createSimulation(map, simulation), events: [] }
     if (args.hour !== undefined) sim.setHour(args.hour)
     for (let i = 0; i < (args.ticks ?? 0); i++) sim.step({})
-    return { sim, events, config }
+    return { sim, events, config, story }
   }
   async function simulate(args) {
     const { sim, events } = await replay(args)
@@ -91,7 +91,7 @@ export function registerRuntime(tool, store, options) {
   )
   tool(
     'game_capture',
-    'Render a PNG after an optional route. For a free camera supply top-left x and y. Panorama draws 1920 world pixels. List hours for a labelled grid of the same view at each hour, or set frames and every for a labelled sheet of frames that many ticks apart.',
+    'Render a PNG after an optional route. For a free camera supply top-left x and y. Panorama draws 1920 world pixels. List hours for a labelled grid of the same view at each hour, or set frames and every for a labelled sheet of frames that many ticks apart. Set follow to a character or entity ID to keep that person in view as they go about their day.',
     {
       ...preview,
       ...graphics,
@@ -101,14 +101,19 @@ export function registerRuntime(tool, store, options) {
       y: z.number().optional(),
       hours: z.array(z.number().min(0).lt(24)).min(1).max(12).optional(),
       frames: z.int().min(2).max(24).optional(),
+      follow: z
+        .string()
+        .min(1)
+        .optional()
+        .describe('Keep this person in view in every cell, in whichever region they are.'),
       every: z.int().min(1).max(7200).optional().describe('Ticks between frames at 120 Hz. Default 30.'),
     },
     async (args) => {
       const { renderFrame, renderStrip, stripOf } = await import('../cli/capture.mjs')
       const strip = stripOf(args)
-      const { sim, config } = await replay(args)
-      if (!strip) return { png: await renderFrame(sim, { ...args, config }) }
-      const { png } = await renderStrip(sim, { ...args, ...strip, config })
+      const { sim, config, story } = await replay(args)
+      if (!strip) return { png: await renderFrame(sim, { ...args, config, story }) }
+      const { png } = await renderStrip(sim, { ...args, ...strip, config, story })
       return { png }
     },
   )
@@ -128,8 +133,8 @@ export function registerRuntime(tool, store, options) {
     { ...preview, ...graphics },
     async (args) => {
       const { profile } = await import('../cli/capture.mjs')
-      const { sim, config } = await replay(args)
-      return profile(sim, { ...args, config })
+      const { sim, config, story } = await replay(args)
+      return profile(sim, { ...args, config, story })
     },
   )
   if (!readOnly)
@@ -144,7 +149,7 @@ export function registerRuntime(tool, store, options) {
         target: z.enum(['web', 'portable', 'pwa', 'webview', 'native']).optional(),
       },
       async (args) => {
-        const { config, trusted } = await settings(args.name)
+        const { config, story, trusted } = await settings(args.name)
         if (trusted === false) throw new ProjectError('Register this game locally before building')
         const root = await store.root(args.name)
         return withLock(resolve(root, 'world.json'), async () => {
@@ -164,6 +169,7 @@ export function registerRuntime(tool, store, options) {
                 id: current.world.id,
                 world: current.world,
                 config,
+                story,
               })),
               revision: current.revision,
             }

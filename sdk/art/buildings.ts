@@ -312,6 +312,13 @@ export function stall(p: Pixels, x: number, y: number) {
     p.rect(ink, x + dx, y - 38, 1, 5)
     p.oval(dx === -3 ? '#ffc656' : '#bc303e', x + dx, y - 30, 2, 4)
   }
+  stallFront(p, x, y)
+}
+
+/** Height of the counter of a stall. */
+export const stallTop = 19
+/** The counter, the goods on it and the awning, which all come before whoever serves. */
+export function stallFront(p: Pixels, x: number, y: number) {
   p.rect(ink, x - 30, y - 19, 61, 19)
   p.rect(wood, x - 28, y - 14, 57, 13)
   for (let i = -28; i < 28; i += 8) {

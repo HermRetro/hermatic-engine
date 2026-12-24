@@ -57,7 +57,7 @@ export async function createProject(directory, gameName) {
   }
   // Publish world.json last so an incomplete project is never listed.
   const starter = new URL('../starter/', import.meta.url)
-  const files = ['game.css', 'index.html', 'main.js', 'README.md', 'route.json']
+  const files = ['game.css', 'index.html', 'main.js', 'README.md', 'route.json', 'story.json']
   const generated = [...files, 'package.json', '.gitignore', '.hermatic', 'world.json']
   try {
     for (const file of files)

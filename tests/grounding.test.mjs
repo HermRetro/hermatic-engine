@@ -172,6 +172,7 @@ test('An animated facade and its light share one level as the bottom row changes
 
 // Open air between two feet: the columns of a ruin, posts of a fence, chocks of a boat and stems.
 const open = {
+  table: [[-15, 15]],
   ruin: [
     [-11, -7],
     [13, 17],
@@ -182,6 +183,8 @@ const open = {
   ],
   boat: [[-9, 9]],
   mushroom: [[-2, 4]],
+  bed: [[-18, 17]],
+  bench: [[-16, 16]],
   bridge: [[-36, 39]],
 }
 const free = ['spawn', 'habitat', 'npc', 'wildlife']

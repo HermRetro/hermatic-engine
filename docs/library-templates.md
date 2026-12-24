@@ -7,15 +7,22 @@ node tools/cli/main.mjs library create lantern-walk --template grove
 node tools/cli/main.mjs library context lantern-walk
 ```
 
-| Starter           | First quest                                                          | What the sample route checks                                                          |
-| ----------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `shore` (default) | Find a lens on Gull Spit, light the beacon and ring the harbor bell. | Two locks, a return trip up and down the tower stairs and a saved victory flag.       |
-| `grove`           | Borrow a jar, cross the brook and return a firefly to the keeper.    | A dialogue reward, a pickup that requires the jar and a conversation after reloading. |
-| `summit`          | Jump the ravine, light the summit fire and walk home through a mine. | A checkpoint, a held jump with movement input and two cave mouths joined by a tunnel. |
+| Starter           | First quest                                                                     | What the sample route checks                                                                                             |
+| ----------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `shore` (default) | Find a lens on Gull Spit, light the beacon, ring the fleet home and tell Maren. | A locked tower, a return trip up and down its stairs, a story action after reloading and a quest step given to a person. |
+| `grove`           | Borrow a jar, cross the brook and return a firefly to the keeper.               | A reply that lends an item, a catch that requires it and a quest step after reloading.                                   |
+| `summit`          | Jump the ravine, light the summit fire and walk home through a mine.            | A checkpoint, a held jump with movement input, two cave mouths joined by a tunnel and a talk at the fire.                |
 
 Each starter shows the pieces a natural place is built from, so copy from it. The ground was made with [`shape`](cli.md#shaping-the-ground). Lanterns hang from the eaves, a beam or a branch, or are fixed to a wall clear of its windows. A tower door leads to a stair, a cottage door to a kitchen with the woods in its windows, and a cave mouth into the hill. Something the player repairs stays changed: the lighthouse, the keeper's lantern or the summit fire is dark until its flag is granted, through `states` in the entity's [authored data](authoring.md).
 
-Each game owns its copy of `world.json` and `route.json`. In the game directory, use `npm run dev` to play or `npm run edit` to change the world. Run `npm test` to validate the map strictly and replay the [route](cli.md#route-format). Keep a check for the final reward when extending a quest.
+Two people live in each starter, and `story.json` holds their day. They have a name, a look and a home with a bed, and they walk between three or more places as the hours pass: Maren mends nets, cooks and tends the lamps, Bram chops wood and fishes from the bridge, Sigrid keeps a fire at the mouth of the pass. One person in each has a job that changes the world. Maren's `affects` lights the lanterns at dusk and puts them out in the morning, so nobody wrote those states by hour. [People with a day](story.md#people-with-a-day) describes every field.
+
+- Read the day with `npx hermatic day`, and look at it with `npx hermatic capture day.png --hours 6,9,12,15,18,21 --follow maren`.
+- Keep three places or more for each person, at least one of them outdoors by day, and let one person's job change something the player can see.
+- The recorded route meets people at the hours it passes. After changing a schedule run `npm test`. Prefer an entry that waits for the quest over a longer wait in the route.
+- A person who sleeps at a `bed`, `cot` or `bunk` lies on it, and unrolls a mat anywhere else. Furnish a home with a `hearth` to cook at, a `table`, a `plant` and a `bed` for each person.
+
+Each game owns its copy of `world.json`, `story.json` and `route.json`. In the game directory, use `npm run dev` to play or `npm run edit` to change the world. Run `npm test` to validate the map strictly and replay the [route](cli.md#route-format). Keep a check for the final reward when extending a quest.
 
 ## Working across sessions
 

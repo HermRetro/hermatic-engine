@@ -12,6 +12,7 @@ import {
   text,
 } from './read.ts'
 import type { QuestIndex } from './read.ts'
+import type { Appointment, Bark, Job, Spot } from './types.ts'
 
 type Fields = Record<string, unknown>
 
@@ -29,6 +30,43 @@ function named<T>(
     index.set(id, read(data, at))
   })
   return index
+}
+
+function spot(value: unknown, path: string): Spot {
+  const data = fields(value, path, ['entity', 'surface', 'x'])
+  if ('entity' in data) {
+    check(!('surface' in data || 'x' in data), path, 'Give either an entity or a surface and x')
+    return { entity: text(data.entity, path + '.entity') }
+  }
+  const { x } = data
+  check(typeof x === 'number' && Number.isFinite(x), path + '.x', 'Expected a number')
+  return { surface: text(data.surface, path + '.surface'), x }
+}
+
+function job(value: unknown, path: string): Job {
+  const data = fields(value, path, ['kind', 'entities', 'radius', 'set'])
+  check('kind' in data !== 'entities' in data, path, 'Give either a kind or a list of entities')
+  const { radius } = data
+  check(
+    radius === undefined || (typeof radius === 'number' && radius >= 0 && radius <= 1024),
+    path + '.radius',
+    'Expected 0 to 1024 pixels',
+  )
+  const set = fields(data.set, path + '.set', ['hidden', 'lit', 'variant'])
+  check(Object.keys(set).length, path + '.set', 'Provide hidden, lit or variant')
+  for (const key of ['hidden', 'lit'])
+    check(
+      set[key] === undefined || typeof set[key] === 'boolean',
+      path + '.set.' + key,
+      'Expected true or false',
+    )
+  if ('variant' in set) text(set.variant, path + '.set.variant')
+  const targets =
+    'kind' in data
+      ? { kind: text(data.kind, path + '.kind') }
+      : { entities: [...ids(data.entities, path + '.entities')] }
+  check(!targets.entities || targets.entities.length, path + '.entities', 'Name at least one entity')
+  return { ...targets, ...(radius !== undefined && { radius }), set: { ...set } }
 }
 
 const ruleKeys = ['when', 'consume', 'give', 'set', 'clear', 'relationships', 'advance']
@@ -53,18 +91,31 @@ export function compile(input: unknown) {
   const characters = named(
     'characters' in data ? data.characters : [],
     '$.characters',
-    ['name', 'schedule'],
-    ({ name, schedule }, path) => ({
+    ['name', 'actor', 'home', 'schedule', 'barks'],
+    ({ name, actor, home, schedule, barks }, path) => ({
       name: name === undefined ? undefined : text(name, path + '.name'),
+      actor: actor === undefined ? undefined : text(actor, path + '.actor'),
+      home,
       schedule,
+      barks,
       path,
     }),
   )
+  const bound = new Map<string, string>()
+  for (const [id, { actor, path }] of characters) {
+    if (!actor) continue
+    const other = bound.get(actor)
+    check(!other, path + '.actor', `${other} is already bound to ${actor}. Give each their own entity`)
+    bound.set(actor, id)
+  }
   const locations = named(
     'locations' in data ? data.locations : [],
     '$.locations',
-    ['restore'],
-    ({ restore }, path) => ({ restore, path }),
+    ['restore', 'spot'],
+    ({ restore, spot: place }, path) => {
+      if (place !== undefined) spot(place, path + '.spot')
+      return { restore, path }
+    },
   )
   const restorable = new Set<string>()
   for (const [id, location] of locations) if (location.restore !== undefined) restorable.add(id)
@@ -91,7 +142,7 @@ export function compile(input: unknown) {
     },
   )
 
-  function conditions(input: unknown, path: string) {
+  function conditions(input: unknown, path: string, seasonal = false) {
     if (input === undefined) return
     const data = fields(input, path, [
       'flags',
@@ -102,7 +153,11 @@ export function compile(input: unknown) {
       'restored',
       'hours',
       'weather',
+      'night',
+      ...(seasonal ? ['season', 'snow'] : []),
     ])
+    for (const key of ['night', 'snow'])
+      check(!(key in data) || typeof data[key] === 'boolean', path + '.' + key, 'Expected true or false')
     let hours: [number, number] | undefined
     if ('hours' in data) {
       const range = list(data.hours, path + '.hours', (hour, at) => {
@@ -125,7 +180,14 @@ export function compile(input: unknown) {
         hours,
         flags: required,
         without: unless,
-        weather: 'weather' in data ? [text(data.weather, path + '.weather')] : undefined,
+        weather: Array.isArray(data.weather)
+          ? [...ids(data.weather, path + '.weather')]
+          : 'weather' in data
+            ? [text(data.weather, path + '.weather')]
+            : undefined,
+        night: data.night as boolean | undefined,
+        season: 'season' in data ? [...ids(data.season, path + '.season')] : undefined,
+        snow: data.snow as boolean | undefined,
         restored: 'restored' in data ? ids(data.restored, path + '.restored', restorable) : undefined,
       },
       items: 'items' in data ? amounts(data.items, path + '.items', items) : undefined,
@@ -169,17 +231,37 @@ export function compile(input: unknown) {
 
   const schedules = new Map<
     string,
-    { location: string; activity?: string; when: ReturnType<typeof conditions> }[]
+    { appointment: Appointment; when: ReturnType<typeof conditions> }[]
   >()
-  for (const [id, { schedule, path }] of characters) {
+  const homes = new Map<string, string>()
+  const barks = new Map<string, { bark: Omit<Bark, 'when'>; when: ReturnType<typeof conditions> }[]>()
+  for (const [id, { schedule, home, path, ...character }] of characters) {
+    if (home !== undefined) homes.set(id, reference(home, path + '.home', locations))
     schedules.set(
       id,
       list(schedule === undefined ? [] : schedule, path + '.schedule', (value, at) => {
-        const data = fields(value, at, ['location', 'activity', 'when'])
+        const data = fields(value, at, ['location', 'activity', 'affects', 'when'])
         return {
-          location: reference(data.location, at + '.location', locations),
-          activity: 'activity' in data ? text(data.activity, at + '.activity') : undefined,
-          when: conditions(data.when, at + '.when'),
+          appointment: {
+            location: reference(data.location, at + '.location', locations),
+            ...('activity' in data && { activity: text(data.activity, at + '.activity') }),
+            ...('affects' in data && { affects: job(data.affects, at + '.affects') }),
+          },
+          when: conditions(data.when, at + '.when', true),
+        }
+      }),
+    )
+    barks.set(
+      id,
+      list(character.barks === undefined ? [] : character.barks, path + '.barks', (value, at) => {
+        const data = fields(value, at, ['text', 'with', 'when'])
+        const line = text(data.text, at + '.text')
+        check(line.length <= 60, at + '.text', 'Use at most 60 characters')
+        const partner = 'with' in data ? reference(data.with, at + '.with', characters) : undefined
+        check(partner !== id, at + '.with', 'Name another character')
+        return {
+          bark: { text: line, ...(partner && { with: partner }) },
+          when: conditions(data.when, at + '.when', true),
         }
       }),
     )
@@ -244,6 +326,8 @@ export function compile(input: unknown) {
     flags,
     items,
     names,
+    homes,
+    barks,
     schedules,
     restorations,
     quests,

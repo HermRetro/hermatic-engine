@@ -26,6 +26,7 @@ export async function bundleGame({
   world,
   entry,
   config,
+  story,
 }) {
   if (
     typeof id !== 'string' ||
@@ -36,7 +37,7 @@ export async function bundleGame({
     ![width, height].every((x) => Number.isInteger(x) && x >= 1 && x <= 2048)
   )
     throw new ProjectError('Invalid native game ID, title or frame dimensions')
-  if (entry ? world !== undefined || config !== undefined : !world)
+  if (entry ? [world, config, story].some((part) => part !== undefined) : !world)
     throw new ProjectError('Provide one native entry or a world with optional configuration.')
   if (!entry) compileWorld(world)
   const quote = JSON.stringify
@@ -46,7 +47,8 @@ export async function bundleGame({
     ? 'import create from ' + quote(resolve(root, entry))
     : `import { standard } from ${runtime}
     ${config ? 'import * as config from ' + quote(resolve(root, config)) : 'const config={}'}
-    const create=standard(JSON.parse(${quote(quote(world))}),config)`
+    const story=${story ? 'JSON.parse(' + quote(quote(story)) + ')' : 'undefined'}
+    const create=standard(JSON.parse(${quote(quote(world))}),{...config,story:story??config.story})`
   const script = `import {start} from ${boot}
     ${custom}
     start(create,${width},${height})`

@@ -107,6 +107,38 @@ Use `mount` for art that does not stand on the path. The entity still belongs to
 - `on` names the entity that holds it, in the same region. Give one whenever something is lifted, unless a wall, beam or roof is already there. A lamp in mid-air looks wrong. The holder must stay put: one that walks is the error `mount-roams`.
 - `depth` from 0.2 to 1 sets the parallax. Below 1 the entity is scenery on a distant ridge. It scrolls more slowly and passes its own `x` when that is in the middle of the view. It offers no action, so it cannot have a label, requirements, rewards, dialogue, story commands or links. Something mounted `on` it needs the same depth.
 
+## Looks
+
+Dress an `npc` with `look`. A person bound to a [story](story.md#people-with-a-day) should have one, so that no two villagers look the same.
+
+```json
+{
+  "data": {
+    "hermatic": {
+      "look": {
+        "body": "elder",
+        "hair": "bun",
+        "outfit": "apron",
+        "hat": "straw",
+        "prop": "basket",
+        "palette": { "top": "#c2483f", "accent": "#efa855" }
+      }
+    }
+  }
+}
+```
+
+| Field     | Choices                                                                                                          |
+| --------- | ---------------------------------------------------------------------------------------------------------------- |
+| `body`    | `slim`, `stout`, `tall`, `child`, `elder`                                                                        |
+| `hair`    | `short`, `bob`, `long`, `curly`, `bun`, `tail`, `beard`, `bald`                                                  |
+| `outfit`  | `tunic`, `vest`, `coat`, `dress`, `apron`, `robe`, `overalls`, `cloak`                                           |
+| `hat`     | Optional. `cap`, `straw`, `brim`, `hood`, `knit`, `kerchief`, `tophat`                                           |
+| `prop`    | Optional. `lantern`, `staff`, `basket`, `broom`, `rod`, `hammer`, `axe`, `book`, `mug`, `bucket`, `sack`, `lute` |
+| `palette` | Optional `#RRGGBB` colors for any of `skin`, `hair`, `top`, `bottom` and `accent`                                |
+
+Or write `"look": { "seed": 4 }` to have one picked. Seeds next to each other differ in build and outfit, and mostly in hat. The same look always draws the same person. An unknown choice is the error `look-choice`. A `look` on anything but an `npc` is the warning `look-kind`, and one beside a `sprite` is `look-sprite`, since the sprite wins.
+
 ## Kind art
 
 Draw a whole kind once with the optional `art` object at the top level of `world.json`. Every entity of that kind uses it, and it replaces the engine's drawing of a built-in kind. An entity's own `sprite` still wins.
@@ -173,7 +205,7 @@ Draw a whole kind once with the optional `art` object at the top level of `world
 }
 ```
 
-Each picture is either an [atelier recipe](atelier.md) or a `sprite` with the same `colors`, `frames` and `ticks` as above, up to 96 by 96 pixels. The bottom row stands on the ground, so draw each picture at the size it has beside the player, who is about 20 pixels tall. A picture with nothing painted is the error `kind-blank`. An optional `lit` picture shows while a state sets `lit` to true. `variants` holds 1–8 named pictures, each with an optional `lit` picture of its own. A world can draw 64 kinds and 1,048,576 pixels across all their frames.
+Each picture is either an [atelier recipe](atelier.md) or a `sprite` with the same `colors`, `frames` and `ticks` as above, up to 96 by 96 pixels. The bottom row stands on the ground, so draw each picture at the size it has beside the player, who is about 20 pixels tall. A picture with nothing painted is the error `kind-blank`. An optional `lit` picture shows while a state sets `lit` to true. `variants` holds 1–8 named pictures, each with an optional `lit` picture of its own. `rest` is the height in pixels of a seat, a mattress or the top of a counter, for a kind that people [use](art.md#people). A world can draw 64 kinds and 1,048,576 pixels across all their frames.
 
 ## The hero
 
@@ -220,6 +252,8 @@ const { art, simulation } = authoredOptions(world)
 const sim = createSimulation(map, simulation)
 createRenderer(canvas, art).draw(sim)
 ```
+
+Run `validateRoutines(world, story, { daySeconds })` on a valid world and story to check that its people [can live their days](story.md#people-with-a-day). Paths into the story start with `story:`.
 
 Run `validateWorld` first. If it reports no errors, `validateAuthored(world)` returns errors and warnings with stable codes and JSON paths, e.g. `sprite-pixel` at `$.entities[1].data.hermatic.sprite.frames[0][2]`. Unknown fields inside the extension are errors. `authoredOptions` throws on the first extension error. For prevalidated exports, `buildAuthoredOptions` skips these checks. Rebuild options when editing the world.
 

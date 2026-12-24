@@ -1,8 +1,7 @@
-import * as project from '#project'
 import { createRenderer } from '../../lib/art/index.js'
-import { projectOptions } from '../../lib/authoring/index.js'
 import { createSimulation } from '../../lib/simulation/index.js'
 import { heightAt } from '../../lib/world/index.js'
+import { optionsFor } from './options.js'
 import { find } from './ui.js'
 
 const hour = () => find('hour').valueAsNumber
@@ -209,7 +208,7 @@ export function viewport(select, change, commitField) {
     middle: () => x + canvas.width / 2,
     show(map, id, selected, recenter) {
       if (map !== sim?.map) {
-        const { art, simulation } = projectOptions(map.world, project)
+        const { art, simulation } = optionsFor(map.world)
         renderer?.dispose()
         renderer = createRenderer(canvas, { ...art, markers: false, reducedMotion: true })
         sim = createSimulation(map, { ...simulation, hour: hour() })

@@ -1,5 +1,7 @@
 import { ProjectError } from '../problem.mjs'
 import { createSimulation, HZ } from '../../lib/simulation/index.js'
+import { defaultRadius } from '../../lib/world/index.js'
+import { cast, whereabouts } from './whereabouts.mjs'
 
 const buttons = ['left', 'right', 'use', 'jump', 'held', 'down']
 const commands = [
@@ -48,6 +50,7 @@ export function runScenario(map, steps, options, budget) {
   let sim = createSimulation(map, options)
   const events = []
   let remaining = HZ * 3600
+  const people = new Set(cast(options?.story).map(({ actor }) => actor))
   function advance(input) {
     if (budget && --budget.ticks < 0) throw new ProjectError('Search tick limit')
     if (--remaining < 0) throw new ProjectError('Scenario exceeds one simulated hour')
@@ -62,9 +65,36 @@ export function runScenario(map, steps, options, budget) {
       if (i === 0 && (input.jump || input.use)) input = { ...input, jump: false, use: false }
     }
   }
+  // Go up to a person wherever their day has them. Coming near makes them stop and turn.
+  function meet(id) {
+    const timeout = sim.tick + 120 * HZ
+    while (sim.tick < timeout) {
+      const here = whereabouts(sim, id)
+      const { player } = sim
+      if (here?.region !== player.region)
+        throw new ProjectError(
+          here
+            ? id +
+                ' is in ' +
+                here.region +
+                (here.activity ? ' to ' + here.activity : '') +
+                ' at this hour'
+            : id + ' is on the way through a door',
+        )
+      const dx = here.x - player.x
+      if (Math.abs(dx) > 8) repeat(4, { left: dx < 0, right: dx > 0 })
+      else {
+        repeat(12)
+        const near = Math.abs(whereabouts(sim, id)?.x - player.x) <= (here.radius ?? defaultRadius)
+        if (near && player.ground === here.surface) return
+      }
+    }
+    throw new ProjectError('Could not walk to ' + id)
+  }
   function walk(id) {
     const dest = map.entities.get(id)
     if (!dest) throw new ProjectError('Unknown entity ' + id)
+    if (people.has(id)) return meet(id)
     if (dest.region !== sim.player.region)
       throw new ProjectError('Use a link to reach ' + dest.region + ' first')
     const direction = Math.sign(dest.x - sim.player.x)

@@ -2,7 +2,7 @@
   "id": "summit",
   "title": "Cloudbreak Pass",
   "description": "Set a checkpoint, jump the ravine, light the summit fire and walk home through the mountain.",
-  "notes": "The west marker is a safe place to launch a running jump. The mine road runs through the mountain between the two ledges, so players can also reach the summit on foot. Lighting the fire grants `summited`, and the fire’s `states` keep it dark until then. The route jumps east and walks the mine road west.",
+  "notes": "The west marker is a safe place to launch a running jump. The mine road runs through the mountain between the two ledges, so players can also reach the summit on foot. Lighting the summit fire grants `summited`, and the fire’s `states` keep it dark until then. Sigrid keeps the pass and Per works the old seam, and both sleep in the hut. story.json holds their day. The camp fire burns while Sigrid cooks, because her `affects` lights it, and she puts it out on her way to the marker or to bed. The route jumps east, walks the mine road west past Per and ends at Sigrid’s fire.",
   "idea": "Add a second checkpoint and a higher ridge for a longer climb.",
   "world": {
     "version": 1,
@@ -15,14 +15,35 @@
         "kind": "outdoor",
         "theme": "alpine",
         "backdrop": "peaks",
-        "bounds": { "left": 0, "top": -175, "right": 960, "bottom": 300 }
+        "bounds": {
+          "left": 0,
+          "top": -175,
+          "right": 960,
+          "bottom": 300
+        }
       },
       {
         "id": "tunnel",
         "name": "The Old Mine Road",
         "kind": "interior",
         "backdrop": "cave",
-        "bounds": { "left": 0, "top": 0, "right": 560, "bottom": 270 }
+        "bounds": {
+          "left": 0,
+          "top": 0,
+          "right": 560,
+          "bottom": 270
+        }
+      },
+      {
+        "id": "bunkroom",
+        "name": "The Warden’s Hut",
+        "kind": "interior",
+        "bounds": {
+          "left": 0,
+          "top": 0,
+          "right": 480,
+          "bottom": 270
+        }
       }
     ],
     "surfaces": [
@@ -83,12 +104,48 @@
           [530, 181],
           [560, 180]
         ]
+      },
+      {
+        "id": "planks",
+        "region": "bunkroom",
+        "points": [
+          [0, 200],
+          [480, 200]
+        ]
       }
     ],
     "entities": [
-      { "id": "camp", "surface": "west", "x": 104, "kind": "spawn" },
-      { "id": "tent", "surface": "west", "x": 64, "kind": "tent" },
-      { "id": "larch", "surface": "west", "x": 14, "kind": "tree" },
+      {
+        "id": "camp",
+        "surface": "west",
+        "x": 108,
+        "kind": "spawn"
+      },
+      {
+        "id": "hut",
+        "surface": "west",
+        "x": 64,
+        "kind": "house",
+        "label": "Go in",
+        "data": {
+          "hermatic": {
+            "states": [
+              {
+                "when": {},
+                "set": {
+                  "variant": "barn"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "larch",
+        "surface": "west",
+        "x": 14,
+        "kind": "tree"
+      },
       {
         "id": "entrance",
         "surface": "west",
@@ -96,12 +153,111 @@
         "kind": "entrance",
         "label": "Take the mine road"
       },
-      { "id": "marker", "surface": "west", "x": 279, "kind": "checkpoint", "label": "Set checkpoint" },
-      { "id": "cairn", "surface": "east", "x": 407, "kind": "rock" },
-      { "id": "exit", "surface": "east", "x": 500, "kind": "entrance", "label": "Take the mine road" },
-      { "id": "pine", "surface": "east", "x": 610, "kind": "tree" },
-      { "id": "edelweiss", "surface": "east", "x": 740, "kind": "flower" },
-      { "id": "shelter", "surface": "east", "x": 820, "kind": "ruin" },
+      {
+        "id": "camp-fire",
+        "surface": "west",
+        "x": 134,
+        "kind": "campfire"
+      },
+      {
+        "id": "sigrid",
+        "surface": "west",
+        "x": 116,
+        "kind": "npc",
+        "data": {
+          "hermatic": {
+            "look": {
+              "body": "tall",
+              "hair": "tail",
+              "outfit": "cloak",
+              "palette": {
+                "skin": "#eec39a",
+                "hair": "#c9852f",
+                "top": "#7a2f3a",
+                "bottom": "#3b3a52",
+                "accent": "#e9d8a6"
+              }
+            },
+            "story": [
+              {
+                "type": "talk",
+                "id": "morning"
+              },
+              {
+                "type": "talk",
+                "id": "fire"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "per",
+        "surface": "gallery",
+        "x": 246,
+        "kind": "npc",
+        "data": {
+          "hermatic": {
+            "look": {
+              "body": "stout",
+              "hair": "beard",
+              "outfit": "vest",
+              "hat": "cap",
+              "palette": {
+                "skin": "#a8714a",
+                "hair": "#4a2c20",
+                "top": "#4f6b4a",
+                "bottom": "#3a3346",
+                "accent": "#e0a93f"
+              }
+            },
+            "story": [
+              {
+                "type": "talk",
+                "id": "seam"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "marker",
+        "surface": "west",
+        "x": 279,
+        "kind": "checkpoint",
+        "label": "Set checkpoint"
+      },
+      {
+        "id": "cairn",
+        "surface": "east",
+        "x": 407,
+        "kind": "rock"
+      },
+      {
+        "id": "exit",
+        "surface": "east",
+        "x": 500,
+        "kind": "entrance",
+        "label": "Take the mine road"
+      },
+      {
+        "id": "pine",
+        "surface": "east",
+        "x": 610,
+        "kind": "tree"
+      },
+      {
+        "id": "edelweiss",
+        "surface": "east",
+        "x": 740,
+        "kind": "flower"
+      },
+      {
+        "id": "shelter",
+        "surface": "east",
+        "x": 820,
+        "kind": "ruin"
+      },
       {
         "id": "flag",
         "surface": "east",
@@ -110,7 +266,18 @@
         "label": "Light the summit fire",
         "grants": ["summited"],
         "data": {
-          "hermatic": { "states": [{ "when": { "without": ["summited"] }, "set": { "lit": false } }] }
+          "hermatic": {
+            "states": [
+              {
+                "when": {
+                  "without": ["summited"]
+                },
+                "set": {
+                  "lit": false
+                }
+              }
+            ]
+          }
         }
       },
       {
@@ -119,23 +286,58 @@
         "x": 60,
         "kind": "entrance",
         "label": "Out to camp",
-        "data": { "hermatic": { "states": [{ "when": {}, "set": { "variant": "hillside" } }] } }
+        "data": {
+          "hermatic": {
+            "states": [
+              {
+                "when": {},
+                "set": {
+                  "variant": "hillside"
+                }
+              }
+            ]
+          }
+        }
       },
       {
         "id": "lamp-west",
         "surface": "gallery",
         "x": 160,
         "kind": "lantern",
-        "data": { "hermatic": { "mount": { "as": "hang", "lift": 56 } } }
+        "data": {
+          "hermatic": {
+            "mount": {
+              "as": "hang",
+              "lift": 56
+            }
+          }
+        }
       },
-      { "id": "ore", "surface": "gallery", "x": 270, "kind": "rock" },
-      { "id": "powder", "surface": "gallery", "x": 316, "kind": "barrel" },
+      {
+        "id": "ore",
+        "surface": "gallery",
+        "x": 270,
+        "kind": "rock"
+      },
+      {
+        "id": "powder",
+        "surface": "gallery",
+        "x": 316,
+        "kind": "barrel"
+      },
       {
         "id": "lamp-east",
         "surface": "gallery",
         "x": 390,
         "kind": "lantern",
-        "data": { "hermatic": { "mount": { "as": "hang", "lift": 56 } } }
+        "data": {
+          "hermatic": {
+            "mount": {
+              "as": "hang",
+              "lift": 56
+            }
+          }
+        }
       },
       {
         "id": "east-mouth",
@@ -143,28 +345,399 @@
         "x": 500,
         "kind": "entrance",
         "label": "Out to the ridge",
-        "data": { "hermatic": { "states": [{ "when": {}, "set": { "variant": "hillside" } }] } }
+        "data": {
+          "hermatic": {
+            "states": [
+              {
+                "when": {},
+                "set": {
+                  "variant": "hillside"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "hut-door",
+        "surface": "planks",
+        "x": 120,
+        "kind": "door",
+        "label": "Go out",
+        "data": {
+          "hermatic": {
+            "states": [
+              {
+                "when": {},
+                "set": {
+                  "variant": "barn"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "hut-fire",
+        "surface": "planks",
+        "x": 245,
+        "kind": "hearth"
+      },
+      {
+        "id": "hut-table",
+        "surface": "planks",
+        "x": 375,
+        "kind": "table",
+        "data": {
+          "hermatic": {
+            "states": [
+              {
+                "when": {},
+                "set": {
+                  "variant": "desk"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "hut-light",
+        "surface": "planks",
+        "x": 375,
+        "kind": "lantern",
+        "data": {
+          "hermatic": {
+            "mount": {
+              "as": "hang",
+              "lift": 56
+            }
+          }
+        }
+      },
+      {
+        "id": "stores",
+        "surface": "planks",
+        "x": 432,
+        "kind": "barrel"
+      },
+      {
+        "id": "sigrid-bed",
+        "surface": "planks",
+        "x": 180,
+        "kind": "bed"
+      },
+      {
+        "id": "per-bed",
+        "surface": "planks",
+        "x": 310,
+        "kind": "bed",
+        "data": {
+          "hermatic": {
+            "states": [
+              {
+                "when": {},
+                "set": {
+                  "variant": "red"
+                }
+              }
+            ]
+          }
+        }
       }
     ],
     "links": [
-      { "id": "mine-west", "from": "entrance", "to": "west-mouth", "bidirectional": true },
-      { "id": "mine-east", "from": "east-mouth", "to": "exit", "bidirectional": true }
+      {
+        "id": "mine-west",
+        "from": "entrance",
+        "to": "west-mouth",
+        "bidirectional": true
+      },
+      {
+        "id": "mine-east",
+        "from": "east-mouth",
+        "to": "exit",
+        "bidirectional": true
+      },
+      {
+        "id": "hut-way",
+        "from": "hut",
+        "to": "hut-door",
+        "bidirectional": true
+      }
+    ]
+  },
+  "story": {
+    "id": "cloudbreak",
+    "characters": [
+      {
+        "id": "sigrid",
+        "name": "Sigrid",
+        "actor": "sigrid",
+        "home": "bunk",
+        "schedule": [
+          {
+            "when": {
+              "hours": [5, 10]
+            },
+            "location": "fire",
+            "activity": "cook",
+            "affects": {
+              "entities": ["camp-fire"],
+              "set": {
+                "lit": true
+              }
+            }
+          },
+          {
+            "when": {
+              "hours": [10, 16]
+            },
+            "location": "marker",
+            "activity": "mend",
+            "affects": {
+              "entities": ["camp-fire"],
+              "set": {
+                "lit": false
+              }
+            }
+          },
+          {
+            "when": {
+              "hours": [16, 21]
+            },
+            "location": "fire",
+            "activity": "cook",
+            "affects": {
+              "entities": ["camp-fire"],
+              "set": {
+                "lit": true
+              }
+            }
+          },
+          {
+            "location": "bunk",
+            "activity": "sleep",
+            "affects": {
+              "entities": ["camp-fire"],
+              "set": {
+                "lit": false
+              }
+            }
+          }
+        ],
+        "barks": [
+          {
+            "text": "Porridge. It is always porridge.",
+            "when": {
+              "hours": [6, 10]
+            }
+          },
+          {
+            "text": "This rope has one more winter in it.",
+            "when": {
+              "hours": [11, 16]
+            }
+          },
+          {
+            "text": "Leave some for me, Per.",
+            "with": "per"
+          }
+        ]
+      },
+      {
+        "id": "per",
+        "name": "Per",
+        "actor": "per",
+        "home": "cot",
+        "schedule": [
+          {
+            "when": {
+              "hours": [5, 15]
+            },
+            "location": "seam",
+            "activity": "chop"
+          },
+          {
+            "when": {
+              "hours": [15, 20]
+            },
+            "location": "fireside",
+            "activity": "play-music"
+          },
+          {
+            "location": "cot",
+            "activity": "sleep"
+          }
+        ],
+        "barks": [
+          {
+            "text": "New props. This roof will outlast us all.",
+            "when": {
+              "hours": [6, 15]
+            }
+          },
+          {
+            "text": "My hands are still ringing.",
+            "when": {
+              "hours": [16, 20]
+            }
+          }
+        ]
+      }
+    ],
+    "locations": [
+      {
+        "id": "fire",
+        "spot": {
+          "surface": "west",
+          "x": 116
+        }
+      },
+      {
+        "id": "fireside",
+        "spot": {
+          "surface": "west",
+          "x": 152
+        }
+      },
+      {
+        "id": "marker",
+        "spot": {
+          "surface": "west",
+          "x": 256
+        }
+      },
+      {
+        "id": "seam",
+        "spot": {
+          "surface": "gallery",
+          "x": 246
+        }
+      },
+      {
+        "id": "bunk",
+        "spot": {
+          "entity": "sigrid-bed"
+        }
+      },
+      {
+        "id": "cot",
+        "spot": {
+          "entity": "per-bed"
+        }
+      }
+    ],
+    "dialogues": [
+      {
+        "id": "morning",
+        "label": "Talk to Sigrid",
+        "when": {
+          "hours": [5, 16]
+        },
+        "nodes": [
+          {
+            "id": "greet",
+            "speaker": "sigrid",
+            "text": "The ravine is a running jump, or a long walk through the mine. I have done both, and I know which my knees prefer.",
+            "choices": [
+              {
+                "id": "beacon",
+                "label": "What is at the summit?",
+                "next": "beacon"
+              },
+              {
+                "id": "thanks",
+                "label": "Thank you."
+              }
+            ]
+          },
+          {
+            "id": "beacon",
+            "speaker": "sigrid",
+            "text": "A fire pit, and the best view in the range. Light it and they will see it three valleys over."
+          }
+        ]
+      },
+      {
+        "id": "fire",
+        "label": "Talk to Sigrid",
+        "nodes": [
+          {
+            "id": "evening",
+            "speaker": "sigrid",
+            "text": "Sit by the fire until the stars are out. Nobody should cross the pass in the dark."
+          }
+        ]
+      },
+      {
+        "id": "seam",
+        "label": "Talk to Per",
+        "nodes": [
+          {
+            "id": "work",
+            "speaker": "per",
+            "text": "This road was dug by my grandfather. East is the ridge, west is supper."
+          }
+        ]
+      }
     ]
   },
   "route": [
-    { "walk": "marker" },
-    { "use": "marker" },
-    { "input": ["right", "jump", "held"], "ticks": 94 },
-    { "walk": "flag" },
-    { "use": "flag" },
-    { "walk": "exit" },
-    { "use": "exit" },
-    { "at": "tunnel" },
-    { "walk": "west-mouth" },
-    { "use": "west-mouth" },
-    { "at": "pass" },
-    { "reload": true },
-    { "has": "summited" },
-    { "walk": "camp" }
+    {
+      "walk": "marker"
+    },
+    {
+      "use": "marker"
+    },
+    {
+      "input": ["right", "jump", "held"],
+      "ticks": 94
+    },
+    {
+      "walk": "flag"
+    },
+    {
+      "use": "flag"
+    },
+    {
+      "walk": "exit"
+    },
+    {
+      "use": "exit"
+    },
+    {
+      "at": "tunnel"
+    },
+    {
+      "walk": "west-mouth"
+    },
+    {
+      "use": "west-mouth"
+    },
+    {
+      "at": "pass"
+    },
+    {
+      "reload": true
+    },
+    {
+      "has": "summited"
+    },
+    {
+      "walk": "camp"
+    },
+    {
+      "walk": "sigrid"
+    },
+    {
+      "use": "sigrid"
+    },
+    {
+      "choose": "beacon"
+    },
+    {
+      "leave": true
+    }
   ]
 }

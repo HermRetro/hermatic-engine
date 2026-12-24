@@ -1,6 +1,6 @@
 import { drawBase, type Placement } from './placement.ts'
 import { entranceIn, type Indoors } from './support.ts'
-import type { PlacedEntity } from '../world/index.ts'
+import type { Bounds, PlacedEntity } from '../world/index.ts'
 import type { ArtCache } from './cache.ts'
 import type { Palette } from './palette.ts'
 import {
@@ -23,8 +23,10 @@ import {
   trim,
   wood,
 } from './buildings.ts'
+import { bed, fireplace, flames, plant, quiltNames, table, tableShapes } from './furniture.ts'
 import { trees, treeShapes } from './trees.ts'
-import { villager, wildlife } from './actors.ts'
+import { wildlife } from './actors.ts'
+import { person } from './people.ts'
 import { noise, Pixels } from './pixels.ts'
 
 /** The kinds `landmark` draws. Any other kind draws as a crystal. */
@@ -58,6 +60,11 @@ export const landmarkKinds = [
   'campfire',
   'fence',
   'barrel',
+  'bed',
+  'bench',
+  'table',
+  'hearth',
+  'plant',
   'tavern',
   'stall',
   'mooring',
@@ -65,25 +72,35 @@ export const landmarkKinds = [
   'entrance',
 ] as const
 
-/** Named looks an entity's state can choose. The first is the usual one, except that houses and trees vary by place. */
+/** Named looks an entity's state can choose. The first is the usual one, except that houses, trees and beds vary by place. */
 export const landmarkVariants: Record<string, readonly string[]> = {
   house: houseShapes,
   door: houseShapes,
   tree: treeShapes,
+  bed: quiltNames,
+  table: tableShapes,
   entrance: entranceShapes,
   pickup: ['crystal', 'coin'],
 }
 
-/** The look a kind takes here. A house or tree without a chosen shape gets one from where it stands. */
-export function variantOf(entity: PlacedEntity, interior: Indoors, seed: number) {
+/** The trees that grow in a theme, the likelier ones more than once. Any other theme grows them all. */
+const groves: Record<string, readonly string[]> = {
+  forest: ['pine', 'oak', 'pine', 'poplar', 'pine'],
+  alpine: ['pine'],
+  desert: ['poplar', 'orchard', 'poplar'],
+}
+
+/** The look a kind takes here. A house, tree or bed without a chosen shape gets one from where it stands. */
+export function variantOf(entity: PlacedEntity, interior: Indoors, seed: number, theme = '') {
   const { kind, x } = entity
   const names = landmarkVariants[kind]
   const chosen = entity.state?.variant
   if (!names) return undefined
   if (chosen !== undefined && names.includes(chosen)) return chosen
   if (kind === 'entrance') return entranceIn(interior)
-  if (kind === 'pickup') return names[0]
-  return names[Math.floor(noise(Math.round(x), seed + 5) * names.length)]
+  if (kind === 'pickup' || kind === 'table') return names[0]
+  const wild = (kind === 'tree' && Object.hasOwn(groves, theme) && groves[theme]) || names
+  return wild[Math.floor(noise(Math.round(x), seed + 5) * wild.length)]
 }
 
 function flag(p: Pixels, x: number, y: number, time: number) {
@@ -156,7 +173,7 @@ function boat(p: Pixels, x: number, y: number, afloat: boolean) {
   p.rect('#ffcc87', x - 25, y - 9, 51)
 }
 
-function hearth(p: Pixels, c: Palette, x: number, y: number, time: number, lit: boolean) {
+function campfire(p: Pixels, c: Palette, x: number, y: number, time: number, lit: boolean) {
   p.rect(ink, x - 11, y - 3, 23, 3)
   for (let i = -10; i <= 6; i += 4) p.rect(i % 8 ? c.stone : '#ba886e', x + i, y - 2, 4, 2)
   p.line(ink, x - 8, y - 3, x + 7, y - 8)
@@ -177,6 +194,17 @@ function hearth(p: Pixels, c: Palette, x: number, y: number, time: number, lit: 
   p.oval('#fff5ce', x, y - 9, 1, 3)
   for (let i = 0; i < 4; i++)
     p.rect(gold, x + Math.sin(time * 3 + i * 2) * 6, y - 18 - ((time * 14 + i * 6) % 20))
+}
+
+// Room for two or three, at the height of a stool.
+function bench(p: Pixels, x: number, y: number) {
+  for (const dx of [-21, 17]) {
+    p.rect(ink, x + dx, y - 3, 5, 3)
+    p.rect(wood, x + dx + 1, y - 3, 3, 3)
+  }
+  p.rect(ink, x - 25, y - 7, 50, 5)
+  p.rect(wood, x - 24, y - 6, 48, 3)
+  p.rect(trim, x - 24, y - 6, 48)
 }
 
 function sails(p: Pixels, x: number, y: number, time: number) {
@@ -344,11 +372,11 @@ export function landmark(
   seed: number,
   cache?: ArtCache,
   placement?: Placement | null,
+  variant = variantOf(entity, interior, seed),
 ) {
   const x = Math.round(entity.x)
   let y = placement?.level ?? Math.round(entity.y)
   const lit = entity.state?.lit !== false
-  const variant = variantOf(entity, interior, seed)
   // A lamp or sign fixed to a wall or hung from a beam leaves its post behind.
   const fixed = placement?.mount && placement.mount.as !== 'stand'
   const suffix = lit ? '' : '/dark'
@@ -384,7 +412,7 @@ export function landmark(
       flag(p, x, y - 136, time)
       break
     case 'npc':
-      villager(p, x, y, time, entity.dir)
+      person(p, c, entity, time, y, cache)
       break
     case 'wildlife':
       wildlife(p, x, y, time, entity.dir)
@@ -488,7 +516,7 @@ export function landmark(
       p.sprite(button, spotted, x + 3, y - 6)
       break
     case 'campfire':
-      hearth(p, c, x, y, time, lit)
+      campfire(p, c, x, y, time, lit)
       break
     case 'fence':
       for (const dy of [-13, -7]) {
@@ -508,6 +536,22 @@ export function landmark(
       p.rect('#ab6254', x - 8, y - 14, 5, 9)
       for (const dy of [-16, -5]) p.rect(gold, x - 7, y + dy, 15, 2)
       for (let i = -3; i <= 5; i += 4) p.rect(ink, x + i, y - 13, 1, 7)
+      break
+    case 'bed':
+      stamp('bed/' + variant, 25, 22, (b, bx, by) => bed(b, bx, by, variant!))
+      break
+    case 'bench':
+      bench(p, x, y)
+      break
+    case 'table':
+      stamp('table/' + variant, 26, 32, (b, bx, by) => table(b, bx, by, variant!))
+      break
+    case 'hearth':
+      stamp('hearth' + suffix, 31, 57, (b, bx, by) => fireplace(b, bx, by, lit))
+      if (lit) flames(p, x, y, time)
+      break
+    case 'plant':
+      stamp('plant', 13, 30, plant)
       break
     case 'tavern':
       stamp('tavern' + suffix, 72, 126, (b, bx, by) => tavern(b, bx, by, lit))
@@ -533,6 +577,14 @@ export function landmark(
       else crystal(p, c, x, y, time)
   }
 }
+
+/** The room the mark of a prompt takes over something standing at (x, level). */
+export const promptAt = (x: number, level: number): Bounds => ({
+  left: x - 10,
+  right: x + 10,
+  top: level - 48,
+  bottom: level - 14,
+})
 
 export function marker(
   p: Pixels,

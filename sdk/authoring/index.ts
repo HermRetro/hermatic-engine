@@ -1,5 +1,5 @@
 import { validateArt } from '../atelier/validate.ts'
-import { landmarkKinds, landmarkVariants } from '../art/landmarks.ts'
+import { bodies, hairs, hats, outfits, props } from '../art/looks.ts'
 import { palettes } from '../art/palette.ts'
 import { seasons } from '../ecology/climate.ts'
 import type { Condition } from '../simulation/conditions.ts'
@@ -8,9 +8,11 @@ import { depthOf, holderOf } from '../world/traits.ts'
 import type { Diagnostic, Entity, KindArt, World } from '../world/types.ts'
 import { daylight, implies, impossible } from './conditions.ts'
 import { buildAuthoredOptions, type PixelSprite } from './build.ts'
+import { variantsOf } from './kinds.ts'
 
 export * from './build.ts'
 export * from './kinds.ts'
+export { validateRoutines } from './routines.ts'
 
 function object(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)
@@ -169,12 +171,6 @@ export function validateAuthored(world: World): Diagnostic[] {
     return errors.length === found
   }
 
-  // A game's own artist can draw any variant it likes, so an unknown kind has no list.
-  function variantsOf(kind: string): readonly string[] | undefined {
-    if (Object.hasOwn(world.art ?? {}, kind)) return Object.keys(world.art![kind].variants ?? {})
-    if (landmarkKinds.some((known) => known === kind)) return landmarkVariants[kind] ?? []
-  }
-
   function variant(entity: Entity, name: string, path: string) {
     if ((entity.data!.hermatic as Record<string, unknown>).sprite !== undefined)
       return warn(
@@ -182,7 +178,7 @@ export function validateAuthored(world: World): Diagnostic[] {
         'state-variant',
         `"${entity.id}" draws its own sprite, which has no variants. Remove the variant or the sprite.`,
       )
-    const known = variantsOf(entity.kind)
+    const known = variantsOf(world, entity.kind)
     if (!known || known.includes(name)) return
     warn(
       path,
@@ -315,6 +311,35 @@ export function validateAuthored(world: World): Diagnostic[] {
     for (const [pose, value] of Object.entries(sprites)) sprite(value, path + '.sprites.' + pose)
   }
 
+  function look(value: unknown, path: string, entity: Entity) {
+    if (entity.kind !== 'npc')
+      warn(
+        path,
+        'look-kind',
+        `"${entity.id}" is a ${entity.kind}, which has no look. Use the kind npc for a person.`,
+      )
+    else if ((entity.data!.hermatic as Record<string, unknown>).sprite !== undefined)
+      warn(path, 'look-sprite', `"${entity.id}" draws its own sprite. Remove the look or the sprite.`)
+    if (object(value) && 'seed' in value) {
+      if (fields(value, path, ['seed']) && !integer(value.seed, 0, 0xffffffff))
+        fail(path + '.seed', 'look-seed', 'Use a whole number from 0 to 4294967295.')
+      return
+    }
+    const lists = { body: bodies, hair: hairs, outfit: outfits, hat: hats, prop: props }
+    if (!fields(value, path, [...Object.keys(lists), 'palette'])) return
+    for (const [key, names] of Object.entries(lists)) {
+      const optional = key === 'hat' || key === 'prop'
+      if (value[key] === undefined && optional) continue
+      if (!names.some((name) => name === value[key]))
+        fail(path + '.' + key, 'look-choice', 'Use one of ' + names.join(', ') + '.')
+    }
+    const { palette } = value
+    if (palette === undefined) return
+    if (!fields(palette, path + '.palette', ['skin', 'hair', 'top', 'bottom', 'accent'])) return
+    for (const [key, color] of Object.entries(palette))
+      if (!hex(color)) fail(path + '.palette.' + key, 'look-color', 'Use #RRGGBB.')
+  }
+
   // Nothing at all to see is never what the author meant, and no other check would notice.
   const blank = (sprite: PixelSprite) =>
     sprite.frames.every((rows) => rows.every((row) => /^\.*$/.test(row)))
@@ -358,7 +383,9 @@ export function validateAuthored(world: World): Diagnostic[] {
       if (truncated(errors)) return
       const path = '$.art.' + kind
       if (!text(kind, 64)) fail(path, 'kind-name', 'Name a kind in 1–64 characters.')
-      litPicture(value, path, ['variants'])
+      litPicture(value, path, ['variants', 'rest'])
+      if (value?.rest !== undefined && !integer(value.rest, 1, 96))
+        fail(path + '.rest', 'kind-rest', 'Give the height of the seat or counter as 1–96 whole pixels.')
       const variants: unknown = value?.variants
       if (variants === undefined) continue
       if (!object(variants) || !integer(Object.keys(variants).length, 1, 8))
@@ -385,7 +412,7 @@ export function validateAuthored(world: World): Diagnostic[] {
       fail(path, 'authored-limit', 'Use at most 512 authored entities per world.')
       break
     }
-    const keys = ['palette', 'sprite', 'light', 'dialogue', 'story', 'states', 'mount', 'hero']
+    const keys = ['palette', 'sprite', 'light', 'dialogue', 'story', 'states', 'mount', 'look', 'hero']
     if (!fields(entry, path, keys)) continue
     const { palette, light } = entry
     if (palette !== undefined) {
@@ -400,6 +427,7 @@ export function validateAuthored(world: World): Diagnostic[] {
     if (entry.story !== undefined) story(entry.story, path + '.story')
     if (entry.states !== undefined) states(entry.states, path + '.states', entity)
     if (entry.mount !== undefined) mount(entry.mount, path + '.mount', entity)
+    if (entry.look !== undefined) look(entry.look, path + '.look', entity)
     if (entry.hero !== undefined) hero(entry.hero, path + '.hero', entity)
     if (entry.story !== undefined && entry.dialogue !== undefined)
       fail(

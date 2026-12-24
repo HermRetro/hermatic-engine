@@ -129,6 +129,7 @@ export async function createGame(library, name, { template = 'shore', version, t
           'package.json',
           'route.json',
           'scripts',
+          'story.json',
           'vendor',
           'world.json',
         ]

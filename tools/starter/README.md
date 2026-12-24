@@ -14,4 +14,6 @@ node tools/cli/main.mjs link ../first-light
 
 Then run `npm ci` in the game if you have its lockfile. Only the ignored local link depends on the checkout location.
 
-Agents can read `world.json` and play through `route.json` using `npx hermatic playtest route.json`. Use `npx hermatic inspect`, `npx hermatic capture scene.png` and `npx hermatic profile --low` to verify a change. A production build uses `npm run build` and replaces `dist/`. Publish only the built web assets.
+`story.json` holds the island's one resident. Nell fishes in the morning, tends her garden, lights the porch lamp at dusk and sleeps in the loft. Change her `schedule` to change her day, and read it back with `npx hermatic day`.
+
+Agents can read `world.json` and `story.json` and play through `route.json` using `npx hermatic playtest route.json`. Use `npx hermatic inspect`, `npx hermatic capture scene.png --hours 9,15,21 --follow nell` and `npx hermatic profile --low` to verify a change. A production build uses `npm run build` and replaces `dist/`. Publish only the built web assets.

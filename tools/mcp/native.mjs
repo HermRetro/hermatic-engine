@@ -1,8 +1,9 @@
 import { z } from 'zod'
-import { bounded, document, projectName } from './contracts.mjs'
+import { bounded, document, projectName, settingsOf } from './contracts.mjs'
 import { probeNative } from '../native/probe.mjs'
 
-export function registerNative(tool, store, { workspace, config }) {
+export function registerNative(tool, store, { workspace, ...options }) {
+  const settings = settingsOf(store, options)
   const fields = {
     name: projectName(workspace),
     world: document.optional(),
@@ -25,13 +26,11 @@ export function registerNative(tool, store, { workspace, config }) {
           ? 'Return the final PNG.'
           : 'Return segment checkpoints, CPU frame time and pixel buffer size.'),
       fields,
-      async ({ name, world, route }) =>
-        probeNative({
-          world: world ? bounded(world) : (await store.read(name)).world,
-          config: store.settings ? (await store.settings(name)).config : config,
-          route,
-          capture,
-        }),
+      async ({ name, world, route }) => {
+        const { config, story } = await settings(name)
+        const doc = world ? bounded(world) : (await store.read(name)).world
+        return probeNative({ world: doc, config, story, route, capture })
+      },
     )
   }
 }

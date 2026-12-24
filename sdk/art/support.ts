@@ -153,6 +153,16 @@ export function footprint(kind: string, interior: Indoors, variant?: string): Be
       return [-25, 24]
     case 'barrel':
       return [-8, 8]
+    case 'bed':
+      return [-23, 22]
+    case 'bench':
+      return [-21, 21]
+    case 'table':
+      return [-20, 20]
+    case 'hearth':
+      return [-29, 29]
+    case 'plant':
+      return [-5, 5]
   }
 }
 

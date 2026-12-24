@@ -419,6 +419,7 @@ test(`a story plays through the shell by keyboard and controller (${engine})`, a
     `import { mount } from '@hermretro/hermatic-engine/shell'
 import world from './world.json'
 
+world.entities = world.entities.filter((entity) => entity.id !== 'nell')
 world.entities.find((entity) => entity.id === 'daisies').data = {
   hermatic: { story: [{ type: 'talk', id: 'greet' }, { type: 'action', id: 'pick' }] },
 }

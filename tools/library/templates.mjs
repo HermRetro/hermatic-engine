@@ -16,7 +16,7 @@ function instructions(name, starter) {
 - Read MEMORY.md for the current design and play through route.json before changing progression.
 - Keep this game's code, assets and decisions in this repository. Shared engine changes belong in the engine checkout.
 - Discuss changes with the owner before editing. A question alone does not authorize edits.
-- Update world.json and route.json together when changing the quest. Run \`npm test\` before pushing.
+- Update world.json, story.json and route.json together when changing the quest or anyone’s day. Run \`npm test\` before pushing.
 - Keep MEMORY.md concise. Record design decisions and unfinished work separately from ideas. Never store credentials there.
 - Keep generated builds and local state out of Git. Publish only with explicit approval.
 
@@ -54,7 +54,8 @@ by running \`node tools/cli/main.mjs link /path/to/${name}\` from a built engine
 
 - \`npm run dev\` starts the game.
 - \`npm run edit\` opens the world editor.
-- \`npm test\` strictly validates world.json and plays route.json.
+- \`npm test\` strictly validates world.json with story.json and plays route.json.
+- \`npx hermatic day\` lists where each person is through the day.
 - \`npm run build\` replaces the local web export in dist/.
 
 See MEMORY.md for the quest design and AGENTS.md for working agreements.
@@ -78,6 +79,7 @@ export async function scaffold(root, name, template = 'shore') {
   await writeFile(file('AGENTS.md'), instructions(name, starter), { flag: 'wx' })
   await writeFile(file('MEMORY.md'), memory(name, starter), { flag: 'wx' })
   await writeFile(file('route.json'), JSON.stringify(starter.route, null, 2) + '\n')
+  await writeFile(file('story.json'), JSON.stringify(starter.story, null, 2) + '\n')
   await writeFile(file('world.json'), JSON.stringify(world, null, 2) + '\n')
   return project
 }

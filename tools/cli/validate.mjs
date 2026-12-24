@@ -2,7 +2,8 @@
 // when the game has them, its story, ecology and art hooks.
 import { landmarkKinds } from '../../lib/art/index.js'
 import { createEcology } from '../../lib/ecology/index.js'
-import { projectOptions } from '../../lib/authoring/index.js'
+import { projectOptions, validateRoutines } from '../../lib/authoring/index.js'
+import { variantsOf } from '../../lib/authoring/kinds.js'
 import { createStory, validateStory } from '../../lib/story/index.js'
 import { statesOf } from '../../lib/world/traits.js'
 import { compileWorld, validateWorld, WorldValidationError } from '../project.mjs'
@@ -66,9 +67,38 @@ const valueAt = (world, path) => path.match(/[^.[\]$]+/g).reduce((value, key) =>
 const weathers = ['clear', 'rain', 'snow']
 
 // The world alone cannot know which places a story or an ecology lets the player repair.
-function checkStates(world, { story, ecology, simulation, art }, diagnostics) {
+function checkConditions(world, { story, ecology, simulation, art }, diagnostics) {
   const aside =
-    art || story || ecology || simulation ? '' : ' If the game already has one, validate with --config.'
+    art || ecology || simulation ? '' : ' If the game already has one, validate with --config.'
+  const checkSky = (when, at, outcome) => {
+    if (when.season && !ecology)
+      diagnostics.push(
+        warning(
+          at + '.season',
+          'missing-season',
+          `This game has no ecology to give it seasons, so ${outcome}.` + aside,
+        ),
+      )
+    // A story may name one weather without a list.
+    const listed = Array.isArray(when.weather)
+    for (const [k, name] of [when.weather ?? []].flat().entries())
+      if (!weathers.includes(name) && !simulation?.climate)
+        diagnostics.push(
+          warning(
+            `${at}.weather` + (listed ? `[${k}]` : ''),
+            'unknown-weather',
+            `The weather is never "${name}". Use ${weathers.join(', ')}, or make it in a climate of the game's own.` +
+              aside,
+          ),
+        )
+  }
+  for (const [i, { schedule = [], barks = [] }] of (story?.characters ?? []).entries())
+    for (const [list, entries, outcome] of [
+      ['schedule', schedule, 'this entry never holds'],
+      ['barks', barks, 'nobody ever says this'],
+    ])
+      for (const [j, { when = {} }] of entries.entries())
+        checkSky(when, `story:$.characters[${i}].${list}[${j}].when`, outcome)
   const repairs = new Set([
     ...(story?.locations ?? []).filter(({ restore }) => restore).map(({ id }) => id),
     ...(ecology?.habitats ?? []).filter(({ degraded }) => degraded).map(({ id }) => id),
@@ -86,28 +116,89 @@ function checkStates(world, { story, ecology, simulation, art }, diagnostics) {
                 aside,
             ),
           )
-      if (when.season && !ecology)
-        diagnostics.push(
-          warning(
-            at + '.season',
-            'missing-season',
-            'This game has no ecology to give it seasons, so this state never holds.' + aside,
-          ),
-        )
-      for (const [k, name] of (when.weather ?? []).entries())
-        if (!weathers.includes(name) && !simulation?.climate)
-          diagnostics.push(
-            warning(
-              `${at}.weather[${k}]`,
-              'unknown-weather',
-              `The weather is never "${name}". Use ${weathers.join(', ')}, or make it in a climate of the game's own.` +
-                aside,
-            ),
-          )
+      checkSky(when, at, 'this state never holds')
     }
 }
 
-function checkStory(world, definition, diagnostics) {
+// The built-in kinds that a job can light and put out.
+const lightKinds = new Set([
+  ...['lamp', 'lantern', 'campfire', 'hearth', 'tower', 'beacon'],
+  ...['house', 'door', 'tavern', 'pickup'],
+])
+
+// Whether the game's own code draws an entity, so that the map cannot say what it looks like.
+const handDrawn = (e, art) =>
+  Object.hasOwn(art?.artists ?? {}, e.kind) || Object.hasOwn(art?.entityArtists ?? {}, e.id)
+
+// People and what they work on have to look the part.
+function checkCast(world, { story, art }, diagnostics) {
+  const entities = new Map(world.entities.map((e) => [e.id, e]))
+  const lights = (e) => {
+    const { variants = {}, ...look } = world.art?.[e.kind] ?? {}
+    return (
+      e.data?.hermatic?.light ||
+      Object.hasOwn(art?.entityLights ?? {}, e.id) ||
+      (world.art?.[e.kind]
+        ? [look, ...Object.values(variants)].some(({ lit }) => lit)
+        : lightKinds.has(e.kind))
+    )
+  }
+  for (const [i, { id, actor, schedule = [] }] of (story.characters ?? []).entries()) {
+    const person = entities.get(actor)
+    const path = `story:$.characters[${i}]`
+    if (
+      person &&
+      schedule.length &&
+      landmarkKinds.includes(person.kind) &&
+      !['npc', 'wildlife'].includes(person.kind) &&
+      !Object.hasOwn(world.art ?? {}, person.kind) &&
+      !person.data?.hermatic?.sprite &&
+      !handDrawn(person, art)
+    )
+      diagnostics.push(
+        warning(
+          path + '.actor',
+          'still-actor',
+          `"${actor}" is a ${person.kind}, which would slide along the path. Bind "${id}" to an npc entity.`,
+        ),
+      )
+    for (const [j, { affects }] of schedule.entries()) {
+      if (!affects) continue
+      const { kind, entities: ids = [], set } = affects
+      const at = `${path}.schedule[${j}].affects.set`
+      const targets = world.entities.filter((e) => e.kind === kind || ids.includes(e.id))
+      for (const e of targets) {
+        if (handDrawn(e, art)) continue
+        const known = variantsOf(world, e.kind)
+        const { variant, lit } = set
+        if (variant !== undefined && (e.data?.hermatic?.sprite || (known && !known.includes(variant)))) {
+          diagnostics.push(
+            warning(
+              at + '.variant',
+              'state-variant',
+              `"${e.id}" has no variant "${variant}". ` +
+                (known?.length ? `Use ${known.join(', ')}.` : `Add it under art.${e.kind}.variants.`),
+            ),
+          )
+          break
+        }
+        if (lit !== undefined && !lights(e)) {
+          diagnostics.push(
+            warning(
+              at + '.lit',
+              'unlit-kind',
+              `"${e.id}" looks the same lit or not. Work on a light, or give the art for "${e.kind}" a lit picture.`,
+            ),
+          )
+          break
+        }
+      }
+    }
+  }
+}
+
+function checkStory(world, hooks, diagnostics) {
+  const { story: definition, simulation } = hooks
   const [problem] = validateStory(definition)
   if (problem) return diagnostics.push({ ...problem, path: 'story:' + problem.path })
   const story = createStory(definition)
@@ -117,9 +208,8 @@ function checkStory(world, definition, diagnostics) {
     const { code, path } = diagnostics[i]
     if (code === 'missing-grant' && held.has(valueAt(world, path))) diagnostics.splice(i, 1)
   }
-  const ids = new Set()
-  for (const [i, e] of world.entities.entries()) {
-    ids.add(e.id)
+  const ids = new Set(world.entities.map(({ id }) => id))
+  for (const [i, e] of world.entities.entries())
     for (const [j, command] of (e.data?.hermatic?.story ?? []).entries())
       if (story.label(command) === null)
         // The game refuses to start on one of these.
@@ -129,17 +219,18 @@ function checkStory(world, definition, diagnostics) {
           message: `"${e.id}" offers ${command.type} "${command.id}", which story "${definition.id}" does not define.`,
           severity: 'error',
         })
-  }
   // A location can be off the map, such as a home nobody visits. Only the character needs a stand-in.
-  for (const [i, { id, schedule = [] }] of (definition.characters ?? []).entries())
-    if (schedule.length && !ids.has(id))
+  for (const [i, { id, actor, schedule = [] }] of (definition.characters ?? []).entries())
+    if (schedule.length && actor === undefined && !ids.has(id))
       diagnostics.push(
         warning(
           `story:$.characters[${i}].schedule`,
           'unshown-schedule',
-          `"${id}" has a schedule, but no entity on the map has the ID "${id}" to stand for them.`,
+          `"${id}" has a schedule, but nobody on the map to walk it. Set its actor to the ID of an npc entity.`,
         ),
       )
+  checkCast(world, hooks, diagnostics)
+  diagnostics.push(...validateRoutines(world, definition, simulation))
 }
 
 /** Diagnostics for a world document and the game's optional `art`, `story`, `ecology` and `simulation`. */
@@ -148,8 +239,8 @@ export function validateProject(world, hooks = {}) {
   const diagnostics = validateWorld(world)
   if (diagnostics.some(isError)) return diagnostics
   checkActors(world, art, diagnostics)
-  if (story) checkStory(world, story, diagnostics)
-  checkStates(world, hooks, diagnostics)
+  if (story) checkStory(world, hooks, diagnostics)
+  checkConditions(world, hooks, diagnostics)
   if (ecology) {
     try {
       createEcology(compileWorld(world), ecology)
@@ -166,7 +257,10 @@ export function validateProject(world, hooks = {}) {
 }
 
 // What a game's own code can settle, so the world alone cannot fail on it.
-const undecided = new Set(['unknown-kind', 'missing-repair', 'missing-season', 'unknown-weather'])
+const undecided = new Set([
+  ...['unknown-kind', 'missing-repair', 'missing-season', 'unknown-weather'],
+  ...['still-actor', 'unlit-kind'],
+])
 
 /** Whether diagnostics pass. Strict mode counts what a game's hooks could settle only when they were there to check. */
 export function passes(diagnostics, { strict, hooked } = {}) {

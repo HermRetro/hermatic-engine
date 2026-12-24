@@ -4,6 +4,7 @@ import { terrainStamp } from '../../../lib/simulation/save.js'
 import { validateProject } from '../validate.mjs'
 import { checkDesign } from './checks.mjs'
 import { checkDoorways } from './doorways.mjs'
+import { checkPeople } from './people.mjs'
 import { interactive, limit, sample } from './shared.mjs'
 import { checkSupports, reach } from './supports.mjs'
 
@@ -230,10 +231,14 @@ export function analyze(map, options = {}, { baseline, gap = 480, checks, art } 
   if (baseline) checkSaves(map, baseline, report)
   const { story, ecology } = options
   const hooks = { art, story, ecology, ...(options.climate && { simulation: options }) }
-  for (const { code, path, message } of validateProject(map.world, hooks)) {
+  const shut = new Set()
+  let told = !!story
+  for (const { code, path, message, severity } of validateProject(map.world, hooks)) {
     const match = /^\$\.(entities|surfaces|regions|links)\[(\d+)\]/.exec(path)
     const id = match && map.world[match[1]][match[2]].id
     report(code, { id, path, message }, 'validator')
+    if (code === 'unreachable-region' || code === 'unreachable-surface') shut.add(id)
+    if (severity === 'error') told = false
   }
   const density = checkDesign(map, checks, report)
   checkLinks(map, report)
@@ -241,6 +246,7 @@ export function analyze(map, options = {}, { baseline, gap = 480, checks, art } 
   checkSupports(map, report)
   const { interactions, gaps } = checkContent(map, options, gap, report)
   checkDialogue(map, report)
+  if (told) checkPeople(map, story, shut, report)
   return {
     model: 'Static estimates. Verify jumps, drops, time, choices and hooks in simulation.',
     links: map.world.links.length,

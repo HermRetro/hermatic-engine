@@ -1,3 +1,5 @@
+import type { EntityState } from '../world/types.ts'
+
 export type Amounts = Readonly<Record<string, number>>
 type Stages = Readonly<Record<string, string>>
 
@@ -5,6 +7,9 @@ type Stages = Readonly<Record<string, string>>
 export interface StoryContext {
   hour?: number
   weather?: string
+  night?: boolean
+  season?: string
+  snow?: boolean
 }
 
 /** All requirements must hold at the time the command is applied. */
@@ -17,7 +22,16 @@ export interface StoryConditions {
   restored?: readonly string[]
   /** Start inclusive, end exclusive. A descending range crosses midnight. */
   hours?: readonly [number, number]
-  weather?: string
+  /** Any one of these. */
+  weather?: string | readonly string[]
+  night?: boolean
+}
+
+/** What a schedule or a bark can also wait for. Both need an ecology. */
+export interface SeasonalConditions extends StoryConditions {
+  /** Any one of these. */
+  season?: readonly string[]
+  snow?: boolean
 }
 
 export interface StoryRule {
@@ -67,10 +81,51 @@ export interface Quest {
   steps: readonly { id: string; label: string }[]
 }
 
+/** Work on the entities a character passes on the way or stands beside. */
+export interface Job {
+  /** Every entity of this kind, or the ones listed. */
+  kind?: string
+  entities?: readonly string[]
+  /** How near the character must come, in pixels. Defaults to 24. */
+  radius?: number
+  set: Omit<EntityState, 'label'>
+}
+
 export interface ScheduleEntry {
-  when?: StoryConditions
+  when?: SeasonalConditions
   location: string
   activity?: string
+  affects?: Job
+}
+
+/** Something a character says in passing. */
+export interface Bark {
+  /** At most 60 characters. */
+  text: string
+  when?: SeasonalConditions
+  /** Said only beside this character. */
+  with?: string
+}
+
+export interface Character {
+  id: string
+  /** Shown beside the character's lines. */
+  name?: string
+  /** The world entity that walks this schedule. */
+  actor?: string
+  /** The location to go to when nothing on the schedule holds. */
+  home?: string
+  schedule?: readonly ScheduleEntry[]
+  barks?: readonly Bark[]
+}
+
+/** Where on the map a location is: at an entity or at a point on a surface. */
+export type Spot = { entity: string } | { surface: string; x: number }
+
+export interface StoryLocation {
+  id: string
+  spot?: Spot
+  restore?: StoryRule & { label: string }
 }
 
 export interface StoryDefinition {
@@ -79,9 +134,8 @@ export interface StoryDefinition {
   revision?: number
   items?: readonly string[]
   flags?: readonly string[]
-  /** A name is shown beside the character's lines. */
-  characters?: readonly { id: string; name?: string; schedule?: readonly ScheduleEntry[] }[]
-  locations?: readonly { id: string; restore?: StoryRule & { label: string } }[]
+  characters?: readonly Character[]
+  locations?: readonly StoryLocation[]
   quests?: readonly Quest[]
   dialogues?: readonly Dialogue[]
   recipes?: readonly Recipe[]
@@ -99,7 +153,7 @@ export type StoryCommand =
   | { type: 'leave' }
 
 export type StoryBlock =
-  | { code: 'unknown' | 'busy' | 'stale' | 'hours' | 'weather' }
+  | { code: 'unknown' | 'busy' | 'stale' | 'hours' | 'weather' | 'night' | 'season' | 'snow' }
   | { code: 'flag' | 'excluded' | 'restoration' | 'restored' | 'overflow'; id: string }
   | { code: 'item' | 'relationship'; id: string; required: number; actual: number }
   | { code: 'quest'; id: string; required: string; actual: string }
@@ -140,6 +194,7 @@ export interface StoryLine extends Conversation {
 export interface Appointment {
   location: string
   activity?: string
+  affects?: Job
 }
 
 export interface StoryInspection {
@@ -157,7 +212,15 @@ export interface Story {
   count(item: string): number
   relationship(character: string): number
   quest(id: string): string
+  /** The first entry that holds, or else the character's home. */
   schedule(character: string, context?: StoryContext): Appointment | null
+  /**
+   * Which entries the story's progress lets hold, whatever the hour or the sky. While this stays
+   * the same, so does every schedule.
+   */
+  outlook(): string
+  /** What the character can say in passing now. */
+  barks(character: string, context?: StoryContext): Pick<Bark, 'text' | 'with'>[]
   line(context?: StoryContext): StoryLine | null
   /** The prompt for a talk, action, craft or restore command, or null for an unknown ID. */
   label(command: StoryCommand): string | null

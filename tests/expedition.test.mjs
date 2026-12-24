@@ -216,7 +216,7 @@ test('Read-only tools respect workspace names, drafts, authored dialogue, host h
   )
   assert.throws(() => methods.world_analyze({}))
   assert.throws(() => methods.game_journey({ name: 'bay', ticks: 999999 }))
-  assert.equal((await methods.world_analyze({ name: 'bay' })).interactions, 5)
+  assert.equal((await methods.world_analyze({ name: 'bay' })).interactions, 6)
   const world = structuredClone(starter)
   entity(world, 'signal').data = {
     hermatic: { dialogue: [{ label: 'Shine', items: ['seed'], gives: ['sun'] }] },

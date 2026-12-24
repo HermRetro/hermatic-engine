@@ -4,10 +4,12 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'n
 import { tmpdir, homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { execFileSync } from 'node:child_process'
+import { bundleGame } from '../../tools/native/bundle.mjs'
 import { exportNative } from '../../tools/native/export.mjs'
 import { probeNative } from '../../tools/native/probe.mjs'
 import { compileWorld } from '../../tools/project.mjs'
 import { createSimulation } from '../../lib/simulation/index.js'
+import story from '../../tools/starter/story.json' with { type: 'json' }
 import world from '../../tools/starter/world.json' with { type: 'json' }
 
 function fixture(t) {
@@ -60,12 +62,26 @@ test('Native export starts without Node or browser, never embeds the local check
   assert.deepEqual(Buffer.from(capture.png, 'base64'), readFileSync(png))
 })
 
+test('A story beside the world sends people about their day on the native player', async () => {
+  const homely = structuredClone(world)
+  homely.entities.find(({ id }) => id === 'nell').x = 160
+  const shots = await Promise.all(
+    [undefined, story].map((story) =>
+      probeNative({ world: homely, story, route: [{ frames: 2 }], capture: true }),
+    ),
+  )
+  assert.ok(shots[0].png !== shots[1].png, 'Nell waits by her entity instead of going fishing')
+  await assert.rejects(bundleGame({ id: 'test', entry: 'test.mjs', story }), /one native entry/)
+})
+
 test('The native player holds a conversation with up, down and the use key', async (t) => {
   const root = fixture(t)
   const spoken = structuredClone(world)
   spoken.entities.find((entity) => entity.id === 'daisies').data = {
     hermatic: { story: [{ type: 'talk', id: 'greet' }] },
   }
+  // Nell belongs to the starter's own story.
+  spoken.entities = spoken.entities.filter(({ id }) => id !== 'nell')
   writeFileSync(
     join(root, 'test.mjs'),
     `export const story = {

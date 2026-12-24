@@ -1,5 +1,6 @@
 import { ProjectError } from '../problem.mjs'
 import { answer, runScenario, snapshot } from './scenario.mjs'
+import { cast, whereabouts } from './whereabouts.mjs'
 
 // Search interaction choices, then prove the selected route with ordinary
 // player inputs. This is intentionally bounded even for cyclic door graphs.
@@ -7,6 +8,7 @@ export function explore(map, target, options) {
   if (!map.entities.has(target)) throw new ProjectError('Expected an entity ID')
   const queue = [[]]
   const seen = new Set()
+  const people = new Set(cast(options?.story).map(({ actor }) => actor))
   const blocked = new Map()
   const budget = { ticks: 180000 }
   let attempts = 0
@@ -36,7 +38,7 @@ export function explore(map, target, options) {
     seen.add(key)
     const available = [...map.entities.values()].filter(
       (e) =>
-        e.region === player.region &&
+        (people.has(e.id) ? whereabouts(sim, e.id)?.region : e.region) === player.region &&
         (e.id === target ||
           e.grants?.length ||
           e.kind === 'pickup' ||

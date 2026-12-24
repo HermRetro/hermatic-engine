@@ -75,6 +75,8 @@ export function mount(root: HTMLElement, world: World, options: ShellOptions = {
   let asked: HTMLElement | undefined
   let started = options.start === false
   let talking = false
+  // Whether the conversation has found its place beside the speaker.
+  let seated = false
   let carried: Record<string, number> = {}
 
   function write(node: HTMLElement, text: string) {
@@ -159,6 +161,7 @@ export function mount(root: HTMLElement, world: World, options: ShellOptions = {
     if (!line) {
       if (talking && !view.menu.open) view.canvas.focus()
       talking = false
+      view.talk.className = 'hm-talk'
       return
     }
     talking = true
@@ -175,6 +178,7 @@ export function mount(root: HTMLElement, world: World, options: ShellOptions = {
     if (!open)
       button(view.replies, '', line.choices.length ? 'Leave' : 'Continue').onclick = () =>
         game.send({ leave: true })
+    seated = false
     if (!view.menu.open) reply()
   }
   // Runs after each story command, and after a load replaces the story's progress.
@@ -192,6 +196,22 @@ export function mount(root: HTMLElement, world: World, options: ShellOptions = {
     if (!quiet) save()
   }
 
+  const actors = new Map(options.story?.characters?.map(({ id, actor }) => [id, actor]))
+  // The tail of the prompt and the conversation points at whoever they are about, even as they walk.
+  function point(id: string | null) {
+    const { region, x, y } = sim.player
+    const { width, height } = view.canvas
+    const near = { left: x - width, right: x + width, top: y - height, bottom: y + height }
+    const target = id && sim.actors(near, region).find((entity) => entity.id === id)
+    const at = target && game.renderer.worldToScreen(target.x, target.y)
+    // A reply must not move from under a finger, so the panel settles once for each line.
+    if (talking && !seated) view.seat(at ? at.y : -1)
+    seated = talking
+    const seen = !!at && at.x >= 0 && at.x <= width
+    view.talk.classList.toggle('hm-pointing', seen)
+    if (seen) view.talk.style.setProperty('--hm-at', String(Math.round(at.x - width / 2)))
+  }
+
   function hud() {
     write(view.place, sim.map.regions.get(sim.player.region)!.name)
     write(view.objective, options.objective?.(sim) ?? (story && quest()) ?? '')
@@ -204,6 +224,10 @@ export function mount(root: HTMLElement, world: World, options: ShellOptions = {
       view.action.classList.toggle('hm-locked', prompt.locked)
       write(view.prompt, prompt.label)
     }
+    if (talking) {
+      const speaking = story!.line(sim.environment)?.speaker
+      point((speaking && actors.get(speaking)) || sim.speaker)
+    } else if (prompt) point(prompt.id)
     if (sim.tick - saved >= 10 * HZ) save()
     // A redraw while paused, such as after a resize, keeps the soundscape silent.
     if (sounding && !game.paused) sound?.update()
@@ -389,9 +413,13 @@ export function mount(root: HTMLElement, world: World, options: ShellOptions = {
   )
   window.addEventListener('pagehide', () => started && save(), { signal })
 
-  const resize = new ResizeObserver(() => view.layout() && game.render())
+  function fit() {
+    seated = false
+    if (view.layout()) game.render()
+  }
+  const resize = new ResizeObserver(fit)
   resize.observe(root)
-  window.addEventListener('resize', () => view.layout() && game.render(), { signal })
+  window.addEventListener('resize', fit, { signal })
 
   const shell: Shell = {
     simulation: sim,

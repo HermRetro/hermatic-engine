@@ -54,7 +54,7 @@ The exported `backdrops` and `interiors` list these names. The `palette` option 
 | `stall`, `mooring`                                  | Market stall with an awning, mooring post with a rope  |
 | `lantern`                                           | Small lantern, made to be mounted                      |
 | `entrance`                                          | Way into a hillside, a cellar or a stair               |
-| `npc`, `wildlife`                                   | Sailor and rabbit, respectively                        |
+| `npc`, `wildlife`                                   | [Person](#people) and rabbit, respectively             |
 | `checkpoint`, `flag`                                | Waving pennant                                         |
 | `portal`, `sign`, `lamp`, `chest`, `boat`, `bridge` | Landmark or prop                                       |
 | `tree`, `flower`, `rock`                            | Vegetation or stone                                    |
@@ -63,6 +63,9 @@ The exported `backdrops` and `interiors` list these names. The `palette` option 
 | `well`, `ruin`, `statue`, `tent`                    | Roofed well, broken colonnade, robed figure, camp tent |
 | `campfire`                                          | Flickering fire that throws embers and lights the dark |
 | `barrel`, `fence`                                   | Small props for yards and docks                        |
+| `bed`, `bench`                                      | A made bed, and a bench for two or three               |
+| `hearth`                                            | Brick fireplace with a clock on its mantel             |
+| `table`, `plant`                                    | A table laid for a meal, and a bush in a clay pot      |
 
 Use `entrance` or `door` for a way in that a person built. The violet `portal` is for magic.
 
@@ -76,14 +79,18 @@ A `variant` in an [entity state](authoring.md#states) picks a look by name. `lan
 | --------------- | -------------------------------------------------------------------------------------------------- |
 | `house`, `door` | `cottage`, `barn` and `gabled` outdoors. The place of the house picks one by default               |
 | `entrance`      | `hillside` (default outdoors and in a cave), `stairwell` (default in a room), `cellar` and `stair` |
-| `tree`          | `oak`, `orchard`, `pine` and `poplar`. The place of the tree picks one by default                  |
+| `tree`          | `oak`, `orchard`, `pine` and `poplar`. The theme and the place of the tree pick one by default     |
 | `pickup`        | `crystal` (default) and `coin`                                                                     |
+| `bed`           | Quilts in `teal`, `red`, `gold` and `blue`. The place of the bed picks one by default              |
+| `table`         | `meal` (default), `desk` with a scroll and quill, and `bare`                                       |
 
 ```json
 { "data": { "hermatic": { "states": [{ "when": {}, "set": { "variant": "cellar" } }] } } }
 ```
 
-Towers, beacons, lamps, lanterns, houses, taverns and campfires are lit unless their state sets `lit` to false. Unlit glass turns to slate, a fire goes to ash, a chimney stops smoking and the light goes out.
+Towers, beacons, lamps, lanterns, houses, taverns, campfires and hearths are lit unless their state sets `lit` to false. Unlit glass turns to slate, a fire goes to ash, a chimney stops smoking and the light goes out.
+
+A tree left to choose suits the theme of its region: only pines in `alpine`, mostly pines in `forest`, poplars and orchard trees in `desert`, and any of the four elsewhere. The ground does the same. Meadow flowers grow in `coast`, `forest` and `dusk`, fir seedlings and bare twigs with red berries stand in the snow of `alpine`, and `desert` sand has low tufts and dry stalks.
 
 ### Art for a kind
 
@@ -106,6 +113,34 @@ A `depth` below 1 puts built-in or kind art in the middle distance, smaller and 
 ### The hero
 
 Every hero wears one pixel of light around the head and sides, drawn after the night so it reads in the dark. The body still takes the light it stands in. `data.hermatic.hero` on the spawn entity replaces the sprites, and its `outline` sets another color or `false` for none. A missing pose uses `idle`. `reach` shows while the player stands still beside something to use.
+
+## People
+
+An `npc` without art of its own is a person, dressed by the [`look`](authoring.md#looks) in its data. Without one it wears the brimmed hat and blue coat of a sailor. The module exports the lists as `bodies`, `hairs`, `outfits`, `hats`, `props` and `activities`. `lookFrom(seed)` returns the look a seed stands for, to print or to change by hand.
+
+At dusk people are silhouettes, so tell neighbours apart by body, hat and outfit before color.
+
+The simulation says what a person is doing, from the [schedule](story.md#people-with-a-day) of their character, and the renderer draws it. Someone on the way somewhere walks, planting each foot on the ground under it, and brings along what the work needs. At a stop to light a lamp or do another job they reach up to it. Someone the player comes up to turns and waves if their hands are free, and one in the open conversation talks. Unknown activities stand.
+
+| Activity                          | Drawn                                                                                                      |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `stand`, `wave`                   | Breathing or waving, with the prop of the look in hand                                                     |
+| `sit`, `mend`, `play-music`       | Seated, with nothing, a net and needle, or a lute                                                          |
+| `fish`                            | Seated with a rod, facing water within a gentle throw. On a bridge the line goes over the side             |
+| `sleep`                           | Lying under a blanket                                                                                      |
+| `cook`, `chop`, `tend`, `paint`   | A pot on embers, a chopping block, seedlings in a watered bed and an easel, each on the ground beside them |
+| `lean`                            | Elbow on a rail with its post in the ground                                                                |
+| `sweep`, `serve`, `carry`, `read` | A broom, a tray, a crate or a book                                                                         |
+
+A seat or bed at the spot is used: a `bench`, `chair`, `stool`, `seat` or `sofa` for sitting and a `bed`, `cot` or `bunk` for sleeping. `bed` and `bench` are built in. Draw the others, or your own bed, as [kind art](#art-for-a-kind), and make a bed 40 pixels wide or more. Someone sits anywhere along a seat and lies along the middle of a bed, so draw its head on the left. People sit, lie and serve at the top of the picture. When a chair has a back or a counter has things on it, give the height of the seat or top as [`rest`](authoring.md#kind-art). Without a seat or bed the person has a small stool or unrolls a mat. Someone who serves at a `stall`, `counter` or `bar` stands behind it. A cook turns to a `campfire`, `hearth`, `stove` or `oven` within 26 pixels and hangs the pot over it. Anywhere else the pot has coals of its own, in a pan where there is a floor to keep them off. Someone fishing with no water in reach stands with the rod in hand.
+
+The things people work at belong to the place: the pot, block, box of seedlings, easel, rail and stool stay where they are used while their owner is elsewhere. They stand on the side of the person that has ground under it and no furniture in the way, and a second kind of work at the same spot goes on the other side. At the tip of a ledge, where nothing fits, the person just stands. Leave 24 pixels of level ground to one side of a spot where someone works.
+
+A `lantern` prop is a light from dusk on. A frame holds up to `lanternLimit` of those whose light it shows, on top of `lightLimit`.
+
+What a person says in passing appears in a bubble whose tail ends at their head. It stays inside the view, takes the place of the arrow over the speaker, covers nothing of the prompt over the player's action and is left out when there is no room. The letters are drawn as pixels by the engine, with accents dropped, and any character they lack is shown as a question mark.
+
+Each frame of each look is composed once and kept in the sprite cache. Reduced motion holds one still pose per activity.
 
 ## Set scenery on slopes
 
@@ -163,7 +198,7 @@ Use `pixels.rect(color, x, y, width, height)`, `line(color, x, y, endX, endY)`, 
 
 ## Light and sky
 
-Each frame keeps one list of lights. Lamps, towers, beacons, the windows of houses and outdoor doors, campfires, pickups, the wall lamps of a cabin, the crystal seams of a cave and authored `data.hermatic.light` add to it as they are drawn. Any hook can add one with `frame.light({ x, y, radius, color, power, glow, flicker, embers })` in world pixels.
+Each frame keeps one list of lights. Lamps, towers, beacons, the windows of houses and outdoor doors, campfires, hearths, pickups, the wall lamps of a cabin, the crystal seams of a cave and authored `data.hermatic.light` add to it as they are drawn. Any hook can add one with `frame.light({ x, y, radius, color, power, glow, flicker, embers })` in world pixels.
 
 | Field     | Meaning                                                                             |
 | --------- | ----------------------------------------------------------------------------------- |

@@ -1,8 +1,8 @@
 {
   "id": "shore",
   "title": "Lantern Shore",
-  "description": "Find the lighthouse lens, light the beacon and guide the fishing fleet home.",
-  "notes": "The lens unlocks the tower on Gull Spit. Its stairs lead to the lantern room, where fitting the lens grants `beacon`: the tower lights up outside and the player may ring the bell on the pier. The bell grants `fleet-home`, which lights the pier lamp. Lights that change are `states` in each entity’s `data.hermatic`. The stairs must always lead back outside.",
+  "description": "Find the lighthouse lens, light the beacon, ring the fleet home and bring Maren the news.",
+  "notes": "The lens unlocks the tower on Gull Spit. Its stairs lead to the lantern room, where fitting the lens starts the story’s `fleet` quest and sets `beacon`: the tower lights up outside and the player may ring the bell on the pier. The bell sets `fleet-home`, which lights the pier lamp, and Maren is the one to tell. Lights that change are `states` in each entity’s `data.hermatic`. Maren and Tobias share the cottage. story.json holds their day: she mends nets, fishes off the pier and lights the house lamps at dusk, and her `affects` is what turns those lamps on and off. Once the bell rings she comes out to her nets at any hour, so the last step of the quest never waits for morning. The stairs must always lead back outside.",
   "idea": "Give the first returning boat a passenger who can tell us what happened at sea.",
   "world": {
     "version": 1,
@@ -15,13 +15,34 @@
         "kind": "outdoor",
         "theme": "coast",
         "backdrop": "ocean",
-        "bounds": { "left": 0, "top": -96, "right": 1040, "bottom": 270 }
+        "bounds": {
+          "left": 0,
+          "top": -96,
+          "right": 1040,
+          "bottom": 270
+        }
       },
       {
         "id": "loft",
         "name": "Lantern Room",
         "kind": "interior",
-        "bounds": { "left": 0, "top": 0, "right": 480, "bottom": 270 }
+        "bounds": {
+          "left": 0,
+          "top": 0,
+          "right": 480,
+          "bottom": 270
+        }
+      },
+      {
+        "id": "parlor",
+        "name": "Maren’s Cottage",
+        "kind": "interior",
+        "bounds": {
+          "left": 0,
+          "top": 0,
+          "right": 480,
+          "bottom": 270
+        }
       }
     ],
     "surfaces": [
@@ -76,26 +97,74 @@
           [0, 200],
           [480, 200]
         ]
+      },
+      {
+        "id": "boards",
+        "region": "parlor",
+        "points": [
+          [0, 200],
+          [480, 200]
+        ]
       }
     ],
     "entities": [
-      { "id": "landing", "surface": "dunes", "x": 166, "kind": "spawn" },
-      { "id": "pine", "surface": "dunes", "x": 34, "kind": "tree" },
-      { "id": "lens", "surface": "dunes", "x": 94, "kind": "pickup", "label": "Take lens" },
-      { "id": "poppies", "surface": "dunes", "x": 236, "kind": "flower" },
+      {
+        "id": "landing",
+        "surface": "dunes",
+        "x": 166,
+        "kind": "spawn"
+      },
+      {
+        "id": "pine",
+        "surface": "dunes",
+        "x": 34,
+        "kind": "tree"
+      },
+      {
+        "id": "lens",
+        "surface": "dunes",
+        "x": 94,
+        "kind": "pickup",
+        "label": "Take lens"
+      },
+      {
+        "id": "poppies",
+        "surface": "dunes",
+        "x": 236,
+        "kind": "flower"
+      },
       {
         "id": "net-loft",
         "surface": "dunes",
         "x": 300,
         "kind": "house",
-        "data": { "hermatic": { "states": [{ "when": {}, "set": { "variant": "barn" } }] } }
+        "data": {
+          "hermatic": {
+            "states": [
+              {
+                "when": {},
+                "set": {
+                  "variant": "barn"
+                }
+              }
+            ]
+          }
+        }
       },
       {
         "id": "net-loft-light",
         "surface": "dunes",
         "x": 338,
         "kind": "lantern",
-        "data": { "hermatic": { "mount": { "as": "hang", "lift": 15, "on": "net-loft" } } }
+        "data": {
+          "hermatic": {
+            "mount": {
+              "as": "hang",
+              "lift": 15,
+              "on": "net-loft"
+            }
+          }
+        }
       },
       {
         "id": "tower",
@@ -105,7 +174,18 @@
         "label": "Climb tower",
         "requires": ["lens"],
         "data": {
-          "hermatic": { "states": [{ "when": { "without": ["beacon"] }, "set": { "lit": false } }] }
+          "hermatic": {
+            "states": [
+              {
+                "when": {
+                  "without": ["beacon"]
+                },
+                "set": {
+                  "lit": false
+                }
+              }
+            ]
+          }
         }
       },
       {
@@ -113,28 +193,125 @@
         "surface": "dunes",
         "x": 545,
         "kind": "house",
-        "data": { "hermatic": { "states": [{ "when": {}, "set": { "variant": "gabled" } }] } }
+        "data": {
+          "hermatic": {
+            "states": [
+              {
+                "when": {},
+                "set": {
+                  "variant": "gabled"
+                }
+              }
+            ]
+          }
+        },
+        "label": "Go in"
       },
       {
         "id": "cottage-light",
         "surface": "dunes",
         "x": 573,
         "kind": "lantern",
-        "data": { "hermatic": { "mount": { "as": "wall", "lift": 24, "on": "cottage" } } }
+        "data": {
+          "hermatic": {
+            "mount": {
+              "as": "wall",
+              "lift": 24,
+              "on": "cottage"
+            }
+          }
+        }
       },
-      { "id": "bollard", "surface": "pier", "x": 700, "kind": "mooring" },
+      {
+        "id": "maren",
+        "surface": "dunes",
+        "x": 262,
+        "kind": "npc",
+        "data": {
+          "hermatic": {
+            "look": {
+              "body": "slim",
+              "hair": "bun",
+              "outfit": "coat",
+              "palette": {
+                "skin": "#e8b48a",
+                "hair": "#8a4a2f",
+                "top": "#2f5d73",
+                "bottom": "#2a2f4a",
+                "accent": "#f2c14e"
+              }
+            },
+            "story": [
+              {
+                "type": "talk",
+                "id": "clue"
+              },
+              {
+                "type": "talk",
+                "id": "bell"
+              },
+              {
+                "type": "talk",
+                "id": "news"
+              },
+              {
+                "type": "talk",
+                "id": "after"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "tobias",
+        "surface": "pier",
+        "x": 866,
+        "kind": "npc",
+        "data": {
+          "hermatic": {
+            "look": {
+              "body": "stout",
+              "hair": "beard",
+              "outfit": "overalls",
+              "hat": "knit",
+              "palette": {
+                "skin": "#c98d62",
+                "hair": "#d9d3c7",
+                "top": "#b5533c",
+                "bottom": "#35506b",
+                "accent": "#f0e2b6"
+              }
+            },
+            "story": [
+              {
+                "type": "talk",
+                "id": "tides"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "bollard",
+        "surface": "pier",
+        "x": 700,
+        "kind": "mooring"
+      },
       {
         "id": "bell",
         "surface": "pier",
         "x": 790,
         "kind": "sign",
         "label": "Ring harbor bell",
-        "requires": ["beacon"],
-        "grants": ["fleet-home"],
         "data": {
           "hermatic": {
             "sprite": {
-              "colors": { "b": "#e49b36", "y": "#ffe586", "p": "soil", "d": "deep" },
+              "colors": {
+                "b": "#e49b36",
+                "y": "#ffe586",
+                "p": "soil",
+                "d": "deep"
+              },
               "frames": [
                 [
                   "ppppppppppp",
@@ -154,7 +331,13 @@
                   "pp........."
                 ]
               ]
-            }
+            },
+            "story": [
+              {
+                "type": "action",
+                "id": "ring"
+              }
+            ]
           }
         }
       },
@@ -164,59 +347,633 @@
         "x": 850,
         "kind": "lamp",
         "data": {
-          "hermatic": { "states": [{ "when": { "without": ["fleet-home"] }, "set": { "lit": false } }] }
+          "hermatic": {
+            "states": [
+              {
+                "when": {
+                  "without": ["fleet-home"]
+                },
+                "set": {
+                  "lit": false
+                }
+              }
+            ]
+          }
         }
       },
-      { "id": "mooring", "surface": "pier", "x": 884, "kind": "mooring" },
-      { "id": "boat", "surface": "seabed", "x": 965, "kind": "boat" },
-      { "id": "stairs", "surface": "floor", "x": 120, "kind": "entrance", "label": "Go down" },
-      { "id": "rope", "surface": "floor", "x": 190, "kind": "barrel" },
-      { "id": "desk", "surface": "floor", "x": 232, "kind": "chest" },
+      {
+        "id": "mooring",
+        "surface": "pier",
+        "x": 884,
+        "kind": "mooring"
+      },
+      {
+        "id": "boat",
+        "surface": "seabed",
+        "x": 965,
+        "kind": "boat"
+      },
+      {
+        "id": "stairs",
+        "surface": "floor",
+        "x": 120,
+        "kind": "entrance",
+        "label": "Go down"
+      },
+      {
+        "id": "rope",
+        "surface": "floor",
+        "x": 190,
+        "kind": "barrel"
+      },
+      {
+        "id": "desk",
+        "surface": "floor",
+        "x": 232,
+        "kind": "table",
+        "data": {
+          "hermatic": {
+            "states": [
+              {
+                "when": {},
+                "set": {
+                  "variant": "desk"
+                }
+              }
+            ]
+          }
+        }
+      },
       {
         "id": "lamp",
         "surface": "floor",
         "x": 300,
         "kind": "lantern",
         "label": "Fit lens and light",
-        "grants": ["beacon"],
         "data": {
           "hermatic": {
-            "mount": { "as": "hang", "lift": 48 },
-            "states": [{ "when": { "without": ["beacon"] }, "set": { "lit": false } }]
+            "mount": {
+              "as": "hang",
+              "lift": 48
+            },
+            "states": [
+              {
+                "when": {
+                  "without": ["beacon"]
+                },
+                "set": {
+                  "lit": false
+                }
+              }
+            ],
+            "story": [
+              {
+                "type": "action",
+                "id": "light"
+              }
+            ]
           }
         }
+      },
+      {
+        "id": "cottage-door",
+        "surface": "boards",
+        "x": 120,
+        "kind": "door",
+        "label": "Go out",
+        "data": {
+          "hermatic": {
+            "states": [
+              {
+                "when": {},
+                "set": {
+                  "variant": "gabled"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "parlor-fire",
+        "surface": "boards",
+        "x": 200,
+        "kind": "hearth"
+      },
+      {
+        "id": "parlor-table",
+        "surface": "boards",
+        "x": 268,
+        "kind": "table"
+      },
+      {
+        "id": "geranium",
+        "surface": "boards",
+        "x": 56,
+        "kind": "plant"
+      },
+      {
+        "id": "parlor-light",
+        "surface": "boards",
+        "x": 268,
+        "kind": "lantern",
+        "data": {
+          "hermatic": {
+            "mount": {
+              "as": "hang",
+              "lift": 56
+            }
+          }
+        }
+      },
+      {
+        "id": "maren-bed",
+        "surface": "boards",
+        "x": 330,
+        "kind": "bed"
+      },
+      {
+        "id": "tobias-bed",
+        "surface": "boards",
+        "x": 390,
+        "kind": "bed"
+      },
+      {
+        "id": "sea-chest",
+        "surface": "boards",
+        "x": 438,
+        "kind": "chest"
       }
     ],
-    "links": [{ "id": "stairwell", "from": "tower", "to": "stairs", "bidirectional": true }],
+    "links": [
+      {
+        "id": "stairwell",
+        "from": "tower",
+        "to": "stairs",
+        "bidirectional": true
+      },
+      {
+        "id": "cottage-way",
+        "from": "cottage",
+        "to": "cottage-door",
+        "bidirectional": true
+      }
+    ],
     "volumes": [
       {
         "id": "tide",
         "region": "spit",
         "kind": "water",
-        "bounds": { "left": 640, "top": 206, "right": 1040, "bottom": 270 }
+        "bounds": {
+          "left": 640,
+          "top": 206,
+          "right": 1040,
+          "bottom": 270
+        }
+      }
+    ]
+  },
+  "story": {
+    "id": "gull-spit",
+    "flags": ["beacon", "fleet-home"],
+    "characters": [
+      {
+        "id": "maren",
+        "name": "Maren",
+        "actor": "maren",
+        "home": "bed",
+        "schedule": [
+          {
+            "when": {
+              "quests": {
+                "fleet": "tell"
+              }
+            },
+            "location": "nets",
+            "activity": "stand"
+          },
+          {
+            "when": {
+              "hours": [5, 12]
+            },
+            "location": "nets",
+            "activity": "mend",
+            "affects": {
+              "entities": ["cottage-light", "net-loft-light"],
+              "set": {
+                "lit": false
+              },
+              "radius": 30
+            }
+          },
+          {
+            "when": {
+              "hours": [12, 17],
+              "weather": "rain"
+            },
+            "location": "hearth",
+            "activity": "cook"
+          },
+          {
+            "when": {
+              "hours": [12, 17]
+            },
+            "location": "pier",
+            "activity": "fish"
+          },
+          {
+            "when": {
+              "hours": [17, 21]
+            },
+            "location": "net-loft-corner",
+            "activity": "lean",
+            "affects": {
+              "entities": ["cottage-light", "net-loft-light"],
+              "set": {
+                "lit": true
+              }
+            }
+          },
+          {
+            "location": "bed",
+            "activity": "sleep"
+          }
+        ],
+        "barks": [
+          {
+            "text": "One more row and this net will hold.",
+            "when": {
+              "hours": [6, 12]
+            }
+          },
+          {
+            "text": "There. Now they can find the door.",
+            "when": {
+              "hours": [18, 21]
+            }
+          },
+          {
+            "text": "Did you see that? The whole bay is lit!",
+            "when": {
+              "flags": ["beacon"]
+            }
+          },
+          {
+            "text": "Save me a mackerel, Tobias.",
+            "with": "tobias"
+          }
+        ]
+      },
+      {
+        "id": "tobias",
+        "name": "Tobias",
+        "actor": "tobias",
+        "home": "bunk",
+        "schedule": [
+          {
+            "when": {
+              "hours": [4, 11]
+            },
+            "location": "pier-end",
+            "activity": "fish"
+          },
+          {
+            "when": {
+              "hours": [11, 16]
+            },
+            "location": "tower-foot",
+            "activity": "paint"
+          },
+          {
+            "when": {
+              "hours": [16, 20]
+            },
+            "location": "doorstep",
+            "activity": "play-music"
+          },
+          {
+            "location": "bunk",
+            "activity": "sleep"
+          }
+        ],
+        "barks": [
+          {
+            "text": "Patience. That is all fishing is.",
+            "when": {
+              "hours": [5, 11]
+            }
+          },
+          {
+            "text": "White paint never stays white out here.",
+            "when": {
+              "hours": [11, 16]
+            }
+          },
+          {
+            "text": "Hear that bell? They are coming in.",
+            "when": {
+              "flags": ["fleet-home"]
+            }
+          }
+        ]
+      }
+    ],
+    "locations": [
+      {
+        "id": "nets",
+        "spot": {
+          "surface": "dunes",
+          "x": 262
+        }
+      },
+      {
+        "id": "net-loft-corner",
+        "spot": {
+          "surface": "dunes",
+          "x": 350
+        }
+      },
+      {
+        "id": "pier",
+        "spot": {
+          "surface": "pier",
+          "x": 744
+        }
+      },
+      {
+        "id": "pier-end",
+        "spot": {
+          "surface": "pier",
+          "x": 866
+        }
+      },
+      {
+        "id": "tower-foot",
+        "spot": {
+          "surface": "dunes",
+          "x": 468
+        }
+      },
+      {
+        "id": "doorstep",
+        "spot": {
+          "surface": "dunes",
+          "x": 592
+        }
+      },
+      {
+        "id": "hearth",
+        "spot": {
+          "surface": "boards",
+          "x": 188
+        }
+      },
+      {
+        "id": "bed",
+        "spot": {
+          "entity": "maren-bed"
+        }
+      },
+      {
+        "id": "bunk",
+        "spot": {
+          "entity": "tobias-bed"
+        }
+      }
+    ],
+    "quests": [
+      {
+        "id": "fleet",
+        "steps": [
+          {
+            "id": "ring",
+            "label": "Ring the harbor bell"
+          },
+          {
+            "id": "tell",
+            "label": "Tell Maren the fleet is coming home"
+          }
+        ]
+      }
+    ],
+    "dialogues": [
+      {
+        "id": "clue",
+        "label": "Talk to Maren",
+        "when": {
+          "quests": {
+            "fleet": "inactive"
+          }
+        },
+        "nodes": [
+          {
+            "id": "dark",
+            "speaker": "maren",
+            "text": "The tower has been dark for a week and the fleet is still out there. The lens rolled off into the dunes, west of the landing.",
+            "choices": [
+              {
+                "id": "look",
+                "label": "I will look for it.",
+                "next": "thanks"
+              },
+              {
+                "id": "how",
+                "label": "How do I light it?",
+                "next": "how"
+              }
+            ]
+          },
+          {
+            "id": "how",
+            "speaker": "maren",
+            "text": "Climb the tower with the lens and fit it to the lamp. Then ring the bell on the pier, so they know it is safe.",
+            "choices": [
+              {
+                "id": "look",
+                "label": "Leave it to me."
+              }
+            ]
+          },
+          {
+            "id": "thanks",
+            "speaker": "maren",
+            "text": "You are kind. I would go myself, but these nets will not mend themselves."
+          }
+        ]
+      },
+      {
+        "id": "bell",
+        "label": "Talk to Maren",
+        "when": {
+          "quests": {
+            "fleet": "ring"
+          }
+        },
+        "nodes": [
+          {
+            "id": "lit",
+            "speaker": "maren",
+            "text": "The beacon! Now the bell, out on the pier. One good pull and they will turn for home."
+          }
+        ]
+      },
+      {
+        "id": "news",
+        "label": "Tell Maren",
+        "when": {
+          "quests": {
+            "fleet": "tell"
+          }
+        },
+        "nodes": [
+          {
+            "id": "heard",
+            "speaker": "maren",
+            "text": "Was that the bell I heard?",
+            "choices": [
+              {
+                "id": "tell",
+                "label": "The fleet is coming home.",
+                "advance": {
+                  "fleet": "tell"
+                },
+                "relationships": {
+                  "maren": 1
+                },
+                "next": "relief"
+              },
+              {
+                "id": "wait",
+                "label": "Let me catch my breath."
+              }
+            ]
+          },
+          {
+            "id": "relief",
+            "speaker": "maren",
+            "text": "Then I will put the big pot on. Nobody on this spit eats alone tonight."
+          }
+        ]
+      },
+      {
+        "id": "after",
+        "label": "Talk to Maren",
+        "when": {
+          "quests": {
+            "fleet": "complete"
+          }
+        },
+        "nodes": [
+          {
+            "id": "calm",
+            "speaker": "maren",
+            "text": "Listen. Oars. That is the best sound there is."
+          }
+        ]
+      },
+      {
+        "id": "tides",
+        "label": "Talk to Tobias",
+        "nodes": [
+          {
+            "id": "bite",
+            "speaker": "tobias",
+            "text": "My sister mends, I fish, and the tide does as it likes. Come by the cottage at dusk and I will play you something."
+          }
+        ]
+      }
+    ],
+    "actions": [
+      {
+        "id": "light",
+        "label": "Fit lens and light",
+        "when": {
+          "unless": ["beacon"]
+        },
+        "advance": {
+          "fleet": "inactive"
+        },
+        "set": ["beacon"]
+      },
+      {
+        "id": "ring",
+        "label": "Ring harbor bell",
+        "when": {
+          "unless": ["fleet-home"]
+        },
+        "advance": {
+          "fleet": "ring"
+        },
+        "set": ["fleet-home"]
       }
     ]
   },
   "route": [
-    { "walk": "tower" },
-    { "locked": "tower" },
-    { "walk": "lens" },
-    { "use": "lens" },
-    { "has": "lens" },
-    { "walk": "bell" },
-    { "locked": "bell" },
-    { "walk": "tower" },
-    { "use": "tower" },
-    { "at": "loft" },
-    { "walk": "lamp" },
-    { "use": "lamp" },
-    { "has": "beacon" },
-    { "walk": "stairs" },
-    { "use": "stairs" },
-    { "at": "spit" },
-    { "walk": "bell" },
-    { "use": "bell" },
-    { "reload": true },
-    { "has": "fleet-home" }
+    {
+      "walk": "tower"
+    },
+    {
+      "locked": "tower"
+    },
+    {
+      "walk": "lens"
+    },
+    {
+      "use": "lens"
+    },
+    {
+      "has": "lens"
+    },
+    {
+      "walk": "tower"
+    },
+    {
+      "use": "tower"
+    },
+    {
+      "at": "loft"
+    },
+    {
+      "walk": "lamp"
+    },
+    {
+      "use": "lamp"
+    },
+    {
+      "has": "beacon"
+    },
+    {
+      "walk": "stairs"
+    },
+    {
+      "use": "stairs"
+    },
+    {
+      "at": "spit"
+    },
+    {
+      "walk": "bell"
+    },
+    {
+      "use": "bell"
+    },
+    {
+      "reload": true
+    },
+    {
+      "has": "fleet-home"
+    },
+    {
+      "walk": "maren"
+    },
+    {
+      "use": "maren"
+    },
+    {
+      "choose": "tell"
+    },
+    {
+      "leave": true
+    }
   ]
 }

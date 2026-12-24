@@ -107,6 +107,32 @@ export const css = `
 .hm-talk > * {
   pointer-events: auto;
 }
+.hm-story,
+.hm-action {
+  position: relative;
+}
+.hm-pointing .hm-story::before,
+.hm-pointing .hm-action::before {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  left: clamp(1em, calc(50% + var(--hm-at) * var(--hm-scale) * 1px), calc(100% - 1em));
+  width: 1.2em;
+  height: 0.8em;
+  margin-left: -0.6em;
+  background: var(--hm-accent);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.hm-talk.hm-above {
+  inset: calc(3% + 44px + 0.6em) 3% auto;
+}
+.hm-talk.hm-below {
+  inset: calc(100% + 1em) 3% auto;
+}
+.hm-above.hm-pointing .hm-story::before {
+  inset-block: 100% auto;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
 .hm-message {
   max-width: 34em;
   font-weight: normal;
@@ -225,6 +251,9 @@ export const css = `
   position: absolute;
   inset: auto max(3%, env(safe-area-inset-right)) max(4%, env(safe-area-inset-bottom))
     max(3%, env(safe-area-inset-left));
+}
+.hermatic:has(.hm-below) .hm-pad {
+  display: none;
 }
 .hm-touch .hm-pad button {
   min-width: 56px;

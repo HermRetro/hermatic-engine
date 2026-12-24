@@ -4,6 +4,7 @@ import { writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
+import { cast } from './whereabouts.mjs'
 
 // Bundle precisely the same renderer and simulation used by the player. The
 // capture document never serves a port, runs a game loop, or touches a save.
@@ -64,11 +65,18 @@ export async function profile(sim, options) {
 }
 
 async function browserScene(sim, options, mode = 'frame') {
-  const { x, y, region, low, config, hours, frames, every } = options
+  const { x, y, region, low, config, story, hours, frames, every } = options
+  let { follow } = options
   if (region && !sim.map.regions.has(region)) throw new ProjectError('Unknown region ' + region)
   if ((x !== undefined || y !== undefined || region) && ![Number(x), Number(y)].every(Number.isFinite))
     throw new ProjectError('Specify both x and y for a free camera')
+  if (follow !== undefined) {
+    if (x !== undefined) throw new ProjectError('Follow a person or place a free camera, not both')
+    follow = cast(story).find(({ id }) => id === follow)?.actor ?? follow
+    if (!sim.map.entities.has(follow)) throw new ProjectError('Unknown entity ' + follow)
+  }
   const modulePath = (name) => fileURLToPath(new URL('../../lib/' + name + '/index.js', import.meta.url))
+  const wherePath = fileURLToPath(new URL('./whereabouts.mjs', import.meta.url))
   const entry = resolve('virtual-hermatic-capture.mjs')
   const result = await build({
     configFile: false,
@@ -84,6 +92,7 @@ async function browserScene(sim, options, mode = 'frame') {
           const modules = ['simulation', 'world', 'art', 'authoring'].map(
             (name) => 'export * from ' + JSON.stringify(modulePath(name)),
           )
+          modules.push('export { whereabouts } from ' + JSON.stringify(wherePath))
           if (config) modules.push('export * as settings from ' + JSON.stringify(resolve(config)))
           return modules.join('\n')
         },
@@ -106,10 +115,13 @@ async function browserScene(sim, options, mode = 'frame') {
     await page.addScriptTag({ content: output.find((item) => item.type === 'chunk').code })
     const width = viewWidth(options)
     const image = page.evaluate(
-      ({ world, save, view, width, quality, mode, strip }) => {
-        const { buildWorld, createSimulation, createRenderer, projectOptions, settings } =
+      ({ world, save, view, follow, width, quality, mode, strip, story }) => {
+        const { buildWorld, createSimulation, createRenderer, projectOptions, settings, whereabouts } =
           window.Hermatic
-        const { simulation, art } = projectOptions(world, settings)
+        const { simulation, art } = projectOptions(world, {
+          ...settings,
+          story: story ?? settings?.story,
+        })
         const scene = createSimulation(buildWorld(world), simulation)
         scene.load(save)
         const canvas = document.createElement('canvas')
@@ -117,6 +129,20 @@ async function browserScene(sim, options, mode = 'frame') {
         canvas.height = 270
         const renderer = createRenderer(canvas, { ...art, quality })
         if (view) renderer.setView(view)
+        const clamp = (value, low, high) => Math.max(low, Math.min(high, value))
+        // Frame one person as the game frames the player. While they are out of sight the view holds.
+        function track() {
+          const person = follow && whereabouts(scene, follow)
+          if (person) {
+            const { left, top, right, bottom } = scene.map.regions.get(person.region).bounds
+            renderer.setView({
+              region: person.region,
+              x: clamp(person.x - width / 2, left, right - width),
+              y: clamp(person.y - 270 * 0.73, top, bottom - 270),
+            })
+          }
+          return person
+        }
         if (mode === 'profile') {
           const samples = []
           const context = canvas.getContext('2d')
@@ -144,6 +170,7 @@ async function browserScene(sim, options, mode = 'frame') {
           }
         }
         if (mode === 'frame') {
+          track()
           renderer.draw(scene)
           return canvas.toDataURL('image/png').split(',')[1]
         }
@@ -171,16 +198,24 @@ async function browserScene(sim, options, mode = 'frame') {
             scene.load(save)
             scene.setHour(strip.hours[i])
           } else if (i) for (let t = 0; t < strip.every; t++) scene.step({})
+          const person = track()
           renderer.draw(scene)
-          const label = strip.hours
+          const time = strip.hours
             ? clock(strip.hours[i])
             : '+' + ((i * strip.every) / 120).toFixed(2) + ' s · tick ' + scene.tick
+          const place = person ? scene.map.regions.get(person.region).name : 'out of sight'
+          const label = follow ? time + ' · ' + follow + ' · ' + place : time
           const left = (i % columns) * (width + gap)
           const top = Math.floor(i / columns) * (band + 270 + gap)
           ink.fillStyle = '#f4e2c0'
           ink.fillText(label, left + 4, top + band / 2)
           ink.drawImage(canvas, left, top + band)
-          cells.push({ label, tick: scene.tick, hour: Math.round(scene.environment.hour * 100) / 100 })
+          cells.push({
+            label,
+            tick: scene.tick,
+            hour: Math.round(scene.environment.hour * 100) / 100,
+            ...(person && { region: person.region, x: Math.round(person.x), y: Math.round(person.y) }),
+          })
         }
         return {
           png: sheet.toDataURL('image/png').split(',')[1],
@@ -194,6 +229,8 @@ async function browserScene(sim, options, mode = 'frame') {
         save: sim.save(),
         width,
         mode,
+        story,
+        follow,
         strip: { hours, frames, every },
         quality: low ? 'low' : 'high',
         view: x === undefined ? null : { x: +x, y: +y, region: region ?? sim.player.region },

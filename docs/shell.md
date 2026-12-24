@@ -18,7 +18,7 @@ The shell provides these parts.
 | Plaque     | The current region name and an optional objective line                                                    |
 | Prompt     | The nearest action as a button. A locked action has a dashed border and explains itself when tried        |
 | Message    | One line of text that times out or ends when the player turns to another prompt                           |
-| Talk       | The open [story](story.md) conversation with the speaker, the line and its replies                        |
+| Talk       | The open [story](story.md) conversation with the speaker, the line and its replies, clear of the speaker  |
 | Touch pad  | Left, right and jump buttons on touch devices, and Dive while swimming. A tall page keeps them below      |
 | Pause menu | Escape, Start or the pause button. Shows a hint, carried items, the save status, Resume and New game      |
 | Saves      | Browser storage on each successful action, every 10 seconds, on pause and when the page is hidden         |
@@ -44,6 +44,8 @@ const shell = mount(document.querySelector('main'), world, {
 `onAction` runs after the built-in cue, message and save for every use of a prompt, including locked ones. Check `action.locked` before describing a success. `say(text, about, seconds)` shows a line for 6 seconds by default. Name the entity it concerns in `about` to end the line when the player turns to another prompt.
 
 With a `story`, the plaque shows the current step of the first quest under way, a line reports each item received, and the pause menu lists what the player carries. New game asks once before erasing.
+
+A person can be on the way somewhere when the player speaks to them. The prompt and the conversation carry a small tail that points at them on every frame, while the buttons stay where they are for a finger, a mouse or a controller's focus. Each line of a conversation settles once: over the foot of the scene, under the plaques or, on a tall page, below the scene in place of the touch pad, whichever leaves the speaker in view. The speaker is the entity bound to the line's character through [`actor`](story.md#people-with-a-day), or else the one whose prompt was used.
 
 The returned shell exposes `simulation`, `say`, `save()`, `pause()` and `dispose()`. `save()` returns false when storage is unavailable. Call `dispose()` before mounting another game in the same element.
 

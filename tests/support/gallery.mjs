@@ -223,6 +223,8 @@ const small = [
   ['rock'],
   ['pickup', 'crystal'],
   ['pickup', 'coin'],
+  ['bed'],
+  ['bench'],
 ]
 
 /** The buildings and entrances, or the trees and props, on rolling ground or level on a deck over water. */
@@ -230,7 +232,7 @@ export function parade(style, set = 'buildings') {
   const row =
     set === 'buildings'
       ? looks.map((look) => [look, look[0] === 'tavern' ? 130 : 96])
-      : [...trees.map((look) => [look, 110]), ...small.map((look) => [look, 48])]
+      : [...trees.map((look) => [look, 110]), ...small.map((look) => [look, 60])]
   let end = 20
   const entities = row.map(([[kind, variant], width], i) => {
     const x = end + width / 2

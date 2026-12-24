@@ -1,6 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { dirname, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { compileWorld } from '../project.mjs'
 import { projectLimit, writeMap } from '../world-file.mjs'
@@ -8,6 +7,7 @@ import { createSimulation } from '../../lib/simulation/index.js'
 import { createProject, linkProject } from './create.mjs'
 import { inspect, measure, nearby, payload } from './report.mjs'
 import { runScenario, snapshot } from './scenario.mjs'
+import { gameHooks } from './story.mjs'
 import { analysisOptions, passes, startOptions, validateProject } from './validate.mjs'
 
 const help = {
@@ -24,7 +24,8 @@ const help = {
     'simulate [--ticks N]',
     'playtest <route.json>',
     'explore <entity>',
-    'capture <new.png> [--route route.json] [--hour N | --hours N,N | --frames N [--every ticks]] [--low] [--phone|--panorama] [--region ID --x N --y N]',
+    'day [person] [--hours N,N] [--route route.json]',
+    'capture <new.png> [--route route.json] [--hour N | --hours N,N | --frames N [--every ticks]] [--low] [--phone|--panorama] [--follow person | --region ID --x N --y N]',
     'benchmark [--seconds N]',
     'profile [--low] [--phone]',
     'edit',
@@ -32,7 +33,7 @@ const help = {
     'export web|portable|pwa|webview|native [--wasm] [--streaming]',
   ],
   options:
-    'Read ./world.json by default. Pass --world <file> or --config <trusted.mjs> for simulation and art hooks.',
+    'Read ./world.json and the story.json beside it by default. Pass --world <file>, --story <file> or --config <trusted.mjs> for simulation and art hooks.',
 }
 
 const string = { type: 'string' },
@@ -41,6 +42,7 @@ const read = async (path) => JSON.parse(await readFile(path, 'utf8'))
 
 const parameters = {
   world: string,
+  story: string,
   gap: string,
   checks: string,
   attempts: string,
@@ -63,6 +65,7 @@ const parameters = {
   hours: string,
   frames: string,
   every: string,
+  follow: string,
   phone: boolean,
   panorama: boolean,
   ticks: string,
@@ -107,22 +110,26 @@ export async function main() {
   }
   if (!help.commands.some((line) => line.split(' ')[0] === command))
     throw Error('Unknown command ' + command)
-  const world = await read(values.world ?? 'world.json')
-  const hooks = values.config ? await import(pathToFileURL(resolve(values.config))) : undefined
+  const file = resolve(values.world ?? 'world.json')
+  const world = await read(file)
+  const hooks = await gameHooks(
+    dirname(file),
+    values.config && resolve(values.config),
+    values.story && resolve(values.story),
+  )
   if (command === 'validate') {
     const diagnostics = validateProject(world, hooks)
-    // Without --config the artists, story, ecology and climate are out of sight.
-    const ok = passes(diagnostics, { strict: values.strict, hooked: !!hooks })
+    // Without --config the artists, ecology and climate are out of sight.
+    const ok = passes(diagnostics, { strict: values.strict, hooked: !!values.config })
     if (!ok) process.exitCode = 1
     return { ok, diagnostics }
   }
   if (command === 'shape') {
     if (!target) throw Error('Expected shape <surface>')
     const { shapeWorld } = await import('./shape.mjs')
-    const maxSlope = hooks?.simulation?.movement?.maxSlope
+    const maxSlope = hooks.simulation?.movement?.maxSlope
     const { report, world: shaped } = shapeWorld(world, target, { ...values, maxSlope })
-    if (values.save)
-      writeMap(resolve(values.world ?? 'world.json'), shaped, world, compileWorld, projectLimit)
+    if (values.save) writeMap(file, shaped, world, compileWorld, projectLimit)
     return { ...report, saved: !!values.save }
   }
   const map = compileWorld(world)
@@ -134,8 +141,16 @@ export async function main() {
     if (target === 'native') {
       if (values.streaming) throw Error('Streaming requires a browser export')
       const { exportNative } = await import('../native/export.mjs')
-      return exportNative({ wasm: values.wasm, id: world.id, world, config: values.config })
+      return exportNative({
+        wasm: values.wasm,
+        id: world.id,
+        world,
+        config: values.config,
+        story: hooks.story,
+      })
     }
+    if (values.story)
+      throw Error('A browser export builds the project’s own main.js. Save the story as story.json')
     const { exportWeb } = await import('../web.mjs')
     const { files, wasm, stats } = await exportWeb({
       streaming: values.streaming,
@@ -154,7 +169,7 @@ export async function main() {
   const options = command === 'analyze' ? analysisOptions(world, hooks) : startOptions(world, hooks)
   if (command === 'analyze' || command === 'journey') {
     const { expedition } = await import('./expedition.mjs')
-    return expedition(command, map, options, target, { ...values, art: hooks?.art })
+    return expedition(command, map, options, target, { ...values, art: hooks.art })
   }
   if (command === 'explore') {
     const { explore } = await import('./explore.mjs')
@@ -176,11 +191,15 @@ export async function main() {
   for (let i = 0; i < ticks; i++) sim.step({})
   if (command === 'profile') {
     const { profile } = await import('./capture.mjs')
-    return profile(sim, values)
+    return profile(sim, { ...values, story: hooks.story })
+  }
+  if (command === 'day') {
+    const { dayView, hoursOf } = await import('./day.mjs')
+    return dayView(map, options, { save: sim.save(), who: target, hours: hoursOf(values.hours) })
   }
   if (command === 'capture') {
     const { capture } = await import('./capture.mjs')
-    return capture(target, sim, values)
+    return capture(target, sim, { ...values, story: hooks.story })
   }
   return { ...snapshot(sim), events }
 }

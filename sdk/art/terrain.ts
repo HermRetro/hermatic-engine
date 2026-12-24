@@ -21,8 +21,71 @@ function turf(p: Pixels, c: Palette, seed: number, x: number, y: number, bottom:
   p.rect(c.sunlit, x, y - 1, 1, 1 + grain)
 }
 
+type Plants = (p: Pixels, c: Palette, seed: number, x: number, y: number) => void
+
+// Ferns, and flowers that open well above the grass.
+const meadow: Plants = (p, c, seed, x, y) => {
+  const grain = noise(x, seed)
+  if (x % 33 === 0 && grain < 0.4)
+    for (let i = -2; i <= 2; i++) {
+      p.line(c.moss, x, y, x + i * 3, y - 10 + Math.abs(i) * 3)
+      p.rect(c.grass, x + i * 3, y - 10 + Math.abs(i) * 3, 2, 2)
+    }
+  if (grain > 0.968) {
+    const h = Math.floor(4 + noise(x, seed + 2) * 7)
+    p.line(c.leaf, x, y, x - 2, y - h)
+    p.rect(c.moss, x, y - 4, 3, 2)
+    p.rect(grain > 0.988 ? '#ff946d' : '#ffffbc', x - 3, y - h - 2, 3, 3)
+    p.rect('#ffbf58', x - 2, y - h - 1)
+  }
+}
+
+// Dwarf pines under a cap of snow, and bare twigs that hold on to a few red berries.
+const snowfield: Plants = (p, c, seed, x, y) => {
+  const grain = noise(x, seed)
+  if (x % 33 === 0 && grain < 0.5)
+    for (let j = 0; j < 9; j++) {
+      const half = Math.floor(j / 3) + (j % 3)
+      p.rect(j % 3 ? c.leaf : c.sunlit, x - half, y - 9 + j, 2 * half + 1)
+    }
+  if (grain > 0.974) {
+    const h = Math.floor(5 + noise(x, seed + 2) * 4)
+    p.line('#5b4256', x, y, x - 2, y - h)
+    p.line('#5b4256', x - 1, y - 3, x + 2, y - h + 1)
+    if (grain > 0.985)
+      for (const [dx, up] of [
+        [-3, h],
+        [2, h],
+        [0, h - 3],
+      ])
+        p.rect('#c8404d', x + dx, y - up, 2, 2)
+    else p.rect(c.sunlit, x - 3, y - h - 1, 3)
+  }
+}
+
+// Fleshy rosettes and dry seed heads, far apart.
+const desert: Plants = (p, c, seed, x, y) => {
+  const grain = noise(x, seed)
+  if (x % 33 === 0 && grain < 0.45) {
+    for (let i = -3; i <= 3; i++) {
+      const up = 7 - Math.abs(i)
+      p.line(i < 0 ? c.moss : c.leaf, x, y, x + i * 2, y - up)
+      p.rect(c.grass, x + i * 2, y - up)
+    }
+  }
+  if (grain > 0.978) {
+    const h = Math.floor(6 + noise(x, seed + 2) * 5)
+    p.line('#a5683f', x, y, x + 2, y - h)
+    p.rect('#d99a55', x + 1, y - h - 2, 2, 4)
+    p.line('#a5683f', x, y - 1, x - 2, y - h + 3)
+  }
+}
+
+const climates: Record<string, Plants> = { alpine: snowfield, desert }
+const plantsOf = ({ theme = '' }: Region) => (Object.hasOwn(climates, theme) ? climates[theme] : meadow)
+
 // Draw details after filling all columns, so neighboring columns don't erase them.
-function accents(p: Pixels, c: Palette, seed: number, x: number, y: number) {
+function accents(p: Pixels, c: Palette, seed: number, x: number, y: number, plants: Plants) {
   const grain = noise(x, seed)
   if (grain < 0.28) {
     p.rect(c.grass, x, y - 2, 1, -noise(x, seed + 11) * 4)
@@ -39,19 +102,7 @@ function accents(p: Pixels, c: Palette, seed: number, x: number, y: number) {
       p.rect(c.soil, x + Math.round(Math.sin(i * 0.7 + grain * 9)), y + h + i, 1 + (i % 4 === 1 ? 1 : 0))
     }
   }
-  if (x % 33 === 0 && grain < 0.4) {
-    for (let i = -2; i <= 2; i++) {
-      p.line(c.moss, x, y, x + i * 3, y - 10 + Math.abs(i) * 3)
-      p.rect(c.grass, x + i * 3, y - 10 + Math.abs(i) * 3, 2, 2)
-    }
-  }
-  if (grain > 0.968) {
-    const h = Math.floor(4 + noise(x, seed + 2) * 7)
-    p.line(c.leaf, x, y, x - 2, y - h)
-    p.rect(c.moss, x, y - 4, 3, 2)
-    p.rect(grain > 0.988 ? '#ff946d' : '#ffffbc', x - 3, y - h - 2, 3, 3)
-    p.rect('#ffbf58', x - 2, y - h - 1)
-  }
+  plants(p, c, seed, x, y)
 }
 
 // The bed of a pool: pale silt over stone, with none of the turf of the bank.
@@ -186,6 +237,7 @@ export function terrain(
   high: boolean,
 ) {
   const size = TILE
+  const plants = plantsOf(region)
   for (let top = Math.floor(cy / size) * size; top < cy + p.ctx.canvas.height; top += size) {
     strips.paint(p, 'land' + top, cx, top - cy, size, (strip, left, right) => {
       const bottom = top + size
@@ -254,7 +306,7 @@ export function terrain(
             const y = Math.round(heightAt(surface, x))
             const depth = sunk(x, y)
             if (depth) weed(b, c, seed, x, y, depth)
-            else accents(b, c, seed, x, y)
+            else accents(b, c, seed, x, y, plants)
           }
         }
       }

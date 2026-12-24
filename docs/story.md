@@ -118,7 +118,7 @@ Quests start at `inactive`. Advancing from there enters the first step. Advancin
 
 In `when`, use `flags` for required flags, `unless` for forbidden flags, `restored` for repaired locations and `quests` for exact stages. `items` and `relationships` are minimums. Item counts are positive safe integers. Requirements and consumption both test the original stack, so requiring three and consuming two leaves at least one. A missing item, bad stage or unsafe arithmetic leaves everything unchanged.
 
-`hours: [20, 6]` includes 20:00 through just before 06:00. Context hours are in [0, 24), with fractions allowed. An end of 24 is valid. `weather` compares an exact string. Time and weather conditions fail when their input is absent. `schedule(id, context)` returns the first matching location and optional activity, or `null`. Put a fallback last.
+`hours: [20, 6]` includes 20:00 through just before 06:00. Context hours are in [0, 24), with fractions allowed. An end of 24 is valid. `weather` is one name or a list of which any one will do, and `night` is true or false. A schedule entry or a bark can also ask for a list of `season` names and for `snow`. Conditions on the time, the weather or the season fail when their input is absent. `schedule(id, context)` returns the first entry that holds with its location, activity and job, or else the character's `home`, or `null`. Put a fallback last.
 
 ## Commands and inspection
 
@@ -162,9 +162,87 @@ An entity offers commands through `data.hermatic.story` in [authored data](autho
 - Story flags and items the player holds also count as [simulation](simulation.md) flags, and held items as inventory. A door with `"requires": ["open"]` opens when the story sets `open`, and closes again if the story clears it. Use different names for story flags and for the world's own `grants`.
 - Story flags, held items and restored locations also drive entity [states](authoring.md#states). A stall can light its lamps with `{ "when": { "restored": ["stall"] }, "set": { "lit": true } }`.
 - The entity's own `requires`, `when`, `grants` and links still apply, so a door can also offer a story action that acts as its key.
+- Name an `actor` for each character and the entity [lives the schedule](#people-with-a-day) on the map.
 - The world's rewards do not reach the story. Count a supply the story needs with a story action on the entity that hands it out.
 
-`validate --config game.mjs` and `world_validate` check the story against the world. An entity that offers a command the story does not define is the error `unknown-story-command`, since the game would refuse to start. A character with a schedule and no entity of the same ID gets the warning `unshown-schedule`. A scheduled location can be off the map, such as a home nobody visits.
+`validate` and `world_validate` check the `story.json` beside the world, or the story of a `--config` module, against the world. An entity that offers a command the story does not define is the error `unknown-story-command`, since the game would refuse to start. A character with a schedule and nobody on the map to walk it gets the warning `unshown-schedule`. [People with a day](#people-with-a-day) have checks of their own.
+
+## People with a day
+
+Bind a character to a world entity with `actor` and give each location a `spot`. The entity then follows the schedule. It walks between places along the surfaces and through the doors, stairs and lifts the player uses, and stands where its day has it whether or not anyone is watching.
+
+```json
+{
+  "characters": [
+    {
+      "id": "wick",
+      "name": "Wick",
+      "actor": "lamplighter",
+      "home": "cottage",
+      "schedule": [
+        {
+          "when": { "hours": [18, 20] },
+          "location": "pier-end",
+          "activity": "stand",
+          "affects": { "kind": "lamp", "set": { "lit": true } }
+        },
+        {
+          "when": { "hours": [6, 8] },
+          "location": "pier-end",
+          "activity": "stand",
+          "affects": { "kind": "lamp", "set": { "lit": false } }
+        },
+        { "when": { "hours": [8, 16], "weather": "rain" }, "location": "inn", "activity": "read" },
+        { "when": { "hours": [8, 16] }, "location": "bench", "activity": "fish" }
+      ],
+      "barks": [
+        { "text": "The light goes early these days.", "when": { "hours": [16, 20] } },
+        { "text": "Any catch, Mara?", "with": "mara" }
+      ]
+    }
+  ],
+  "locations": [
+    { "id": "pier-end", "spot": { "surface": "pier", "x": 760 } },
+    { "id": "bench", "spot": { "entity": "bench" } },
+    { "id": "inn", "spot": { "surface": "taproom", "x": 140 } },
+    { "id": "cottage", "spot": { "surface": "cottage-floor", "x": 90 } }
+  ]
+}
+```
+
+- `actor` is the ID of an entity, usually an `npc`. Each character needs an entity of their own. Place the entity where the person belongs when nothing else is known. It keeps its prompt, [look](authoring.md#looks) and story commands wherever it goes.
+- `spot` is `{ "entity": id }` or `{ "surface": id, "x": n }`. Put it in the room itself, not at the door outside. People who share a spot stand 20 pixels apart and face each other, so leave some room around it. Beds are the exception: a second person at one bed lies on the floor beside it, so give each their own. A spot in water deeper than 5 pixels is out of reach.
+- `home` is the location for every hour the schedule leaves open. Indoors at night a person sleeps there unless an entry says otherwise. Without a home they go back to where their entity is placed.
+- People walk 48 pixels a second, which is 400 pixels in an hour of the default 240 second day, and hurry at 72 in rain. They leave when an entry starts. When the walk would take more than half of the entry's hours they set off early. They look at the clock and the sky every quarter of an hour, and at the exact start and end of an entry's hours.
+- `requires` on a door does not stop them. People have keys to their own doors.
+- `activity` is any text. The ones with a pose are `stand`, `sit`, `sleep`, `fish`, `mend`, `sweep`, `cook`, `serve`, `read`, `play-music`, `lean`, `carry`, `chop`, `tend`, `paint` and `wave`.
+- A person within 40 pixels of the player on the same surface turns and greets them. Someone on the way stops for up to four seconds and then walks on. A sleeper does not wake.
+- `barks` are things a person says in passing, up to 60 characters each. Give one a `when`, or `with` the character it is said to, who must be within 48 pixels. One person in the region speaks at a time, chosen by the clock and the seed whoever is in view, and nobody does during a conversation.
+
+**Jobs.** `affects` names the entities an entry works on, by `kind` or as a list of `entities`, and the `hidden`, `lit` or `variant` it sets. The work is done as the person reaches each one on the way to the location, with a short stop to reach up to it, or on arrival. `radius` is how near they must come, 24 pixels by default. Put the location past the last lamp of the row, and give nobody else a spot right under a lamp. The effect goes over any authored [state](authoring.md#states) and lasts for as long as the person stays on that entry, and after it until another entry undoes it or through the next day. So pair each round that lights the lamps with one that puts them out.
+
+When a story command changes someone's day they walk to the new place from where they are.
+
+`validate` checks all of this against the map.
+
+| Code                                              | What to do                                                                                            |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `unknown-actor`, `unknown-spot`, `unknown-target` | Errors. Create the entity or surface, or correct the ID. A spot's x must be on its surface.           |
+| `story-data` at an `actor`                        | An error. Two characters are bound to one entity.                                                     |
+| `unplaced-location`                               | Give the location a spot. Until then the person waits at their entity.                                |
+| `unreachable-spot`                                | Join the spot to the rest of the map with a way there and back. A solid block closes a path.          |
+| `unwalkable-schedule`                             | The person has to leave before arriving. Allow more hours or bring the places closer.                 |
+| `crowded-spot`                                    | Move the spot off a short ledge, or spread its visitors over the day.                                 |
+| `shared-bed`                                      | Someone else has the bed. Give this person one of their own.                                          |
+| `idle-job`                                        | The walks of the day miss this target, or every one. Move the location past them or raise the radius. |
+| `ignored-roam`                                    | Remove `roam` from the entity. The schedule moves it.                                                 |
+| `unknown-activity`                                | The person will just stand there. Use one of the activities above.                                    |
+| `missing-season`, `unknown-weather`               | The entry or bark waits for a season without an ecology, or for weather there never is.               |
+| `state-variant`, `unlit-kind`                     | The job sets a look its target does not have.                                                         |
+| `still-actor`                                     | The actor is a building or a thing. Bind the character to an `npc`.                                   |
+| `unbound-character`                               | Barks and jobs need someone on the map. Set `actor`.                                                  |
+
+## Run a story yourself
 
 Outside the shell, pass the definition as `story` to `projectOptions` or `createSimulation`. Read progress from `sim.story`, which offers every query on this page. Send replies as input with `sim.step({ choose: 'help' })` and `sim.step({ leave: true })`, so a recorded run repeats them. A used prompt carries its command in `action.story`, and each command the story accepts arrives as a `story` event.
 

@@ -21,6 +21,12 @@
       "additionalProperties": {
         "$ref": "#/$defs/picture",
         "properties": {
+          "rest": {
+            "description": "Height in pixels of the seat, mattress or counter top. Without it, people use the top of the picture.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 96
+          },
           "variants": {
             "type": "object",
             "additionalProperties": { "$ref": "#/$defs/picture" }

@@ -15,9 +15,10 @@ import {
 import { analyze } from '../tools/cli/expedition.mjs'
 import { registerExpedition } from '../tools/mcp/expedition.mjs'
 import { compileWorld } from '../tools/project.mjs'
-import { drawnKinds, validateProject } from '../tools/cli/validate.mjs'
+import { analysisOptions, drawnKinds, validateProject } from '../tools/cli/validate.mjs'
 import { landmarkKinds } from '../lib/art/index.js'
 import starter from '../tools/starter/world.json' with { type: 'json' }
+import starterStory from '../tools/starter/story.json' with { type: 'json' }
 
 const stream = {
   id: 'brook',
@@ -360,7 +361,7 @@ test('One validation pass checks the world, story, ecology and art hooks togethe
   )
   // The game refuses to start on it. A bakery off the map is a place a character can be.
   assert.equal(full[2].severity, 'error')
-  assert.match(full[3].message, /"odile" has a schedule, but no entity on the map has the ID "odile"/)
+  assert.match(full[3].message, /"odile" has a schedule, but nobody on the map to walk it/)
   const still = structuredClone(harbour)
   for (const roam of [0, 30]) {
     still.entities[5].data.roam = roam
@@ -406,7 +407,7 @@ test('A kind drawn by the world’s own art is no unknown kind', () => {
   world.entities.find((e) => e.id === 'oil').kind = 'mast'
   const codes = () => validateProject(world).map((d) => d.code)
   assert.deepEqual(codes(), ['unknown-kind'])
-  world.art = { mast: { sprite: { colors: { k: '#29233e' }, frames: [['kk', 'kk']] } } }
+  world.art = { ...world.art, mast: { sprite: { colors: { k: '#29233e' }, frames: [['kk', 'kk']] } } }
   assert.deepEqual(codes(), [])
 })
 
@@ -529,17 +530,18 @@ test('Ladders between most places earn a hint, never a strict failure', () => {
   assert.ok(hint())
 })
 
+function clean(world, story) {
+  assert.deepEqual(validateProject(world, { story }), [], world.id)
+  const found = analyze(compileWorld(world), analysisOptions(world, { story }))
+  assert.deepEqual(found.findings.items, [], world.id)
+}
+
 test('Starter projects and templates stay clean under strict validation and every analyzer check', () => {
   for (const name of ['grove', 'shore', 'summit']) {
-    const world = {
-      ...JSON.parse(readFileSync(`tools/library/templates/${name}.json`, 'utf8')).world,
-      id: name,
-    }
-    assert.deepEqual(validateProject(world), [], name)
-    assert.deepEqual(analyze(compileWorld(world)).findings.items, [], name)
+    const { world, story } = JSON.parse(readFileSync(`tools/library/templates/${name}.json`, 'utf8'))
+    clean({ ...world, id: name }, story)
   }
-  assert.deepEqual(validateProject(starter), [])
-  assert.deepEqual(analyze(compileWorld(starter)).findings.items, [])
+  clean(starter, starterStory)
 })
 
 test('CLI and MCP validation see a game’s story through its config', async (t) => {
@@ -619,6 +621,8 @@ test('Strict validation leaves repairs, seasons and weather to the game’s own 
   const root = mkdtempSync(join(tmpdir(), 'hermatic-strict-'))
   t.after(() => rmSync(root, { recursive: true }))
   const world = structuredClone(starter)
+  // Nell's talks belong to the starter's story, and this game brings its own.
+  world.entities = world.entities.filter((e) => e.id !== 'nell')
   const state = (when) => ({ when, set: { lit: false } })
   world.entities.find((e) => e.id === 'cottage').data = {
     hermatic: {

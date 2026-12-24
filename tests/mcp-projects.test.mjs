@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -12,9 +13,11 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { registerAuthoring } from '../tools/mcp/authoring.mjs'
 import { projects } from '../tools/mcp/projects.mjs'
 import { projectLimit as limit, withLock, writeMap } from '../tools/world-file.mjs'
 import { compileWorld } from '../lib/world/index.js'
+import { village } from './support/village.mjs'
 import starter from '../tools/starter/world.json' with { type: 'json' }
 
 function fixture(t) {
@@ -267,4 +270,41 @@ test('The full scale benchmark world fits in one editable project and can be res
   const { snapshot } = store.snapshot('isle')
   const edit = store.apply('isle', { revision, operations: [{ op: 'set', value: { seed: 14 } }] })
   assert.equal(store.restore('isle', { snapshot, revision: edit.revision }).revision, revision)
+})
+
+test('An agent reads and writes the story beside a world, checked against it', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'hermatic-story-'))
+  t.after(() => rmSync(root, { recursive: true }))
+  const { world, story } = village()
+  writeFileSync(join(root, 'world.json'), JSON.stringify(world))
+  const store = projects({ project: root })
+  const toolsFor = (options) => {
+    const methods = {}
+    registerAuthoring((id, _, fields, run) => (methods[id] = async (args) => run(args)), store, options)
+    return methods
+  }
+  const { story_open: open, story_edit: edit } = toolsFor({})
+  const { revision, story: none } = await open({})
+  assert.equal(none, null)
+  const file = join(root, 'story.json')
+
+  const lost = structuredClone(story)
+  lost.characters[0].actor = 'nobody'
+  await assert.rejects(
+    edit({ revision, story: lost }),
+    (error) => error.diagnostics[0].code === 'unknown-actor',
+  )
+  assert.deepEqual((await edit({ revision, story, dryRun: true })).diagnostics, [])
+  assert.equal(existsSync(file), false)
+
+  const first = await edit({ revision, story })
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), story)
+  assert.deepEqual(await open({}), { revision: first.revision, story })
+  await assert.rejects(edit({ revision, story }), /Stale revision/)
+  const renamed = { ...story, id: 'lane-two' }
+  await edit({ revision: first.revision, story: renamed })
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).id, 'lane-two')
+
+  await assert.rejects(toolsFor({ story }).story_edit({ revision, story }), /config supplies its story/)
+  assert.equal(toolsFor({ readOnly: true }).story_edit, undefined)
 })

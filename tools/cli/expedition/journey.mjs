@@ -3,6 +3,7 @@ import { createSimulation, HZ } from '../../../lib/simulation/index.js'
 import { holdersOf, statesOf } from '../../../lib/world/traits.js'
 import { ProjectError } from '../../problem.mjs'
 import { answer, runScenario } from '../scenario.mjs'
+import { cast, whereabouts } from '../whereabouts.mjs'
 import { interactive, limit, sample } from './shared.mjs'
 
 const tickLimit = Symbol('tick-limit')
@@ -27,11 +28,14 @@ function roundTrip(map, options, sim) {
 // Steer toward an anchor, jump at ledges and brake before attempting use.
 // Keep the trace in playtest's input language, including the final partial
 // stride when a search runs out of ticks.
-function approach(sim, entity, drive) {
+// A person may be on the move, so look for them again on the way.
+function approach(sim, entity, drive, person) {
   const { player, map } = sim
   const start = sim.tick
   let jumped = false
   while (sim.tick - start < HZ * 30) {
+    if (person && (sim.tick - start) % 12 === 0) entity = whereabouts(sim, entity.id)
+    if (entity?.region !== player.region) return false
     const dx = entity.x - player.x
     const input = []
     if (Math.abs(dx) > 4) input.push(dx > 0 ? 'right' : 'left')
@@ -65,7 +69,7 @@ function timed(map, entity) {
   )
 }
 
-function attempt(map, options, state, entity, budget) {
+function attempt(map, options, state, entity, budget, person) {
   const steps = [...state.steps]
   let sim
   function trace(status, details = {}) {
@@ -90,7 +94,7 @@ function attempt(map, options, state, entity, budget) {
   try {
     sim = runScenario(map, steps, options, budget).sim
     phase = 'simulation'
-    if (!approach(sim, entity, drive)) return { trace: trace('missed') }
+    if (!approach(sim, entity, drive, person)) return { trace: trace('missed') }
     const use = interactive(map, options, entity)
     let action = sim.action()
     if (use) {
@@ -145,12 +149,16 @@ export function journey(map, options = {}, { target, ticks = 60_000, attempts = 
   const maxAttempts = limit(attempts, 'attempts', 256)
   const budget = { ticks: maxTicks }
   const byRegion = new Map()
+  // A person's day can take them anywhere, so look for them in every region.
+  const people = new Set(cast(options.story).map(({ actor }) => actor))
   let candidates = 0
   for (const e of map.entities.values()) {
     if (target !== e.id && !interactive(map, options, e)) continue
     candidates++
-    if (!byRegion.has(e.region)) byRegion.set(e.region, [])
-    byRegion.get(e.region).push(e)
+    for (const region of people.has(e.id) ? map.regions.keys() : [e.region]) {
+      if (!byRegion.has(region)) byRegion.set(region, [])
+      byRegion.get(region).push(e)
+    }
   }
   const spawn = map.entities.get(map.world.spawn)
   const queue = [{ steps: [{ at: spawn.region }], tick: 0, region: spawn.region, x: spawn.x }]
@@ -192,7 +200,14 @@ export function journey(map, options = {}, { target, ticks = 60_000, attempts = 
         break search
       }
       tried++
-      const { trace, sim, progress } = attempt(map, options, state, entity, budget)
+      const { trace, sim, progress } = attempt(
+        map,
+        options,
+        state,
+        entity,
+        budget,
+        people.has(entity.id),
+      )
       if (!sim) {
         failures.push(trace)
         if (

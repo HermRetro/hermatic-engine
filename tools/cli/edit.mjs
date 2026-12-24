@@ -7,19 +7,33 @@ import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
 import { projectLimit as limit, localRequest, writeMap } from '../world-file.mjs'
 import { compileWorld } from '../project.mjs'
+import { readStory, storyBeside } from './story.mjs'
 
 const studio = fileURLToPath(new URL('../../editor/studio/', import.meta.url))
 
 // Build just the editor in memory. No Vite dev server, project directory,
 // development config, public directory or environment files are exposed.
-async function assets(config) {
+async function assets(config, beside, chosen) {
+  const hooks = JSON.stringify(config ?? resolve(studio, 'defaults.js'))
+  const project = '\0studio-project'
   const result = await build({
     root: studio,
     configFile: false,
     envDir: false,
     publicDir: false,
     logLevel: 'error',
-    resolve: { alias: { '#project': config ?? resolve(studio, 'defaults.js') } },
+    plugins: [
+      {
+        name: 'studio-project',
+        resolveId: (id) => (id === '#project' ? project : undefined),
+        load: (id) =>
+          id === project
+            ? `import * as hooks from ${hooks}
+export * from ${hooks}
+export const story = ${JSON.stringify(chosen) ?? 'undefined'} ?? hooks.story ?? ${JSON.stringify(beside) ?? 'undefined'}`
+            : undefined,
+      },
+    ],
     build: {
       write: false,
       target: 'es2022',
@@ -56,7 +70,7 @@ async function save(request, file, authorized) {
 }
 
 export async function startEditor(
-  { world = 'world.json', config, authorized } = {},
+  { world = 'world.json', config, story, authorized } = {},
   root = process.cwd(),
 ) {
   const file = resolve(root, 'world.json')
@@ -64,7 +78,11 @@ export async function startEditor(
   checkFile(file)
   compileWorld(JSON.parse(readFileSync(file, 'utf8')))
   const sessionId = randomUUID()
-  const files = await assets(config && resolve(root, config))
+  const files = await assets(
+    config && resolve(root, config),
+    storyBeside(root),
+    story && readStory(resolve(root, story)),
+  )
   const server = createServer(async (req, res) => {
     function send(status, content, type = 'text/plain') {
       res.writeHead(status, {

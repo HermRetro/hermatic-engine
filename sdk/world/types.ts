@@ -24,7 +24,11 @@ export type Picture =
 export type LitPicture = Picture & { lit?: Picture }
 
 /** A state picks one of the `variants` by name. */
-export type KindArt = LitPicture & { variants?: Record<string, LitPicture> }
+export type KindArt = LitPicture & {
+  variants?: Record<string, LitPicture>
+  /** Height in pixels of the seat, mattress or counter top. Without it, people use the top of the picture. */
+  rest?: number
+}
 
 export interface Bounds {
   left: number
@@ -94,6 +98,14 @@ export interface PlacedEntity extends Entity {
   /** The authored state that holds now. */
   state?: EntityState
   dir?: 1 | -1
+  /** What a person bound to a story is doing. While walking, what they are on the way to do. */
+  activity?: string
+  /** On the way from one place to the next. */
+  walking?: boolean
+  /** Stopped on the way at a piece of work, such as a lamp to light. */
+  working?: boolean
+  /** Has turned to the player nearby. */
+  greeting?: boolean
   region: string
   y: number
 }

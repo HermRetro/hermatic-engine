@@ -5,16 +5,28 @@ import type { Animal, EcologyFrame, Plant } from '../ecology/types.ts'
 import type { Bounds, CompiledWorld, PlacedEntity, Region } from '../world/index.ts'
 import type { HeroArt } from '../authoring/build.ts'
 import { snowLine } from '../simulation/conditions.ts'
-import { defaultRadius } from '../world/spatial.ts'
-import { authored, depthOf, holderOf, indoors, poolsIn } from '../world/traits.ts'
+import { defaultRadius, heightAt } from '../world/spatial.ts'
+import { authored, beds, depthOf, holderOf, indoors, poolsIn, spans } from '../world/traits.ts'
 import { ArtCache, Overlay, type Canvas } from './cache.ts'
 import { figure, hero, heroOutline } from './actors.ts'
-import { panes as openings } from './buildings.ts'
+import { panes as openings, stallFront, stallTop } from './buildings.ts'
 import { drawDistant, inDepth, shoreline, type Prospect } from './distance.ts'
 import { critter, prints, shrub, snowcap, snowfall } from './ecology.ts'
 import { Gallery, heroOf } from './kinds.ts'
-import { landmark, marker, variantOf } from './landmarks.ts'
+import { landmark, marker, promptAt } from './landmarks.ts'
+import { mountOf } from './mounts.ts'
 import { outline } from './outline.ts'
+import {
+  bearingOf,
+  counters,
+  hearths,
+  lanternLimit,
+  People,
+  seats,
+  type Bearing,
+  type Surroundings,
+} from './people.ts'
+import { bubbleFor, drawBubble } from './bubble.ts'
 import { Undercroft } from './pillars.ts'
 import { Setting } from './setting.ts'
 import { beside, chasmMist, pool, tidalWater } from './water.ts'
@@ -26,16 +38,18 @@ import { Room } from './rooms.ts'
 import { airOf, Heavens, hex, hourPalette } from './sky.ts'
 import { terrain } from './terrain.ts'
 import type { Placement } from './placement.ts'
-import type { Indoors } from './support.ts'
+import { groundFor, type Indoors } from './support.ts'
 
 export * from './footing.ts'
 export * from './placement.ts'
 export { groundFor, footprint, bearings, inspectSupport, type Indoors } from './support.ts'
 
+export * from './looks.ts'
 export { hero, villager, wildlife } from './actors.ts'
 export { landmark, landmarkKinds, landmarkVariants, marker } from './landmarks.ts'
 export { createAudio, type Cue, type CueOptions } from './audio.ts'
 export { palettes, type Palette } from './palette.ts'
+export { lanternLimit } from './people.ts'
 export { lamplight, candle, crystal, lightLimit, lightRadius, type Light } from './light.ts'
 export { skyColors } from './sky.ts'
 export { backdrops, type Backdrop } from './scenery.ts'
@@ -105,7 +119,7 @@ function glows(
   entity: PlacedEntity,
   plan: Placement | null | undefined,
   interior: Indoors,
-  seed: number,
+  variant: string | undefined,
 ): Light[] {
   const { kind, x, state } = entity
   if (state?.lit === false) return []
@@ -124,7 +138,7 @@ function glows(
     case 'tavern':
       // Indoors a house is a plain door.
       if (interior && kind !== 'tavern') return []
-      return openings[variantOf(entity, interior, seed) ?? kind].map(([dx, up, radius]) => ({
+      return openings[variant ?? kind].map(([dx, up, radius]) => ({
         x: x + dx,
         y: base - up,
         radius,
@@ -133,6 +147,8 @@ function glows(
     case 'pickup':
       if (state?.variant === 'coin') return []
       return [{ x, y: base - 11, radius: 22, color: crystal, power: 0.55, flicker: 0.5 }]
+    case 'hearth':
+      return [{ x, y: base - 10, radius: 62, power: 1.1, flicker: 1.4 }]
     case 'campfire':
       return [{ x, y: base - 10, radius: 70, power: 1.26, flicker: 2, embers: 6 }]
     default:
@@ -214,12 +230,16 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
   let person: HeroArt | undefined
   let setting: Setting
   let undercroft: Undercroft
+  // The water found below each place someone fishes from, until the tide turns.
+  const depths = new Map<string, number | undefined>()
+  let tideline = 0
   let walls: Room | undefined
   const paintOf = (actor: PlacedEntity) => entityArtists.get(actor.id) ?? artists.get(actor.kind)
   const lamplight = new Lamplight(cache)
   const heavens = new Heavens()
   const horizon = new Horizon()
   const stage = new Overlay()
+  const people = new People(cache)
 
   function clearScenery() {
     last = undefined
@@ -229,6 +249,8 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
     heavens.clear()
     horizon.clear()
     stage.clear()
+    people.clear()
+    depths.clear()
   }
   // Ease toward the target at World 4-04's rates, keeping the hero on screen.
   function ease(
@@ -332,6 +354,17 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
     const world = new Pixels(front.ctx, x, y)
     const over = new Pixels(p.ctx, x, y)
     const lights: Light[] = []
+    // A light that is not a number anywhere fails these comparisons too.
+    const reaches = (light: Light) => {
+      const reach = reachOf(light)
+      return (
+        reach > 0 &&
+        light.x + reach > x &&
+        light.x - reach < x + width &&
+        light.y + reach > y &&
+        light.y - reach < y + height
+      )
+    }
     const frame: ArtFrame = {
       pixels: world,
       sim,
@@ -343,17 +376,7 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
       ecology: life,
       light(light) {
         light = { ...light, radius: Math.min(lightRadius, light.radius) }
-        const reach = reachOf(light)
-        // A light that is not a number anywhere fails these comparisons too.
-        if (
-          lights.length < lightLimit &&
-          reach > 0 &&
-          light.x + reach > x &&
-          light.x - reach < x + width &&
-          light.y + reach > y &&
-          light.y - reach < y + height
-        )
-          lights.push(light)
+        if (lights.length < lightLimit && reaches(light)) lights.push(light)
       },
     }
     if (id === player.region) frame.light(carried(player.x, player.y))
@@ -375,7 +398,7 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
     const shining = (actor: PlacedEntity, plan: Placement | null | undefined) =>
       entityLights.has(actor.id) || paintOf(actor) || gallery.picture(actor)
         ? []
-        : glows(actor, plan, interior, seed)
+        : glows(actor, plan, interior, setting.variant(actor))
     // Art on a tall mount shows long after the ground it belongs to has left the view.
     const overscan = setting.overscan(id)
     const actors = sim
@@ -391,6 +414,110 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
       if (person) figure(p, palette, person, sim, ticks, !!action && !action.locked)
       else hero(p, sim, ticks)
     }
+    // The water a line would reach from a height, with no land or wall in the way. Over the side of
+    // a deck it hangs in front.
+    const waterBelow = (at: number, above: number, aside: boolean) => {
+      if (tideline !== brink + y) {
+        tideline = brink + y
+        depths.clear()
+      }
+      const key = at + '/' + above + '/' + aside
+      if (!depths.has(key)) depths.set(key, sound(at, above, aside))
+      return depths.get(key)
+    }
+    const sound = (at: number, above: number, aside: boolean) => {
+      const column = { left: at, right: at, top: above, bottom }
+      let level = interior || water === 'none' ? Infinity : brink + y
+      for (const { bounds } of poolsIn(map, id, column))
+        if (bounds.top > above) level = Math.min(level, Math.round(bounds.top))
+      if (level >= bottom) return
+      const solid =
+        map.surfacesIn(id, column).some((surface) => {
+          const height = heightAt(surface, at)
+          return height > above && height < level && !(aside && spans(surface))
+        }) ||
+        map.volumesIn(id, column).some(({ kind, bounds }) => kind === 'solid' && bounds.top < level)
+      return solid ? undefined : level
+    }
+    const isPerson = (actor: PlacedEntity) =>
+      actor.kind === 'npc' && !paintOf(actor) && !gallery.picture(actor) && !mountOf(actor)
+    // How high the seat, mattress or counter of an entity is above its base.
+    const restOf = (entity: PlacedEntity, at: number) =>
+      gallery.rest(entity) ??
+      (entity.kind === 'stall' && !paintOf(entity) && !gallery.picture(entity)
+        ? stallTop
+        : setting.shape(entity).top(Math.round(at - entity.x)))
+    const places = sim.stations(
+      { left: x - 70, top: y - 40, right: x + width + 70, bottom: y + height + overscan },
+      id,
+    )
+    // What stands around a person, wherever the view ends.
+    const surroundings = (actor: PlacedEntity): Surroundings & { behind?: PlacedEntity } => {
+      const { activity, x: ax, y: ay } = actor
+      const surface = map.surfaces.get(actor.surface)
+      const around: Surroundings = {
+        ground: groundFor(map, actor),
+        floored: !!interior || !!(surface && spans(surface)),
+        talking: sim.speaker === actor.id,
+        water: waterBelow,
+      }
+      if (actor.walking || !activity || activity === 'stand') return around
+      const beside = map
+        .entitiesIn(id, { left: ax - 60, top: ay - 24, right: ax + 60, bottom: ay + 24 })
+        .map((other) => visible.get(other.id) ?? other)
+        .filter(
+          (other) =>
+            other.kind !== 'npc' &&
+            !mountOf(other) &&
+            depthOf(other) === 1 &&
+            Math.abs(other.y - ay) <= 12,
+        )
+      const under = (kinds: ReadonlySet<string>, room = 0) =>
+        beside.find((other) => {
+          const [left, right] = setting.shape(other).span
+          return kinds.has(other.kind) && ax >= other.x + left - room && ax <= other.x + right + room
+        })
+      const hearth = beside.find((other) => hearths.has(other.kind) && Math.abs(other.x - ax) <= 26)
+      const lying = activity === 'sleep'
+      const holder = under(lying ? beds : seats)
+      const behind = activity === 'serve' ? under(counters) : undefined
+      return {
+        ...around,
+        perch: (holder && restOf(holder, lying ? holder.x : ax)) || undefined,
+        bed: lying && holder ? { x: Math.round(holder.x), dir: holder.dir ?? 1 } : undefined,
+        counter: behind && levelOf(behind) - restOf(behind, ax),
+        behind,
+        hearth: hearth?.x,
+        clear: (from, to) =>
+          !beside.some((other) => {
+            const { span, height } = setting.shape(other)
+            return (
+              other !== hearth &&
+              height <= 48 &&
+              other.x + span[0] <= Math.max(from, to) &&
+              other.x + span[1] >= Math.min(from, to)
+            )
+          }),
+        // Two kinds of work at one spot stand to either side of it.
+        turned:
+          places
+            .filter((other) => other.surface === actor.surface && Math.abs(other.x - ax) < 24)
+            .findIndex((other) => other.id === actor.id && other.activity === activity) %
+            2 ===
+          1,
+      }
+    }
+    const levelOf = (actor: PlacedEntity) => setting.place(actor, present)?.level ?? Math.round(actor.y)
+    const seenAt = new Map<string, { bearing: Bearing; around: ReturnType<typeof surroundings> }>()
+    const seeing = (actor: PlacedEntity) => {
+      let known = seenAt.get(actor.id)
+      if (!known) {
+        const around = surroundings(actor)
+        seenAt.set(actor.id, (known = { bearing: bearingOf(actor, around, ticks), around }))
+      }
+      return known
+    }
+    const bearing = (actor: PlacedEntity) => seeing(actor).bearing
     p.ctx.imageSmoothingEnabled = front.ctx.imageSmoothingEnabled = false
     if (interior) {
       const ground = (at: number) => undercroft.floor(at, walls!.floor - 60)
@@ -490,10 +617,32 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
         const plan = setting.place(actor, present)
         if (paint) isolated(front, () => paint(frame, actor, plan))
         else if (gallery.picture(actor)) gallery.draw(world, cache, palette, actor, ticks, plan)
-        else landmark(world, palette, actor, time, interior, seed, cache, plan)
+        else landmark(world, palette, actor, time, interior, seed, cache, plan, setting.variant(actor))
         held.get(actor.id)?.forEach(show)
       }
-      for (const actor of actors) if (!visible.has(holderOf(actor) ?? '')) show(actor)
+      for (const actor of actors)
+        if (!visible.has(holderOf(actor) ?? '') && !isPerson(actor)) show(actor)
+      // The things people work at stay where they are while everyone is somewhere else.
+      for (const { id: owner, activity, ...spot } of places) {
+        const actor = present(owner)
+        if (!actor || !isPerson(actor)) continue
+        if (!actor.walking && actor.activity === activity && actor.x === spot.x && actor.region === id)
+          continue
+        const away = { ...actor, ...spot, activity, walking: false, greeting: false, working: false }
+        const around = surroundings(away)
+        people.leave(world, palette, bearingOf(away, around, 0), around)
+      }
+      // People pass in front of whatever stands along the way, unless they serve behind it.
+      for (const actor of actors)
+        if (isPerson(actor)) {
+          const { bearing, around } = seeing(actor)
+          people.draw(world, palette, bearing, around, time)
+          const { behind } = around
+          if (behind?.kind === 'stall' && !paintOf(behind) && !gallery.picture(behind))
+            stallFront(world, Math.round(behind.x), levelOf(behind))
+          held.get(actor.id)?.forEach(show)
+        }
+      const lanterns: Light[] = []
       // A light shows before its source does, so look further out for lights than for art.
       for (const actor of sim.actors(
         {
@@ -504,6 +653,18 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
         },
         id,
       )) {
+        if (isPerson(actor) && !entityLights.has(actor.id)) {
+          const lantern = people.lantern(bearing(actor))
+          // Lanterns on the move have a budget of their own, so no crowd can put out a street.
+          if (
+            lantern &&
+            actor.state?.lit !== false &&
+            lanterns.length < lanternLimit &&
+            reaches(lantern)
+          )
+            lanterns.push(lantern)
+          continue
+        }
         const plan = setting.place(actor, present)
         const glow = entityLights.get(actor.id)
         if (glow) isolated(front, () => glow(frame, actor, plan))
@@ -534,6 +695,7 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
         ctx.globalAlpha = 1
         ctx.globalCompositeOperation = 'source-over'
       }
+      lights.push(...lanterns)
       // Everything drawn so far, the hero included, waits in the dark for a light.
       lamplight.shade(world, lights, interior ? 0.2 + 0.3 * darkness : darkness * 0.68)
     })
@@ -557,13 +719,36 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
           player.ground !== null,
           figureOut,
         )
-      if (options.markers === false) return
-      // A mounted entity is still used from the ground below it.
+      // A mounted entity is still used from the ground below it, and the mark clears a head and its hat.
       const standing = (actor: PlacedEntity) => {
+        if (isPerson(actor)) return Math.min(actor.y, people.crown(bearing(actor)) + 17)
         const plan = setting.place(actor, present)
         return plan?.mount ? undefined : plan?.level
       }
-      for (const actor of actors) {
+      const target = action && visible.get(action.id)
+      // An ecology prompt points at the plant, animal or habitat it would tend.
+      const tended =
+        action?.ecology && life
+          ? [...life.flora, ...life.fauna, ...life.habitats].find((item) => item.id === action.id)
+          : undefined
+      const prompted = target
+        ? { x: target.x, y: standing(target) ?? target.y }
+        : tended && { x: tended.x, y: tended.y + 14 }
+      const said = sim.bark(seen, id)
+      const speaker = said && visible.get(said.id)
+      const bubble =
+        speaker &&
+        speaker.id !== action?.id &&
+        bubbleFor(
+          said.text,
+          Math.round(speaker.x) - x,
+          (isPerson(speaker) ? people.crown(bearing(speaker)) : Math.round(speaker.y) - 24) - y,
+          p.ctx.canvas,
+          prompted && options.markers !== false ? promptAt(prompted.x - x, prompted.y - y) : undefined,
+        )
+      for (const actor of options.markers === false ? [] : actors) {
+        // A line of speech takes the place of the mark over a head.
+        if (bubble && actor === speaker) continue
         const near = action?.id === actor.id
         if (
           near ||
@@ -575,12 +760,8 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
         )
           marker(over, actor, near, near && !!action?.locked, time, standing(actor))
       }
-      // An ecology prompt points at the plant, animal or habitat it would tend.
-      if (action?.ecology && life) {
-        const { id } = action
-        const target = [...life.flora, ...life.fauna, ...life.habitats].find((item) => item.id === id)
-        if (target) marker(over, target, true, false, time, target.y + 14)
-      }
+      if (tended && options.markers !== false) marker(over, tended, true, false, time, tended.y + 14)
+      if (bubble) drawBubble(p, cache, bubble)
     })
     if (options.passage) isolated(p, () => transition.draw(p, sim.tick, player.x - x, player.y - y - 16))
   }

@@ -306,3 +306,11 @@ test('the kind art in the authoring guide is valid and every picture in it stand
     for (const picture of [base, ...[...variants.values()].map((look) => look.base)])
       assert.ok(picture.frames[0].filter((row) => /[^.]/.test(row)).length >= 20)
 })
+
+test('kind art names the height of its seat in whole pixels', () => {
+  const world = scene({})
+  world.art = { chair: { sprite: { colors: { a: '#ffffff' }, frames: [['a']] }, rest: 8 } }
+  assert.deepEqual(validateAuthored(world), [])
+  world.art.chair.rest = 0
+  expect(world, '$.art.chair.rest', 'kind-rest', /1–96/)
+})

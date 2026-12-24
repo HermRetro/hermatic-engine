@@ -5,6 +5,7 @@ import { renameSync, writeFileSync } from 'node:fs'
 import { ProjectError } from '../problem.mjs'
 import { withLock } from '../world-file.mjs'
 import { projects } from '../mcp/projects.mjs'
+import { gameHooks } from '../cli/story.mjs'
 import { checkName, readRegular, stat } from './registry.mjs'
 
 export async function adapterTools(game, readOnly) {
@@ -53,9 +54,9 @@ export async function capture(game) {
   const { createSimulation } = await import('../../lib/simulation/index.js')
   const { renderFrame } = await import('../cli/capture.mjs')
   const { world } = projects({ project: game.root }).read()
-  const hooks = game.config ? await import(pathToFileURL(game.config)) : undefined
+  const hooks = await gameHooks(game.root, game.config)
   const simulation = createSimulation(compileWorld(world), projectOptions(world, hooks).simulation)
-  return renderFrame(simulation, { config: game.config })
+  return renderFrame(simulation, { config: game.config, story: hooks.story })
 }
 
 export async function savePreview(library, game) {

@@ -3,6 +3,9 @@ import { heightAt } from '../world/spatial.ts'
 import type { CompiledWorld, PlacedEntity, Volume } from '../world/types.ts'
 import { HZ, type Input, type Movement, type Player } from './types.ts'
 
+/** Water over the ankles is swum. Anything shallower is waded through. */
+export const wading = 5
+
 /** Ground contours carry the player from above only. Blocks stop the body from every side. */
 interface Shape {
   id: string
@@ -101,11 +104,10 @@ export function motion(map: CompiledWorld, settings?: Partial<Movement>) {
     }
   }
 
-  // A swimmer is in over the ankles. Wading through the shallows is still walking.
   function pool({ x, y }: Player) {
     for (const volume of pools) {
       const { left, right, top, bottom } = volume.bounds
-      if (x >= left && x <= right && y > top + 5 && y <= bottom) return volume
+      if (x >= left && x <= right && y > top + wading && y <= bottom) return volume
     }
     return null
   }

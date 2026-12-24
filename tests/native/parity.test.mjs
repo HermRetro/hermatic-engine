@@ -13,13 +13,15 @@ import { installedPlayer } from '../../tools/native/export.mjs'
 import { compileWorld } from '../../tools/project.mjs'
 import grove from '../../tools/library/templates/grove.json' with { type: 'json' }
 import starter from '../../tools/starter/world.json' with { type: 'json' }
-import { basin, gallery, showcase } from '../support/gallery.mjs'
+import { basin, gallery, parade as props, showcase } from '../support/gallery.mjs'
 import { ecology, meadow } from '../support/meadow.mjs'
-import { village } from '../support/village.mjs'
+import { market, parade } from '../support/people.mjs'
+import { village } from '../support/waterside.mjs'
 import { comparePixels, decodePng } from '../support/png.mjs'
 
 const lib = (part) =>
   JSON.stringify(fileURLToPath(new URL('../../lib/' + part + '/index.js', import.meta.url)))
+const fair = market()
 const scenes = {
   'a daylit shore': { world: starter },
   'an interior': { world: starter, view: { region: 'loft', x: 0, y: 0 } },
@@ -34,6 +36,21 @@ const scenes = {
   'a dusk sky': { world: showcase('dusk', 'ocean'), hour: 18.4 },
   'a village with mounts and distant scenery': { world: village(), hour: 13, panorama: true },
   'a lamplit village at night': { world: village(), hour: 22, panorama: true },
+  people: { world: parade(), hour: 13, panorama: true },
+  'people at night': { world: parade(), hour: 21, panorama: true },
+  'people at work': {
+    world: fair.world,
+    settings: { story: fair.story },
+    hour: 12,
+    panorama: true,
+  },
+  'sleepers in their beds': {
+    world: { ...grove.world, id: 'grove' },
+    settings: { story: grove.story },
+    view: { region: 'kitchen', x: 0, y: 0 },
+    hour: 22,
+  },
+  'props and furniture': { world: props('ground', 'small'), hour: 13, panorama: true },
   'a snowy meadow': {
     world: meadow('alpine', 'peaks'),
     settings: { ecology },
@@ -75,7 +92,10 @@ for (const [name, { world, hour, view, panorama, settings, config, days = 0 }] o
     const sim = createSimulation(compileWorld(world), projectOptions(world, settings).simulation)
     for (let day = 0; day < days; day++) sim.step({ waitHours: 24 })
     if (hour !== undefined) sim.setHour(hour)
-    const browser = Buffer.from(await renderFrame(sim, { ...view, panorama, config }), 'base64')
+    const browser = Buffer.from(
+      await renderFrame(sim, { ...view, panorama, config, story: settings?.story }),
+      'base64',
+    )
     const { different, worst } = comparePixels(decodePng(readFileSync(frame)), decodePng(browser), 4)
     assert.equal(different, 0, different + ' pixels differ by up to ' + worst)
   })

@@ -2,7 +2,7 @@ import { ProjectError } from '../problem.mjs'
 import { z } from 'zod'
 import { operationSchema } from './projects.mjs'
 
-import { projectName, revision, document } from './contracts.mjs'
+import { bounded, projectName, revision, document } from './contracts.mjs'
 function response(result, includeWorld) {
   if (includeWorld) return result
   const { world, ...summary } = result
@@ -13,7 +13,8 @@ const includeWorld = z
   .optional()
   .describe('Include the entire document. Disable for large projects.')
 
-export function registerAuthoring(tool, store, { workspace, readOnly, library }) {
+export function registerAuthoring(tool, store, options) {
+  const { workspace, readOnly, library } = options
   const name = projectName(workspace)
   tool(
     'project_list',
@@ -57,6 +58,12 @@ export function registerAuthoring(tool, store, { workspace, readOnly, library })
     },
   )
   tool(
+    'story_open',
+    'Read the game’s story.json and its revision for editing. The story is null in a game without one.',
+    { name },
+    ({ name }) => store.openStory(name),
+  )
+  tool(
     'project_snapshots',
     'List saved snapshots newest first with timestamps and sizes.',
     { name },
@@ -97,6 +104,17 @@ export function registerAuthoring(tool, store, { workspace, readOnly, library })
       includeWorld,
     },
     ({ name, includeWorld, ...args }) => response(store.apply(name, args), includeWorld ?? args.dryRun),
+    'replace',
+  )
+  tool(
+    'story_edit',
+    'Write the complete story.json, or the first one of a game, with the revision from story_open. Refuses a story the saved world cannot play, so add its people and places with world_edit first. Use dryRun to check a draft. See engine_help story.',
+    { name, revision, story: document, dryRun: z.boolean().optional() },
+    async ({ name, ...args }) => {
+      const { story, ...hooks } = store.settings ? await store.settings(name) : options
+      if (story) throw new ProjectError('This game’s config supplies its story. Edit it there.')
+      return store.applyStory(name, { ...args, story: bounded(args.story) }, hooks)
+    },
     'replace',
   )
 }

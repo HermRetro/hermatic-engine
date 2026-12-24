@@ -3,6 +3,9 @@ import { css } from './style.ts'
 const WIDE = 480
 const NARROW = 280
 const HEIGHT = 270
+// What a person and the tail that points at them take up over and under the ground they stand on.
+const HEAD = 34
+const FOOT = 6
 // Chunky 12 by 12 pixel icons. The arrow points left and turns for right and jump.
 const icons = {
   arrow: ['M8 2v8H7V9H6V8H5V7H4V5h1V4h1V3h1V2z'],
@@ -136,10 +139,26 @@ export function createView(root: HTMLElement, title: string) {
   }
   layout()
 
+  // Keep an open conversation off the person it is with: over the foot of the scene when they stand
+  // clear of it, under the plaques when their head does, or else below the scene if the page has room.
+  function seat(feet: number) {
+    const scale = stage.clientHeight / HEIGHT
+    const talks = ['', 'hm-above', 'hm-below']
+    const clear = (spot: string) => {
+      talk.className = 'hm-talk ' + spot
+      const { top, bottom } = story.getBoundingClientRect()
+      if (spot === 'hm-below') return bottom <= root.getBoundingClientRect().bottom
+      const at = stage.getBoundingClientRect().top + feet * scale
+      return top >= at + FOOT * scale || bottom <= at - HEAD * scale
+    }
+    if (!talks.some(clear)) talk.className = 'hm-talk'
+  }
+
   return {
     canvas,
     place,
     objective,
+    talk,
     message,
     story,
     name,
@@ -160,6 +179,7 @@ export function createView(root: HTMLElement, title: string) {
     resume,
     restart,
     layout,
+    seat,
     remove() {
       stage.remove()
       pad.remove()

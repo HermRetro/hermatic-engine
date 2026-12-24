@@ -13,6 +13,8 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { createProject } from '../cli/create.mjs'
+import { storyBeside } from '../cli/story.mjs'
+import { validateProject } from '../cli/validate.mjs'
 import { projectLimit as limit, mapText, withLock, writeMap } from '../world-file.mjs'
 import { checkWorld, editWorld } from './edits.mjs'
 
@@ -110,15 +112,41 @@ export function projects({ workspace, project, hooks }) {
     return load(join(root(name), 'world.json'))
   }
 
+  const story = (name) => storyBeside(root(name))
+
+  function openStory(name) {
+    const current = story(name)
+    return { revision: revisionOf(current ?? null), story: current ?? null }
+  }
+
+  /** Write story.json, once the saved world and the game's other `hooks` can play it. */
+  function applyStory(name, { revision, story: next, dryRun = false }, hooks) {
+    const current = story(name)
+    if (revision !== revisionOf(current ?? null))
+      throw new ProjectError('Stale revision. Open the story again and reapply your edit.', 'CONFLICT')
+    const { world } = read(name)
+    let diagnostics
+    const check = (draft) => {
+      diagnostics = validateProject(world, { ...hooks, story: draft })
+      if (diagnostics.some((d) => d.severity === 'error')) throw new WorldValidationError(diagnostics)
+    }
+    if (dryRun) {
+      check(next)
+      mapText(next, limit)
+    } else writeMap(join(root(name), 'story.json'), next, current, check, limit)
+    return { revision: revisionOf(next), diagnostics, dryRun }
+  }
+
   function apply(name, { revision, operations, world, dryRun = false }) {
     const file = join(root(name), 'world.json')
     const current = load(file)
     if (revision !== current.revision)
       throw new ProjectError('Stale revision. Reopen the project and reapply your edit.', 'CONFLICT')
     const next = editWorld(current.world, { operations, world })
+    const known = { ...hooks, story: hooks?.story ?? story(name) }
     let diagnostics
     if (dryRun) {
-      diagnostics = checkWorld(next, hooks)
+      diagnostics = checkWorld(next, known)
       mapText(next, limit)
     } else {
       writeMap(
@@ -126,7 +154,7 @@ export function projects({ workspace, project, hooks }) {
         next,
         current.world,
         (draft) => {
-          diagnostics = checkWorld(draft, hooks)
+          diagnostics = checkWorld(draft, known)
         },
         limit,
       )
@@ -186,5 +214,18 @@ export function projects({ workspace, project, hooks }) {
     return { ...apply(name, { revision, world }), replaced }
   }
 
-  return { list, create, open: read, read, apply, snapshot, snapshots, restore, root }
+  return {
+    list,
+    create,
+    open: read,
+    read,
+    story,
+    openStory,
+    apply,
+    applyStory,
+    snapshot,
+    snapshots,
+    restore,
+    root,
+  }
 }

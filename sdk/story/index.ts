@@ -41,14 +41,31 @@ export function createStory(definition: StoryDefinition, { migrateSave }: StoryO
   function schedule(id: string, context: StoryContext = {}) {
     const entries = book.schedules.get(id)
     if (!entries) return null
-    for (const entry of entries) {
-      if (!unmet(entry.when, state, context)) {
-        const { location, activity } = entry
-        return activity === undefined ? { location } : { location, activity }
-      }
-    }
-    return null
+    for (const { appointment, when } of entries)
+      if (!unmet(when, state, context)) return { ...appointment }
+    const location = book.homes.get(id)
+    return location === undefined ? null : { location }
   }
+
+  const gates = [...book.schedules.values()].flat().map(({ when }) => when)
+  const anytime = {
+    hours: undefined,
+    weather: undefined,
+    night: undefined,
+    season: undefined,
+    snow: undefined,
+  }
+  const outlook = () =>
+    gates
+      .map((when) =>
+        unmet(when && { ...when, needs: { ...when.needs, ...anytime } }, state, {}) ? 0 : 1,
+      )
+      .join('')
+
+  const barks = (id: string, context: StoryContext = {}) =>
+    (book.barks.get(id) ?? [])
+      .filter(({ when }) => !unmet(when, state, context))
+      .map(({ bark }) => ({ ...bark }))
 
   function line(context: StoryContext = {}): StoryLine | null {
     const cursor = state.conversation
@@ -147,6 +164,8 @@ export function createStory(definition: StoryDefinition, { migrateSave }: StoryO
     relationship: (id) => state.relationships.get(id) ?? 0,
     quest,
     schedule,
+    outlook,
+    barks,
     line,
     label(command) {
       if (command.type === 'talk') return book.dialogues.get(command.id)?.label ?? null

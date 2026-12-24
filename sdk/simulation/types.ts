@@ -123,8 +123,19 @@ export interface SimulationSave {
   inventory: string[]
   story?: StorySave
   ecology?: EcologySave
-  /** Ticks each roaming actor has paused to talk, and the actor whose conversation is open. */
+  /** Who has paused, who is speaking and who was kept from their plan. */
   actors?: ActorSave
+}
+
+/** Where one person of the story does one thing. What they need for it stays there between visits. */
+export interface Station {
+  /** The entity of the person. */
+  id: string
+  activity: string
+  region: string
+  surface: string
+  x: number
+  y: number
 }
 
 export interface Simulation {
@@ -132,6 +143,8 @@ export interface Simulation {
   readonly player: Readonly<Player>
   readonly environment: Readonly<Environment>
   readonly tick: number
+  /** The entity whose prompt opened the conversation that is open now. */
+  readonly speaker: string | null
   readonly flags: ReadonlySet<string>
   readonly inventory: ReadonlySet<string>
   readonly story?: StoryView
@@ -142,6 +155,10 @@ export interface Simulation {
   actors(bounds: Bounds, region?: string): PlacedEntity[]
   /** Entities with a mount `depth` below 1 that a view with these sides shows in the distance. */
   scenery(bounds: Bounds, region?: string): PlacedEntity[]
+  /** What one person in view is saying in passing, or null in a quiet moment or a conversation. */
+  bark(bounds: Bounds, region?: string): { id: string; text: string } | null
+  /** The places within bounds where a schedule has people at work, whether or not they are there now. */
+  stations(bounds: Bounds, region?: string): Station[]
   action(): Action | null
   step(input: Input): Action | null
   setHour(hour: number): void

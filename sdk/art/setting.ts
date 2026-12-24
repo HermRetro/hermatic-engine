@@ -77,6 +77,12 @@ export class Setting {
     return indoors(this.map.regions.get(entity.region)!)
   }
 
+  /** The look an entity takes where it stands, the same for its art, footing, eaves and light. */
+  variant(entity: PlacedEntity) {
+    const region = this.map.regions.get(entity.region)!
+    return variantOf(entity, indoors(region), this.seed, region.theme)
+  }
+
   /**
    * How an entity stands, or undefined when its own artist decides. `present`
    * finds the entity that holds it, as its state shows it now.
@@ -99,12 +105,7 @@ export class Setting {
       placement = { ...hold(this.map, actor, mount, this.shape(actor), by), feet: [] }
       this.busy.delete(actor)
     } else if (actor.kind !== 'npc' && actor.kind !== 'wildlife')
-      placement = placeArt(
-        this.map,
-        actor,
-        frames,
-        frames ? undefined : variantOf(actor, this.indoors(actor), this.seed),
-      )
+      placement = placeArt(this.map, actor, frames, frames ? undefined : this.variant(actor))
     this.plans.set(actor, { holder, placement })
     return placement
   }
@@ -115,7 +116,7 @@ export class Setting {
       x: Math.round(entity.x),
       level: this.place(entity, present)?.level ?? Math.round(entity.y),
       shape: this.framesOf(entity) === null ? undefined : this.shape(entity),
-      eave: built ? eaves[variantOf(entity, false, this.seed) ?? entity.kind] : undefined,
+      eave: built ? eaves[this.variant(entity) ?? entity.kind] : undefined,
     }
   }
 
@@ -141,7 +142,17 @@ export class Setting {
         const afloat = !mount && this.place(entity)?.afloat
         const plan: Placement = { level: y, feet: [], afloat }
         if (mount && kind !== 'bridge') plan.mount = { as: mount.as, chains: [], posts: [], beams: [] }
-        landmark(p, this.palette, entity, 0, this.indoors(entity), this.seed, undefined, plan)
+        landmark(
+          p,
+          this.palette,
+          entity,
+          0,
+          this.indoors(entity),
+          this.seed,
+          undefined,
+          plan,
+          this.variant(entity),
+        )
       }
     })
     this.shapes.set(entity, shape)

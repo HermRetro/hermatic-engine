@@ -5,6 +5,7 @@ import { snowLine, type ConditionContext } from './conditions.ts'
 import { calendar } from './environment.ts'
 import { at, motion } from './motion.ts'
 import { readSave, terrainStamp, tuningStamp } from './save.ts'
+import { createRoutines, type Forecast } from './routines.ts'
 import { appearance } from './states.ts'
 import { createEcology } from '../ecology/index.ts'
 import { createStory } from '../story/index.ts'
@@ -59,18 +60,44 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
       return ecology ? ecology.climate(environment).snow > snowLine : environment.weather === 'snow'
     },
   }
-  const look = appearance(map, now)
-  const { nearby, distant, roams } = population(map, pauses, look)
+  const story = options.story && createStory(options.story)
+  const routines = options.story?.characters?.some(({ actor }) => actor !== undefined)
+    ? createRoutines(map, options.story, {
+        period: waitTicks(24),
+        seed: map.world.seed,
+        forecast: forecaster(),
+        appoint: (character, context) => story!.schedule(character, context),
+        outlook: () => story!.outlook(),
+      })
+    : null
+  const look = appearance(map, now, routines ? (id) => routines.changes(id, clock) : undefined)
+  const { nearby, distant, residents, stations, roams } = population(map, pauses, look, routines, player)
   const resolve = resolver(map, options)
   const emit = options.onEvent
-  const story = options.story && createStory(options.story)
   const opening = story?.save()
   const untouched = ecology?.save()
   const told = new Set<string>()
   let talking = false
-  // The actor whose prompt opened the conversation stands still until it ends.
+  // The entity whose prompt opened the conversation. It stands still until the conversation ends.
   let speaker: string | null = null
   const context = { player, flags, inventory, environment, story }
+
+  // The sky at any clock, from the same rules as the live one.
+  function forecaster(): Forecast {
+    const ahead = calendar(map.world.seed, options.daySeconds, options.climate ?? ecology?.climate)
+    return (clock) => {
+      ahead.update(clock)
+      const { hour, weather, night } = ahead.environment
+      const sky = ecology?.climate(ahead.environment)
+      return {
+        hour,
+        weather,
+        night,
+        season: sky?.season,
+        snow: sky ? sky.snow > snowLine : weather === 'snow',
+      }
+    }
+  }
 
   // Story flags and carried items count as simulation flags, so an entity can require them.
   function reflect() {
@@ -102,7 +129,7 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
   // An entity's prompt comes first. Then the nearest habitat, plant or animal that needs tending.
   function action(): Action | null {
     if (!player.ground || talking) return null
-    const near = resolve(nearby(player.region, player.x, player.x, tick), context, checkpoint)
+    const near = resolve(nearby(player.region, player.x, player.x, tick, clock), context, checkpoint)
     const care = near ? null : ecology?.action(self)
     return care ? { id: care.id, label: tending[care.kind], locked: false, ecology: care.kind } : near
   }
@@ -124,14 +151,31 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
     get tick() {
       return tick
     },
+    get speaker() {
+      return speaker
+    },
     actors(bounds, region = player.region) {
-      return nearby(region, bounds.left, bounds.right, tick, bounds)
+      return nearby(region, bounds.left, bounds.right, tick, clock, bounds)
     },
     scenery(bounds, region = player.region) {
       return distant(region, bounds)
     },
+    stations(bounds, region = player.region) {
+      return stations(region, bounds)
+    },
+    bark(bounds, region = player.region) {
+      if (!routines || talking) return null
+      const said = routines.bark(
+        tick,
+        residents(region, map.regions.get(region)!.bounds, clock),
+        (character) => story!.barks(character, now),
+      )
+      return said && residents(region, bounds, clock).some(({ id }) => id === said.id) ? said : null
+    },
     setHour(hour) {
+      const before = clock
       clock = setHour(hour)
+      routines?.shift(before, clock, speaker)
       emit?.({ type: 'hour', tick, hour: environment.hour })
     },
     step(input) {
@@ -151,10 +195,16 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
       const effect = attempt?.locked ? null : attempt
       command ??= effect?.story
       // The story sees the same hour and weather as the prompt.
-      const heard = command && story?.act(command, environment).ok
+      const tell = () => story?.act(command!, environment).ok
+      // Opening or closing a conversation changes nobody's day.
+      const heard =
+        command &&
+        (!routines || command.type === 'talk' || command.type === 'leave'
+          ? tell()
+          : routines.through(clock, tell))
       if (heard) {
         reflect()
-        if (effect?.story) speaker = talking && roams(effect.id) ? effect.id : null
+        if (effect?.story) speaker = talking ? effect.id : null
         else if (!talking) speaker = null
       }
       if (effect?.ecology) ecology!.interact(self, effect.id)
@@ -187,7 +237,8 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
       }
       tick++
       clock += wait + 1
-      if (speaker) pauses.set(speaker, (pauses.get(speaker) ?? 0) + 1)
+      if (speaker && roams(speaker)) pauses.set(speaker, (pauses.get(speaker) ?? 0) + 1)
+      routines?.advance(clock - wait - 1, clock, player, speaker, pauses)
       if (event) emit?.({ type: event, tick })
       if (previousRegion !== player.region)
         emit?.({ type: 'region', tick, from: previousRegion, to: player.region })
@@ -196,6 +247,8 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
       return attempt
     },
     save() {
+      const strays = routines?.strays() ?? {}
+      const astray = Object.keys(strays).length > 0
       return {
         version: 1,
         terrain: terrainStamp(map),
@@ -210,10 +263,11 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
         inventory: [...inventory].filter((key) => !told.has(key)),
         ...(story && { story: story.save() }),
         ...(ecology && { ecology: ecology.save() }),
-        ...((pauses.size || speaker) && {
+        ...((pauses.size || speaker || astray) && {
           actors: {
             paused: Object.fromEntries(pauses),
             ...(speaker && { speaker }),
+            ...(astray && { strays }),
           } satisfies ActorSave,
         }),
       }
@@ -221,7 +275,7 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
     load(data) {
       const migrated = options.migrateSave ? options.migrateSave(data) : data
       const save = readSave(map, movement, migrated)
-      const actors = readActors(map, (migrated as { actors?: unknown }).actors, save.tick)
+      const actors = readActors(map, (migrated as { actors?: unknown }).actors, save.tick, save.clock)
       // Each part checks itself before replacing any progress. An older save starts it afresh.
       const chapter = story?.save()
       story?.load(save.story ?? opening)
@@ -246,7 +300,8 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
       mend()
       pauses.clear()
       for (const [id, ticks] of actors.pauses) pauses.set(id, ticks)
-      speaker = talking && actors.speaker && roams(actors.speaker) ? actors.speaker : null
+      speaker = talking ? actors.speaker : null
+      routines?.load(actors.strays)
     },
   }
   return self

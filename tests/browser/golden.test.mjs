@@ -11,10 +11,12 @@ import grove from '../../tools/library/templates/grove.json' with { type: 'json'
 import shore from '../../tools/library/templates/shore.json' with { type: 'json' }
 import summit from '../../tools/library/templates/summit.json' with { type: 'json' }
 import starter from '../../tools/starter/world.json' with { type: 'json' }
+import nell from '../../tools/starter/story.json' with { type: 'json' }
 import route from '../../tools/starter/route.json' with { type: 'json' }
 import { basin, gallery, parade, showcase } from '../support/gallery.mjs'
 import * as living from '../support/meadow.mjs'
-import { village } from '../support/village.mjs'
+import { market, parade as people, setOff } from '../support/people.mjs'
+import { village } from '../support/waterside.mjs'
 import { comparePixels, decodePng } from '../support/png.mjs'
 
 // Rendered art is part of the engine's contract. Review a changed capture, then
@@ -22,7 +24,12 @@ import { comparePixels, decodePng } from '../support/png.mjs'
 const update = !!process.env.HERMATIC_UPDATE_GOLDEN
 const file = (name, kind = '') =>
   fileURLToPath(new URL('../golden/' + name + kind + '.png', import.meta.url))
-const template = ({ id, world }) => ({ ...world, id })
+// A game as it ships, its people living the days of its story.
+const game = ({ id, world, story }) => ({
+  world: id ? { ...world, id } : world,
+  settings: { story },
+  story,
+})
 const meadow = fileURLToPath(new URL('../support/meadow.mjs', import.meta.url))
 const seasons = (days) => Array.from({ length: days }, () => ({ rest: 24 }))
 
@@ -43,18 +50,21 @@ function wetNight(sim) {
   assert.fail('No rain fell at night')
 }
 
+const first = game({ world: starter, story: nell })
 const scenes = {
-  starter: { world: starter },
-  'starter-phone': { world: starter, phone: true },
-  'starter-return': { world: starter, steps: route },
-  'starter-loft': { world: starter, region: 'loft', x: 0, y: 0 },
-  grove: { world: template(grove) },
-  'grove-night': { world: template(grove), hour: 21 },
-  shore: { world: template(shore) },
-  'shore-dawn': { world: template(shore), hour: 6 },
-  'shore-rain': { world: template(shore), prepare: rainy },
-  'shore-rain-night': { world: template(shore), prepare: wetNight },
-  summit: { world: template(summit) },
+  starter: first,
+  'starter-phone': { ...first, phone: true },
+  'starter-return': { ...first, steps: route },
+  'starter-loft': { ...first, region: 'loft', x: 0, y: 0 },
+  grove: game(grove),
+  'grove-night': { ...game(grove), hour: 21 },
+  // Everyone at home in bed.
+  'grove-kitchen': { ...game(grove), region: 'kitchen', x: 0, y: 0, hour: 22 },
+  shore: game(shore),
+  'shore-dawn': { ...game(shore), hour: 6 },
+  'shore-rain': { ...game(shore), prepare: rainy },
+  'shore-rain-night': { ...game(shore), prepare: wetNight },
+  summit: game(summit),
   'gallery-coast': { world: gallery('coast'), panorama: true },
   'gallery-forest': { world: gallery('forest'), panorama: true },
   'gallery-dusk': { world: gallery('dusk'), panorama: true, hour: 19 },
@@ -90,6 +100,18 @@ const scenes = {
   'kinds-slope': { world: parade('ground'), hour: 13, panorama: true },
   'kinds-deck': { world: parade('deck'), hour: 13, panorama: true },
   'kinds-small': { world: parade('ground', 'small'), hour: 13, panorama: true },
+  people: { world: people(), hour: 13, panorama: true },
+  'people-night': { world: people(), hour: 21, panorama: true },
+  'people-work': {
+    ...game(market()),
+    prepare: (sim) => setOff(sim, 13),
+    panorama: true,
+  },
+  'people-work-night': {
+    ...game(market()),
+    prepare: (sim) => setOff(sim, 21),
+    panorama: true,
+  },
   'meadow-spring': { world: living.meadow(), settings: living, config: meadow, hour: 16 },
   'meadow-summer': {
     world: living.meadow(),

@@ -3,7 +3,7 @@ import type { PlacedEntity } from '../world/types.ts'
 import { chimneys, shining } from './buildings.ts'
 import type { ArtCache, Canvas } from './cache.ts'
 import { inksOf } from './kinds.ts'
-import { landmark, smoke, variantOf } from './landmarks.ts'
+import { landmark, smoke } from './landmarks.ts'
 import type { Light } from './light.ts'
 import { mountOf } from './mounts.ts'
 import type { Palette } from './palette.ts'
@@ -193,7 +193,7 @@ export function drawDistant(view: Prospect, entity: PlacedEntity, holder?: Place
         Math.round(entity.y) - rows.length,
         entity.dir === -1,
       )
-    } else landmark(brush, palette, entity, 0, false, seed)
+    } else landmark(brush, palette, entity, 0, false, seed, undefined, null, setting.variant(entity))
   }
   const { lit, variant } = entity.state ?? {}
   const id = ['far', entity.id, variant, lit, shade.tone, view.shades.shore.tone].join('/')
@@ -203,7 +203,8 @@ export function drawDistant(view: Prospect, entity: PlacedEntity, holder?: Place
   )
   if (tile) p.ctx.drawImage(tile, x - reach, y - above)
   else paint(p.ctx, x, y)
-  const flue = lit === false || view.picture(entity) ? undefined : chimneys[look(entity, seed)]
+  const flue =
+    lit === false || view.picture(entity) ? undefined : chimneys[setting.variant(entity) ?? entity.kind]
   if (flue) smoke(new Pixels(p.ctx, -x, -y), 0, 0, view.time, flue, { scale, color: tint('#fff4ca') })
   return view.glows(entity).map((light) => ({
     ...light,
@@ -212,8 +213,6 @@ export function drawDistant(view: Prospect, entity: PlacedEntity, holder?: Place
     radius: light.radius * scale,
   }))
 }
-
-const look = (entity: PlacedEntity, seed: number) => variantOf(entity, false, seed) ?? entity.kind
 
 /** Back to front, with anything held painted after what holds it. */
 export function inDepth(entities: PlacedEntity[]) {
