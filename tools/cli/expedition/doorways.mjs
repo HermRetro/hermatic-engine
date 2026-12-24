@@ -1,7 +1,6 @@
-import { defaultRadius, heightAt } from '../../../lib/world/index.js'
+import { defaultRadius } from '../../../lib/world/index.js'
+import { Visibility } from '../../../lib/world/visibility.js'
 
-// Buildings that should stand on something wider than a lone plank.
-const buildings = new Set(['door', 'house', 'tower', 'beacon'])
 // Two prompts closer than their radii plus this margin swap as the player shuffles.
 const elbowRoom = 16
 
@@ -49,61 +48,8 @@ function checkSides(map, id, from, to, report) {
   })
 }
 
-const endsOf = ({ points }) => [points[0], points.at(-1)]
-
-// A deck is held up by the side of its region, by ground or a block it meets,
-// or by another deck that is. Follow joined decks until something bears the weight.
-function grounded(map, deck) {
-  const { id, bounds } = map.regions.get(deck.region)
-  const surfaces = [...map.surfaces.values()].filter((s) => s.region === id)
-  const touches = (surface, [x, y]) => {
-    const [from, to] = endsOf(surface)
-    return x >= from[0] && x <= to[0] && Math.abs(heightAt(surface, x) - y) <= 1
-  }
-  const queue = [deck]
-  const seen = new Set(queue)
-  for (const current of queue) {
-    const ends = endsOf(current)
-    const [[left], [right]] = ends
-    if (left <= bounds.left || right >= bounds.right) return true
-    for (const { kind, bounds: block } of map.volumesIn(id, { ...bounds, left, right }))
-      if (kind === 'solid' && bears(current, block)) return true
-    for (const other of surfaces) {
-      if (seen.has(other)) continue
-      const joined =
-        ends.some((point) => touches(other, point)) ||
-        endsOf(other).some((point) => touches(current, point))
-      if (!joined) continue
-      if (!other.style || other.style === 'ground') return true
-      seen.add(other)
-      queue.push(other)
-    }
-  }
-  return false
-}
-
-// A block bears a deck that lies on its top or runs into its side.
-function bears(deck, block) {
-  const [[left], [right]] = endsOf(deck)
-  const x = Math.max(left, block.left)
-  if (x > Math.min(right, block.right)) return false
-  const y = heightAt(deck, x)
-  return y >= block.top - 1 && y <= block.bottom
-}
-
-function checkFooting(map, linked, report) {
-  for (const e of linked) {
-    const surface = map.surfaces.get(e.surface)
-    if (!buildings.has(e.kind) || surface.style !== 'deck' || grounded(map, surface)) continue
-    report('floating-doorway', {
-      id: e.id,
-      surface: surface.id,
-      message: `${where(e)} is a linked ${e.kind} on the deck "${surface.id}", which nothing holds up. Stand it on ground, or join the deck to land or rest it on a solid block.`,
-    })
-  }
-}
-
 function checkCrowding(map, linked, report) {
+  const visibility = new Visibility(map.entities)
   const byRegion = new Map()
   for (const e of linked) {
     if (!map.connections(e.id).length) continue
@@ -118,7 +64,7 @@ function checkCrowding(map, linked, report) {
         if (b.x - a.x >= room) break
         const apart =
           (a.when === 'day' && b.when === 'night') || (a.when === 'night' && b.when === 'day')
-        if (apart || Math.abs(a.y - b.y) > 48) continue
+        if (apart || !visibility.together(a, b) || Math.abs(a.y - b.y) > 48) continue
         const to = (e) => map.connections(e.id)[0]
         report('crowded-doorways', {
           id: a.id,
@@ -128,6 +74,38 @@ function checkCrowding(map, linked, report) {
       }
     }
   }
+}
+
+const ladder = /\bladders?\b/i
+// Places where people really do climb.
+const climbed =
+  /\b(tree\w*|ship\w*|boats?|masts?|hatch|silos?|barns?|haylofts?|mines?|(mine)?shafts?|wells?)\d*\b/i
+
+// IDs such as "loft-ladder" and "ladder_2" name one too.
+const words = (...names) =>
+  names
+    .filter(Boolean)
+    .join(' ')
+    .replace(/[-_]|(?<=[a-z])(?=[A-Z])/g, ' ')
+
+function checkLadders(map, report) {
+  const climbs = map.world.links.filter(({ id, from, to }) => {
+    const ends = [map.entities.get(from), map.entities.get(to)]
+    const named = words(id, ...ends.flatMap((e) => [e.id, e.kind, e.label]))
+    const places = words(...ends.flatMap((e) => [e.region, map.regions.get(e.region).name, e.surface]))
+    return ladder.test(named) && !climbed.test(named + ' ' + places)
+  })
+  if (climbs.length < 2 || climbs.length * 2 <= map.world.links.length) return
+  const ids = climbs.map(({ id }) => id)
+  report('ladder-first', {
+    links: ids.slice(0, 8),
+    message: `${climbs.length} of ${map.world.links.length} links are ladders: ${ids
+      .slice(0, 8)
+      .map((id) => `"${id}"`)
+      .join(
+        ', ',
+      )}. Join most places with stairs, a door, steps or a slope, and keep ladders for a treehouse, a ship, a barn loft or a shaft.`,
+  })
 }
 
 /** Heuristics for doorways that lead somewhere a player would not expect. */
@@ -141,6 +119,6 @@ export function checkDoorways(map, report) {
     checkReturn(map, id, a, b, report)
     if (bidirectional) checkReturn(map, id, b, a, report)
   }
-  checkFooting(map, linked, report)
   checkCrowding(map, linked, report)
+  checkLadders(map, report)
 }

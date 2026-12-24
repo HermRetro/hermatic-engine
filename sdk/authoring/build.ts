@@ -1,13 +1,15 @@
+import { inksOf } from '../art/kinds.ts'
 import { drawBase, placeArt } from '../art/placement.ts'
 import type { Palette } from '../art/palette.ts'
 import { frameAt } from '../art/pixels.ts'
 import type { RendererOptions } from '../art/index.ts'
-import { during } from '../simulation/environment.ts'
+import { meets, type Condition } from '../simulation/conditions.ts'
 import type { Behavior, Effect, SimulationOptions, StoryStart } from '../simulation/types.ts'
 import { createStory } from '../story/index.ts'
 import type { StoryBlock, StoryDefinition } from '../story/types.ts'
 import type { EcologyOptions } from '../ecology/types.ts'
-import type { World } from '../world/types.ts'
+import { authored } from '../world/traits.ts'
+import type { EntityState, World } from '../world/types.ts'
 
 export interface PixelSprite {
   colors: Record<string, string>
@@ -35,6 +37,32 @@ export interface DialogueLine {
   reason?: string
 }
 
+export interface StateEntry {
+  when: Condition
+  set: EntityState
+}
+
+/** How the art is held. The entity's prompt and collision stay on its surface. */
+export interface Mount {
+  /** Fixed to a wall, hung from something above or resting on something below. */
+  as: 'wall' | 'hang' | 'stand'
+  /** Pixels between the surface and the foot of the art, 0–160. */
+  lift: number
+  /** Below 1 the entity is scenery at that parallax and offers no action. */
+  depth?: number
+  /** The entity that holds it. */
+  on?: string
+}
+
+export type HeroPose = 'idle' | 'run' | 'jump' | 'fall' | 'land' | 'reach' | 'swim'
+
+export interface HeroArt {
+  /** A missing pose shows `idle`. */
+  sprites: { idle: PixelSprite } & Partial<Record<HeroPose, PixelSprite>>
+  /** The color of the one pixel outline, or false for none. */
+  outline?: string | false
+}
+
 export interface AuthoredData {
   palette?: Partial<Palette>
   sprite?: PixelSprite
@@ -42,13 +70,18 @@ export interface AuthoredData {
   dialogue?: DialogueLine[]
   /** Story commands this entity offers. The first one the story allows becomes the prompt. */
   story?: StoryStart[]
+  /** What the entity looks like and says. The first one that holds wins. */
+  states?: StateEntry[]
+  mount?: Mount
+  /** The player's art, on the spawn entity. */
+  hero?: HeroArt
 }
 
 type Artist = NonNullable<RendererOptions['artists']>[string]
 
-function sprite({ colors, frames, ticks = 12 }: PixelSprite): Artist {
-  const keys = Object.entries(colors)
-  const ink: Record<string, string> = Object.create(null)
+function sprite(art: PixelSprite): Artist {
+  const { frames, ticks = 12 } = art
+  let inks: Record<string, string>
   let last: Palette | undefined
   const paint: Artist = (
     { pixels, sim, palette, time },
@@ -57,35 +90,32 @@ function sprite({ colors, frames, ticks = 12 }: PixelSprite): Artist {
   ) => {
     const { x, y, dir } = entity
     if (last !== palette) {
-      for (const [key, color] of keys)
-        ink[key] = color.startsWith('#') ? color : palette[color as keyof Palette]
+      inks = inksOf(art, palette)
       last = palette
     }
     const rows = frameAt(frames, time === 0 ? 0 : sim.tick, ticks)
     if (plan) drawBase(pixels, palette, plan)
     const base = plan?.level ?? y
-    pixels.sprite(rows, ink, x - Math.floor(rows[0].length / 2), base - rows.length, dir === -1)
+    pixels.sprite(rows, inks, x - Math.floor(rows[0].length / 2), base - rows.length, dir === -1)
   }
   paint.footingFrames = frames
   return paint
 }
 
 function glow({ color, radius, height = 0, flicker, embers }: Glow): Artist {
-  return (frame, entity, plan) =>
+  return (frame, entity, plan) => {
+    if (entity.state?.lit === false) return
     frame.light({ x: entity.x, y: (plan?.level ?? entity.y) - height, radius, color, flicker, embers })
+  }
 }
 
 function dialogue(lines: Map<string, DialogueLine[]>): Behavior {
   return ({ entity, environment: { hour }, flags, inventory }) => {
     const choices = lines.get(entity.id)
     if (!choices) return undefined
-    for (const line of choices) {
-      if (line.hours && !during(line.hours, hour)) continue
-      if (line.flags?.some((key) => !flags.has(key)) || line.items?.some((key) => !inventory.has(key)))
-        continue
-      return { label: line.label, reason: line.reason, grants: line.grants, items: line.gives }
-    }
-    return null
+    const line = choices.find((line) => meets(line, { flags, items: inventory, hour }))
+    if (!line) return null
+    return { label: line.label, reason: line.reason, grants: line.grants, items: line.gives }
   }
 }
 
@@ -121,8 +151,9 @@ export function buildAuthoredOptions(world: World) {
   const talk = dialogue(lines)
   const offers = new Map<string, StoryStart[]>()
   const tell = storied(offers)
-  for (const { id, data } of world.entities) {
-    const entry = data?.hermatic as AuthoredData | undefined
+  for (const entity of world.entities) {
+    const { id } = entity
+    const entry = authored(entity)
     if (!entry) continue
     if (entry.palette) art.palette = entry.palette
     if (entry.sprite) (art.entityArtists ??= Object.create(null))[id] = sprite(entry.sprite)
@@ -152,14 +183,13 @@ export function projectOptions(
   const { art, simulation } = buildAuthoredOptions(world)
   if (project.story) {
     const story = createStory(project.story)
-    for (const { id, data } of world.entities)
-      for (const command of (data?.hermatic as AuthoredData | undefined)?.story ?? [])
+    for (const entity of world.entities)
+      for (const command of authored(entity)?.story ?? [])
         if (story.label(command) === null)
-          throw Error(id + ' offers the unknown story ' + command.type + ' ' + command.id)
+          throw Error(entity.id + ' offers the unknown story ' + command.type + ' ' + command.id)
     simulation.story = project.story
   }
   if (project.ecology) simulation.ecology = project.ecology
-  if (!project.art && !project.simulation) return { art, simulation }
   return {
     art: {
       ...art,

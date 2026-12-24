@@ -278,3 +278,23 @@ test('Analysis flags near-vertical walkable segments until a slope limit is set'
   assert.deepEqual(steep({ movement: { maxSlope: 1 } }), [])
   assert.equal(analyze(map).counts['steep-segment'], undefined)
 })
+
+test('A journey waits for a prompt that a state brings at night', () => {
+  const world = structuredClone(starter)
+  const states = [{ when: { night: false }, set: { hidden: true } }]
+  world.entities.push(
+    { id: 'post', surface: 'shore', x: 200, kind: 'fence', data: { hermatic: { states } } },
+    {
+      id: 'moth',
+      surface: 'shore',
+      x: 200,
+      kind: 'lantern',
+      label: 'Watch the moth',
+      grants: ['moth'],
+      data: { hermatic: { mount: { as: 'stand', lift: 12, on: 'post' } } },
+    },
+  )
+  const result = journey(compileWorld(world), {}, { target: 'moth' })
+  assert.equal(result.found, true)
+  assert.ok(result.routes.items[0].steps.some((step) => step.waitHours || step.input?.rest || step.rest))
+})

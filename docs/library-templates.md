@@ -9,9 +9,11 @@ node tools/cli/main.mjs library context lantern-walk
 
 | Starter           | First quest                                                          | What the sample route checks                                                          |
 | ----------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `shore` (default) | Find a lens on Gull Spit, light the beacon and ring the harbor bell. | Two locks, a return trip through the tower and a saved victory flag.                  |
+| `shore` (default) | Find a lens on Gull Spit, light the beacon and ring the harbor bell. | Two locks, a return trip up and down the tower stairs and a saved victory flag.       |
 | `grove`           | Borrow a jar, cross the brook and return a firefly to the keeper.    | A dialogue reward, a pickup that requires the jar and a conversation after reloading. |
-| `summit`          | Jump the ravine, raise a flag and return through the tunnel.         | A checkpoint, a held jump with movement input and a safe return to camp.              |
+| `summit`          | Jump the ravine, light the summit fire and walk home through a mine. | A checkpoint, a held jump with movement input and two cave mouths joined by a tunnel. |
+
+Each starter shows the pieces a natural place is built from, so copy from it. The ground was made with [`shape`](cli.md#shaping-the-ground). Lanterns hang from the eaves, a beam or a branch, or are fixed to a wall clear of its windows. A tower door leads to a stair, a cottage door to a kitchen with the woods in its windows, and a cave mouth into the hill. Something the player repairs stays changed: the lighthouse, the keeper's lantern or the summit fire is dark until its flag is granted, through `states` in the entity's [authored data](authoring.md).
 
 Each game owns its copy of `world.json` and `route.json`. In the game directory, use `npm run dev` to play or `npm run edit` to change the world. Run `npm test` to validate the map strictly and replay the [route](cli.md#route-format). Keep a check for the final reward when extending a quest.
 

@@ -140,6 +140,8 @@ export interface Simulation {
     sample(bounds: Bounds, region?: string): EcologyFrame
   }
   actors(bounds: Bounds, region?: string): PlacedEntity[]
+  /** Entities with a mount `depth` below 1 that a view with these sides shows in the distance. */
+  scenery(bounds: Bounds, region?: string): PlacedEntity[]
   action(): Action | null
   step(input: Input): Action | null
   setHour(hour: number): void

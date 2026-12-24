@@ -160,6 +160,7 @@ An entity offers commands through `data.hermatic.story` in [authored data](autho
 - A command blocked by a missing item, a relationship score, the hour or the weather shows a locked prompt with the reason, such as `Requires 2 board`. A command blocked by progress, such as a flag or a quest stage, is skipped. An entity with nothing to offer has no prompt.
 - Using a `talk` prompt opens the conversation. The player stands still until it ends, while time keeps passing. The villager who is speaking stands still until the conversation ends. The shell shows the speaker's `name`, the line and its replies. A reply the story blocks is shown but cannot be chosen. A line without open replies gets a Continue button.
 - Story flags and items the player holds also count as [simulation](simulation.md) flags, and held items as inventory. A door with `"requires": ["open"]` opens when the story sets `open`, and closes again if the story clears it. Use different names for story flags and for the world's own `grants`.
+- Story flags, held items and restored locations also drive entity [states](authoring.md#states). A stall can light its lamps with `{ "when": { "restored": ["stall"] }, "set": { "lit": true } }`.
 - The entity's own `requires`, `when`, `grants` and links still apply, so a door can also offer a story action that acts as its key.
 - The world's rewards do not reach the story. Count a supply the story needs with a story action on the entity that hands it out.
 

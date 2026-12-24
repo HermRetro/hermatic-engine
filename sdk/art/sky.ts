@@ -23,11 +23,7 @@ const hours = [
     .split(' ')
     .map((hex) => parseInt(hex, 16)),
 }))
-// Rain and snow close the sky over in grey by day and in ink by night.
-const overcast = [0x3b4560, 0x46506b, 0x525c76, 0x5f6981, 0x6c768c, 0x7a8496, 0x8892a0, 0x98a1ab]
-const overcastNight = [0x0b1024, 0x0f152c, 0x141b34, 0x1a223d, 0x212a46, 0x29334f, 0x323c58, 0x3b4561]
-
-const rgb = (hex: string) => parseInt(hex.slice(1, 7), 16)
+export const rgb = (hex: string) => parseInt(hex.slice(1, 7), 16)
 export const hex = (color: number) => '#' + color.toString(16).padStart(6, '0')
 
 export function mix(a: number, b: number, t: number) {
@@ -65,12 +61,10 @@ export function skyColors(c: Palette, { hour, night, storm }: Weather, own: Part
     const chosen = (own.sky ? 1 - low : 0) + (own.haze ? low : 0)
     const tint = 0.1 + (0.22 + 0.43 * chosen) * (1 - night)
     const band = mix(mix(color, to[i], u), mix(top, bottom, low), tint)
+    // Rain and snow close the sky over in grey by day and in ink by night.
+    const cloud = mix(mix(0x3b4560, 0x98a1ab, low), mix(0x0b1024, 0x3b4561, low), night)
     // Night rain keeps its navy bands. By day cloud takes most of the color.
-    return mix(
-      band,
-      mix(overcast[i], overcastNight[i], night),
-      storm * (0.85 - 0.5 * Math.min(1, 2 * night)),
-    )
+    return mix(band, cloud, storm * (0.85 - 0.5 * Math.min(1, 2 * night)))
   })
 }
 
@@ -104,6 +98,10 @@ export function airOf(c: Palette, environment: Environment, storm: number, own?:
   }
 }
 
+/** Perceived brightness, 0 to 255. */
+export const light = (color: number) =>
+  0.3 * (color >> 16) + 0.59 * ((color >> 8) & 255) + 0.11 * (color & 255)
+
 // Water and distant land stand outside the night layer, so they carry their own dark.
 const depths = 0x141d3f
 
@@ -122,18 +120,20 @@ export function hourPalette(c: Palette, { colors, night }: Air): Palette {
 const duskInks = [0x141a38, 0x2f3054, 0x5a4a6e, 0x93637b, 0xe49379]
 const nightInks = [0x0d1430, 0x1b2448, 0x2f3a66, 0x4b5888, 0x8292b8]
 
-/** Distant land after dark: each color moves to the ink of its own brightness, through plum to navy. */
+/** A color after dark. It moves to the ink of its own brightness, through plum to navy. */
+export function nightShade(color: number, night: number) {
+  const dusk = 1 - Math.abs(2 * night - 1)
+  const at = Math.min(3.999, (light(color) / 255) * 4)
+  const inkAt = (i: number) => mix(nightInks[i], duskInks[i], dusk)
+  const ink = mix(inkAt(Math.floor(at)), inkAt(Math.floor(at) + 1), at % 1)
+  return mix(color, ink, 0.88 * Math.min(1, 1.6 * night))
+}
+
+/** Distant land after dark. */
 export function nightfall(c: Palette, night: number): Palette {
   const shaded = { ...c }
-  const dusk = 1 - Math.abs(2 * night - 1)
-  const inks = nightInks.map((ink, i) => mix(ink, duskInks[i], dusk))
-  for (const key of Object.keys(c) as (keyof Palette)[]) {
-    const color = rgb(c[key])
-    const light = 0.3 * (color >> 16) + 0.59 * ((color >> 8) & 255) + 0.11 * (color & 255)
-    const at = Math.min(3.999, (light / 255) * 4)
-    const ink = mix(inks[Math.floor(at)], inks[Math.floor(at) + 1], at % 1)
-    shaded[key] = hex(mix(color, ink, 0.88 * Math.min(1, 1.6 * night)))
-  }
+  for (const key of Object.keys(c) as (keyof Palette)[])
+    shaded[key] = hex(nightShade(rgb(c[key]), night))
   return shaded
 }
 
@@ -247,7 +247,7 @@ export function sky(frame: SkyFrame): Body {
       p.rect('#fff7dc', x, y - 2, 1, 5)
     } else {
       ctx.globalAlpha = stars * 0.6 * Math.max(0, Math.sin(i * 1.3 + time * (1.5 + (i % 3))))
-      p.rect('#fff1ca', x, y)
+      p.rect('#fff2c6', x, y)
     }
   }
   ctx.globalAlpha = 1

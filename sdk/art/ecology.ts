@@ -1,5 +1,6 @@
 import type { Animal, EcologyFrame, Plant, Track } from '../ecology/types.ts'
 import { heightAt, type Bounds, type CompiledWorld } from '../world/index.ts'
+import { poolsIn } from '../world/traits.ts'
 import type { Palette } from './palette.ts'
 import { noise, Pixels } from './pixels.ts'
 
@@ -98,6 +99,8 @@ export function snowcap(
   cover: number,
   seed: number,
 ) {
+  // Snow that falls on water melts, so the bed of a pool stays bare.
+  const pools = poolsIn(map, region, view)
   for (const surface of map.surfacesIn(region, view)) {
     const left = Math.max(view.left, surface.points[0][0])
     const right = Math.min(view.right, surface.points.at(-1)![0])
@@ -107,6 +110,7 @@ export function snowcap(
       if (patch > cover * 2.5) continue
       const depth = 1 + Math.round(cover * 2 + patch)
       const y = Math.round(heightAt(surface, x + 1))
+      if (pools.some(({ bounds: b }) => x >= b.left && x < b.right && y > b.top)) continue
       p.rect('#f3f9ff', x, y - depth + 1, 2, depth)
       p.rect('#c9d8ea', x, y + 1, 2)
     }
@@ -123,6 +127,6 @@ export function snowfall(p: Pixels, frame: EcologyFrame, time: number, seed: num
     const x = (((noise(i, seed + 5) * width + drift + sway) % width) + width) % width
     const y = (noise(i, seed + 77) * height + time * (22 + (i % 3) * 9)) % height
     const size = i % 5 ? 1 : 2
-    p.rect(i % 3 ? '#f6fbff' : '#d5e4f5', x, y, size, size)
+    p.rect(i % 3 ? '#f3f9ff' : '#d5e4f5', x, y, size, size)
   }
 }

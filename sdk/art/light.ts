@@ -21,7 +21,7 @@ export interface Light {
 }
 
 export const lamplight = '#ff9a51'
-export const candle = '#ffd986'
+export const candle = '#ffdd87'
 export const crystal = '#57e6ea'
 
 /** Lights a frame can hold. Further lights are ignored. */
@@ -61,7 +61,7 @@ export class Lamplight {
   // Each size is painted once at full scale. Scaling one tile would let the
   // browser and the native player pick different bands at the edges.
   private tile(p: Pixels, color: string, radius: number) {
-    return this.cache.light(p, color + '/' + radius, 2 * radius, (tile) =>
+    return this.cache.tile(p, color + '/' + radius, 2 * radius, 2 * radius, (tile) =>
       bands(parseInt(color.slice(1, 7), 16), tile),
     )
   }
@@ -139,6 +139,6 @@ function embers(p: Pixels, light: Light, time: number, high: boolean) {
     const sway = Math.sin(time * 2.3 + i * 2.1) * (2 + age * light.radius * 0.12)
     const x = light.x + (noise(i, seed + 2) - 0.5) * light.radius * 0.2 + sway
     const y = light.y - age * light.radius * 0.7
-    p.rect(age < 0.45 ? '#ffdd87' : age < 0.8 ? '#ff9a51' : '#c9533f', x, y)
+    p.rect(age < 0.45 ? candle : age < 0.8 ? '#ff9a51' : '#c9533f', x, y)
   }
 }

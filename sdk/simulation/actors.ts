@@ -1,4 +1,4 @@
-import { rewards } from '../world/traits.ts'
+import { depthOf } from '../world/traits.ts'
 import { defaultRadius, heightAt } from '../world/spatial.ts'
 import type { Bounds, CompiledWorld, PlacedEntity } from '../world/types.ts'
 import { mix } from './environment.ts'
@@ -30,12 +30,12 @@ function patrol(map: CompiledWorld, entity: PlacedEntity, roam: number) {
     if (x > right) break
     if (x > left) vertical = Math.max(vertical, Math.abs(entity.y - y))
   }
-  function sample(tick: number): PlacedEntity {
+  function sample(tick: number, shown: PlacedEntity): PlacedEntity {
     const t = (tick + phase) % (2 * half)
     const dir = t < half ? 1 : -1
     const distance = (right - left) * Math.min(1, (t % half) / travel)
     const x = dir === 1 ? left + distance : right - distance
-    return { ...entity, dir, x, y: heightAt(surface, x) }
+    return { ...shown, dir, x, y: heightAt(surface, x) }
   }
   return { sample, vertical }
 }
@@ -69,12 +69,18 @@ export function readActors(map: CompiledWorld, data: unknown, tick: number) {
 
 export function population(
   map: CompiledWorld,
-  inventory: ReadonlySet<string>,
   pauses: ReadonlyMap<string, number>,
+  look: (entity: PlacedEntity) => PlacedEntity | null,
 ) {
-  const movers = new Map<string, (tick: number) => PlacedEntity>()
+  const movers = new Map<string, (tick: number, shown: PlacedEntity) => PlacedEntity>()
+  const scenery = new Map<string, PlacedEntity[]>()
   const reach = new Map<string, { x: number; y: number }>()
   for (const entity of map.entities.values()) {
+    if (depthOf(entity) < 1) {
+      if (!scenery.has(entity.region)) scenery.set(entity.region, [])
+      scenery.get(entity.region)!.push(entity)
+      continue
+    }
     if (entity.kind !== 'npc' && entity.kind !== 'wildlife') continue
     const roam = entity.data?.roam
     if (typeof roam !== 'number' || !(roam > 0)) continue
@@ -85,6 +91,19 @@ export function population(
     margin.x = Math.max(margin.x, distance)
     margin.y = Math.max(margin.y, vertical)
     reach.set(entity.region, margin)
+  }
+
+  // Scenery slides past more slowly than the path, so a view reaches further into the
+  // distance. An entity right behind the middle of the view stands at its own x.
+  function distant(region: string, { left, right }: Bounds) {
+    const middle = (left + right) / 2
+    const seen: PlacedEntity[] = []
+    for (const entity of scenery.get(region) ?? []) {
+      const offset = Math.abs(entity.x - middle) * depthOf(entity)
+      const shown = offset - (entity.radius ?? defaultRadius) <= right - middle && look(entity)
+      if (shown) seen.push(shown)
+    }
+    return seen
   }
 
   function nearby(region: string, left: number, right: number, tick: number, view?: Bounds) {
@@ -100,11 +119,10 @@ export function population(
     })
     let count = 0
     for (const entity of entities) {
-      if (entity.kind === 'pickup') {
-        const grants = rewards(entity)!
-        if (grants.every((id) => inventory.has(id)) && !map.connections(entity.id).length) continue
-      }
-      const actor = movers.get(entity.id)?.(tick - (pauses.get(entity.id) ?? 0)) ?? entity
+      if (depthOf(entity) < 1) continue
+      const shown = look(entity)
+      if (!shown) continue
+      const actor = movers.get(entity.id)?.(tick - (pauses.get(entity.id) ?? 0), shown) ?? shown
       const radius = actor.radius ?? defaultRadius
       if (actor.x + radius < left || actor.x - radius > right) continue
       if (view && (actor.y + radius < view.top || actor.y - radius > view.bottom)) continue
@@ -113,5 +131,5 @@ export function population(
     entities.length = count
     return entities
   }
-  return { nearby, roams: (id: string) => movers.has(id) }
+  return { nearby, distant, roams: (id: string) => movers.has(id) }
 }

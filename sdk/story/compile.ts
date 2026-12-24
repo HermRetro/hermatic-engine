@@ -103,34 +103,37 @@ export function compile(input: unknown) {
       'hours',
       'weather',
     ])
-    let hours: number[] | undefined
+    let hours: [number, number] | undefined
     if ('hours' in data) {
-      hours = list(data.hours, path + '.hours', (hour, at) => {
+      const range = list(data.hours, path + '.hours', (hour, at) => {
         check(typeof hour === 'number' && hour >= 0 && hour <= 24, at, 'Expected an hour from 0 to 24')
         return hour
       })
       check(
-        hours.length === 2 && hours[0] < 24 && hours[0] !== hours[1],
+        range.length === 2 && range[0] < 24 && range[0] !== range[1],
         path + '.hours',
         'Provide a nonempty [start, end) range',
       )
+      hours = [range[0], range[1]]
     }
     const required = 'flags' in data ? ids(data.flags, path + '.flags', flags) : undefined
     const unless = 'unless' in data ? ids(data.unless, path + '.unless', flags) : undefined
     if (unless)
       for (const flag of unless) check(!required?.has(flag), path + '.unless', 'Also required: ' + flag)
     return {
-      hours,
-      flags: required,
-      unless,
-      weather: 'weather' in data ? text(data.weather, path + '.weather') : undefined,
+      needs: {
+        hours,
+        flags: required,
+        without: unless,
+        weather: 'weather' in data ? [text(data.weather, path + '.weather')] : undefined,
+        restored: 'restored' in data ? ids(data.restored, path + '.restored', restorable) : undefined,
+      },
       items: 'items' in data ? amounts(data.items, path + '.items', items) : undefined,
       relationships:
         'relationships' in data
           ? amounts(data.relationships, path + '.relationships', characters, true)
           : undefined,
       quests: 'quests' in data ? stages(data.quests, path + '.quests', quests) : undefined,
-      restored: 'restored' in data ? ids(data.restored, path + '.restored', restorable) : undefined,
     }
   }
 

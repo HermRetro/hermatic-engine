@@ -1,3 +1,6 @@
+import type { ArtRecipe } from '../atelier/types.ts'
+import type { PixelSprite } from '../authoring/build.ts'
+
 export interface World {
   $schema?: string
   version: 1
@@ -9,7 +12,19 @@ export interface World {
   entities: Entity[]
   links: Link[]
   volumes?: Volume[]
+  /** Art for kinds the engine does not draw, or in place of its own. An entity's sprite still wins. */
+  art?: Record<string, KindArt>
 }
+
+/** Pixels up to 96 by 96, from an atelier recipe or written out. */
+export type Picture =
+  { recipe: ArtRecipe; sprite?: undefined } | { sprite: PixelSprite; recipe?: undefined }
+
+/** `lit` replaces the picture while a state sets `lit`. */
+export type LitPicture = Picture & { lit?: Picture }
+
+/** A state picks one of the `variants` by name. */
+export type KindArt = LitPicture & { variants?: Record<string, LitPicture> }
 
 export interface Bounds {
   left: number
@@ -63,7 +78,21 @@ export interface Link {
   bidirectional?: boolean
 }
 
+/** What a state changes. The entity stays where it is and the ground under it never moves. */
+export interface EntityState {
+  /** Not drawn, lit or offered as an action. */
+  hidden?: boolean
+  /** Whether its lamps, windows or fire burn. */
+  lit?: boolean
+  /** A named look of its kind. */
+  variant?: string
+  /** Replaces the entity's label. */
+  label?: string
+}
+
 export interface PlacedEntity extends Entity {
+  /** The authored state that holds now. */
+  state?: EntityState
   dir?: 1 | -1
   region: string
   y: number

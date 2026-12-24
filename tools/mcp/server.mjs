@@ -33,7 +33,7 @@ async function runTool(id, run, args, options) {
     (id.startsWith('library_adapter_') ||
       ((id.startsWith('game_') ||
         id.startsWith('native_') ||
-        ['world_analyze', 'world_validate'].includes(id)) &&
+        ['world_analyze', 'world_shape', 'world_validate'].includes(id)) &&
         library.resolveGame(args.name).config))
   const expensive =
     withHooks ||

@@ -27,6 +27,11 @@ export const operationSchema = z.discriminatedUnion('op', [
         .optional(),
       seed: z.int().min(0).max(4294967295).optional(),
       spawn: z.string().min(1).optional(),
+      art: z
+        .record(z.string(), z.unknown())
+        .nullable()
+        .optional()
+        .describe('Art by entity kind, replaced as a whole. Null removes it.'),
     }),
   }),
 ])
@@ -51,8 +56,9 @@ export function editWorld(previous, { operations, world }) {
   const draft = structuredClone(previous)
   for (const { collection, op, id, value } of batch.parse(operations)) {
     if (op === 'set') {
-      if (!Object.keys(value).length) throw new ProjectError('Set id, spawn or seed')
+      if (!Object.keys(value).length) throw new ProjectError('Set id, spawn, seed or art')
       Object.assign(draft, value)
+      if (value.art === null) delete draft.art
       continue
     }
     // Volumes are optional, so the first one creates its collection.

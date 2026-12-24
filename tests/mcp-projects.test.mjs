@@ -246,6 +246,19 @@ test('An agent can change identity, spawn and seed, and unset an optional proper
   )
 })
 
+test('Kind art is set and removed as a whole and other fields survive every edit', (t) => {
+  const { store } = fixture(t)
+  const art = { pole: { sprite: { colors: { k: '#29233e' }, frames: [['kk', 'kk']] } } }
+  const set = (value) =>
+    store.apply('isle', { revision: store.read('isle').revision, operations: [{ op: 'set', value }] })
+  assert.deepEqual(set({ art }).world.art, art)
+  const { world } = store.apply('isle', { revision: store.read('isle').revision, operations: [move] })
+  assert.deepEqual(world.art, art)
+  const mounted = (doc) => doc.entities.find((e) => e.id === 'porch').data
+  assert.deepEqual(mounted(world), mounted(starter))
+  assert.ok(!('art' in set({ art: null }).world))
+})
+
 test('The full scale benchmark world fits in one editable project and can be restored', async (t) => {
   const { valleyRing } = await import('../tools/scale.mjs')
   const { store } = fixture(t)

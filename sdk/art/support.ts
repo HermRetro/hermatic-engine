@@ -1,5 +1,5 @@
-import type { AuthoredData } from '../authoring/build.ts'
 import { heightAt } from '../world/spatial.ts'
+import { authored, indoors } from '../world/traits.ts'
 import type { CompiledWorld, PlacedEntity, Surface } from '../world/types.ts'
 import type { Ground } from './footing.ts'
 import type { Sprite } from './pixels.ts'
@@ -80,9 +80,15 @@ export function groundFor(map: CompiledWorld, entity: PlacedEntity): Ground {
   return sample
 }
 
+/** Out of doors, or in any room, or in one kind of room. */
+export type Indoors = boolean | 'cabin' | 'cave'
+
 /** Inclusive base offsets relative to the anchor, excluding eaves, foliage and pennants. */
-export function footprint(kind: string, interior: boolean): Bearing | undefined {
+export function footprint(kind: string, interior: Indoors, variant?: string): Bearing | undefined {
   switch (kind) {
+    case 'pickup':
+    case 'crystal':
+      return [-6, 6]
     case 'house':
     case 'door':
       return interior ? [-13, 12] : [-34, 34]
@@ -98,7 +104,27 @@ export function footprint(kind: string, interior: boolean): Bearing | undefined 
     case 'flower':
       return [0, 1]
     case 'lamp':
-      return [-1, 1]
+      return [-3, 3]
+    case 'tavern':
+      return [-47, 47]
+    case 'stall':
+      return [-30, 30]
+    case 'mooring':
+      return [-4, 4]
+    case 'lantern':
+      return [-5, 5]
+    case 'entrance':
+      switch (variant ?? entranceIn(interior)) {
+        case 'cellar':
+        case 'stairwell':
+          return [-22, 22]
+        case 'stair':
+          return [-24, 24]
+        default:
+          return [-38, 38]
+      }
+    case 'boat':
+      return [-15, 15]
     case 'sign':
       return [-2, 2]
     case 'rock':
@@ -110,14 +136,15 @@ export function footprint(kind: string, interior: boolean): Bearing | undefined 
     case 'windmill':
       return [-16, 15]
     case 'well':
-    case 'statue':
       return [-14, 14]
+    case 'statue':
+      return [-13, 13]
     case 'ruin':
       return [-30, 36]
     case 'tent':
-      return [-25, 26]
+      return [-25, 25]
     case 'cactus':
-      return [-4, 4]
+      return [-4, 3]
     case 'mushroom':
       return [-5, 6]
     case 'campfire':
@@ -129,14 +156,16 @@ export function footprint(kind: string, interior: boolean): Bearing | undefined 
   }
 }
 
-const ungrounded = new Set(['pickup', 'crystal', 'spawn', 'habitat', 'npc', 'wildlife', 'boat'])
+/** The usual way in: a mouth in a hillside or a cave, and a flight of stairs in a room. */
+export const entranceIn = (interior: Indoors) =>
+  interior && interior !== 'cave' ? 'stairwell' : 'hillside'
 
-function spriteOf(entity: PlacedEntity) {
-  return (entity.data?.hermatic as AuthoredData | undefined)?.sprite
-}
+const ungrounded = new Set(['spawn', 'habitat', 'npc', 'wildlife'])
+
+const spriteOf = (entity: PlacedEntity) => authored(entity)?.sprite
 
 /** Load-bearing runs. Supply one sprite frame when painting, or omit it to inspect all frames. */
-export function bearings(entity: PlacedEntity, interior: boolean, rows?: Sprite): Bearing[] {
+export function bearings(entity: PlacedEntity, interior: Indoors, rows?: Sprite): Bearing[] {
   if (ungrounded.has(entity.kind)) return []
   const frames = rows ? [rows] : spriteOf(entity)?.frames
   if (!frames) {
@@ -145,7 +174,7 @@ export function bearings(entity: PlacedEntity, interior: boolean, rows?: Sprite)
         [-40, -37],
         [40, 43],
       ]
-    const base = footprint(entity.kind, interior)
+    const base = footprint(entity.kind, interior, entity.state?.variant)
     return base ? [base] : []
   }
   return spriteBearings(entity, frames)
@@ -171,7 +200,7 @@ export function spriteBearings(entity: PlacedEntity, frames: readonly Sprite[]):
 /** Pixel counts at the authored position. No mutation of the world or simulation. */
 export function inspectSupport(map: CompiledWorld, entity: PlacedEntity) {
   if (ungrounded.has(entity.kind)) return
-  const runs = bearings(entity, map.regions.get(entity.region)!.kind === 'interior')
+  const runs = bearings(entity, indoors(map.regions.get(entity.region)!))
   let padding = 0
   for (const frame of spriteOf(entity)?.frames ?? []) {
     let i = frame.length - 1

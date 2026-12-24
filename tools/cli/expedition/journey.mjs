@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import { createSimulation, HZ } from '../../../lib/simulation/index.js'
+import { holdersOf, statesOf } from '../../../lib/world/traits.js'
 import { ProjectError } from '../../problem.mjs'
 import { answer, runScenario } from '../scenario.mjs'
 import { interactive, limit, sample } from './shared.mjs'
@@ -53,6 +54,17 @@ function approach(sim, entity, drive) {
   return false
 }
 
+// Whether the hour or the weather can bring up a prompt that is not there yet.
+function timed(map, entity) {
+  return (
+    entity.when ||
+    entity.data?.hermatic?.dialogue?.some((line) => line.hours) ||
+    [entity, ...holdersOf(map.entities, entity)].some((e) =>
+      statesOf(e)?.some(({ when }) => when.hours || when.night !== undefined || when.weather),
+    )
+  )
+}
+
 function attempt(map, options, state, entity, budget) {
   const steps = [...state.steps]
   let sim
@@ -83,8 +95,7 @@ function attempt(map, options, state, entity, budget) {
     let action = sim.action()
     if (use) {
       // Rest advances the production clock without setting an hour or granting flags.
-      const timed = entity.when || entity.data?.hermatic?.dialogue?.some((line) => line.hours)
-      if (timed && !entity.requires?.some((flag) => !sim.flags.has(flag))) {
+      if (timed(map, entity) && !entity.requires?.some((flag) => !sim.flags.has(flag))) {
         for (let i = 0; i < 24 && (action?.id !== entity.id || action.locked); i++) {
           advance({ rest: 1 }, { waitHours: 1 })
           action = sim.action()

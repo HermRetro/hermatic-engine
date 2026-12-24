@@ -5,33 +5,12 @@ import {
   inspectSupports,
   inspectWater,
 } from '../../../engine/core/diagnostics.js'
-import { bearings, footprint, groundFor } from '../../../lib/art/support.js'
+import { groundFor } from '../../../lib/art/support.js'
+import { depthOf } from '../../../lib/world/traits.js'
 import { ProjectError } from '../../problem.mjs'
 import { sample } from './shared.mjs'
 
-// Only describe the built-in art. An outdoor door includes a house, and a
-// missing corner of that house need not imply a gap under its doorway.
-export function missingContacts(map, entity) {
-  if (entity.data?.hermatic?.sprite) return []
-  const ground = groundFor(map, entity)
-  const x = Math.round(entity.x)
-  const contacts = []
-  function check(part, [start, end]) {
-    const columns = []
-    for (let at = x + start; at <= x + end; at++) if (ground(at) === undefined) columns.push(at)
-    if (columns.length) contacts.push({ part, columns })
-  }
-  if (entity.kind === 'bridge') {
-    const [left, right] = bearings(entity, false)
-    check('left-post', left)
-    check('right-post', right)
-  } else if (['house', 'door', 'beacon', 'tower'].includes(entity.kind)) {
-    check('doorway', footprint('door', true))
-  }
-  return contacts
-}
-
-const defaults = { width: 480, kinds: ['house', 'door', 'tower', 'beacon', 'npc'] }
+const defaults = { width: 480, kinds: ['house', 'door', 'tavern', 'tower', 'beacon', 'npc'] }
 
 function fields(value, keys, label) {
   if (
@@ -79,7 +58,9 @@ export function checkDesign(map, checks = {}, report) {
     if (remaining < 0) throw new DiagnosticInputError('Use at most 4096 support points in total')
     return inspectSupports(entry, groundFor(map, entity))
   })
-  const peaks = checked('density', () => inspectDensity(map.entities.values(), { width, kinds }))
+  // Scenery in the distance crowds nobody.
+  const near = [...map.entities.values()].filter((e) => depthOf(e) === 1)
+  const peaks = checked('density', () => inspectDensity(near, { width, kinds }))
   if (max !== undefined)
     for (const peak of peaks)
       if (peak.count > max) report('crowded-surface', { ...peak, max, width }, 'authored')

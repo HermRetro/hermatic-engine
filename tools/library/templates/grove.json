@@ -15,7 +15,13 @@
         "kind": "outdoor",
         "theme": "forest",
         "backdrop": "woods",
-        "bounds": { "left": 0, "top": -60, "right": 910, "bottom": 270 }
+        "bounds": { "left": 0, "top": -60, "right": 980, "bottom": 270 }
+      },
+      {
+        "id": "kitchen",
+        "name": "The Keeper’s Kitchen",
+        "kind": "interior",
+        "bounds": { "left": 0, "top": 0, "right": 480, "bottom": 270 }
       }
     ],
     "surfaces": [
@@ -24,9 +30,15 @@
         "region": "grove",
         "points": [
           [0, 176],
-          [200, 176],
-          [318, 198],
-          [380, 198]
+          [36, 176],
+          [116, 176],
+          [136, 176],
+          [160, 173],
+          [188, 173],
+          [276, 182],
+          [316, 188],
+          [384, 190],
+          [430, 196]
         ]
       },
       {
@@ -34,28 +46,69 @@
         "region": "grove",
         "style": "deck",
         "points": [
-          [380, 198],
-          [530, 198]
+          [430, 196],
+          [570, 196]
+        ]
+      },
+      {
+        "id": "brook",
+        "region": "grove",
+        "points": [
+          [430, 196],
+          [456, 232],
+          [540, 234],
+          [570, 196]
         ]
       },
       {
         "id": "bank",
         "region": "grove",
         "points": [
-          [530, 198],
-          [664, 163],
-          [740, 163],
-          [910, 206]
+          [570, 196],
+          [594, 198],
+          [622, 198],
+          [650, 201],
+          [730, 201],
+          [822, 209],
+          [846, 209],
+          [866, 207],
+          [906, 200],
+          [934, 193],
+          [942, 193],
+          [966, 199],
+          [980, 200]
+        ]
+      },
+      {
+        "id": "flagstones",
+        "region": "kitchen",
+        "points": [
+          [0, 200],
+          [480, 200]
         ]
       }
     ],
     "entities": [
       { "id": "path", "surface": "clearing", "x": 155, "kind": "spawn" },
-      { "id": "cottage", "surface": "clearing", "x": 76, "kind": "house" },
+      {
+        "id": "cottage",
+        "surface": "clearing",
+        "x": 76,
+        "kind": "house",
+        "label": "Go in",
+        "data": { "hermatic": { "states": [{ "when": {}, "set": { "variant": "cottage" } }] } }
+      },
+      {
+        "id": "porch",
+        "surface": "clearing",
+        "x": 114,
+        "kind": "lantern",
+        "data": { "hermatic": { "mount": { "as": "hang", "lift": 15, "on": "cottage" } } }
+      },
       {
         "id": "keeper",
         "surface": "clearing",
-        "x": 225,
+        "x": 235,
         "kind": "npc",
         "data": {
           "hermatic": {
@@ -68,14 +121,26 @@
           }
         }
       },
-      { "id": "lantern", "surface": "clearing", "x": 260, "kind": "lamp" },
-      { "id": "alder", "surface": "clearing", "x": 333, "kind": "tree" },
-      { "id": "clover", "surface": "bank", "x": 567, "kind": "flower" },
-      { "id": "fir", "surface": "bank", "x": 625, "kind": "tree" },
+      { "id": "alder", "surface": "clearing", "x": 320, "kind": "tree" },
+      {
+        "id": "lantern",
+        "surface": "clearing",
+        "x": 296,
+        "kind": "lantern",
+        "data": {
+          "hermatic": {
+            "mount": { "as": "hang", "lift": 22, "on": "alder" },
+            "states": [{ "when": { "without": ["lantern-lit"] }, "set": { "lit": false } }]
+          }
+        }
+      },
+      { "id": "stump", "surface": "clearing", "x": 385, "kind": "mushroom" },
+      { "id": "clover", "surface": "bank", "x": 606, "kind": "flower" },
+      { "id": "fir", "surface": "bank", "x": 660, "kind": "tree" },
       {
         "id": "firefly",
         "surface": "bank",
-        "x": 707,
+        "x": 747,
         "kind": "pickup",
         "label": "Catch firefly",
         "requires": ["jar"],
@@ -133,10 +198,28 @@
           }
         }
       },
-      { "id": "hare", "surface": "bank", "x": 782, "kind": "wildlife", "data": { "roam": 55 } },
-      { "id": "oak", "surface": "bank", "x": 865, "kind": "tree" }
+      { "id": "hare", "surface": "bank", "x": 826, "kind": "wildlife", "data": { "roam": 45 } },
+      { "id": "oak", "surface": "bank", "x": 920, "kind": "tree" },
+      { "id": "door", "surface": "flagstones", "x": 120, "kind": "door", "label": "Go out" },
+      {
+        "id": "kitchen-light",
+        "surface": "flagstones",
+        "x": 300,
+        "kind": "lantern",
+        "data": { "hermatic": { "mount": { "as": "hang", "lift": 56 } } }
+      },
+      { "id": "flour", "surface": "flagstones", "x": 360, "kind": "barrel" },
+      { "id": "blanket-box", "surface": "flagstones", "x": 410, "kind": "chest" }
     ],
-    "links": []
+    "links": [{ "id": "cottage-door", "from": "cottage", "to": "door", "bidirectional": true }],
+    "volumes": [
+      {
+        "id": "stream",
+        "region": "grove",
+        "kind": "water",
+        "bounds": { "left": 440, "top": 212, "right": 562, "bottom": 236 }
+      }
+    ]
   },
   "route": [
     { "walk": "firefly" },

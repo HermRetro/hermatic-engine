@@ -1,13 +1,18 @@
-import { inspectSupport } from '../../../lib/art/support.js'
 import { defaultRadius } from '../../../lib/world/index.js'
 import { potentialRewards, rewards } from '../../../lib/world/traits.js'
 import { terrainStamp } from '../../../lib/simulation/save.js'
 import { validateProject } from '../validate.mjs'
-import { checkDesign, missingContacts } from './checks.mjs'
+import { checkDesign } from './checks.mjs'
 import { checkDoorways } from './doorways.mjs'
 import { interactive, limit, sample } from './shared.mjs'
+import { checkSupports, reach } from './supports.mjs'
 
 function checkPlatforms(map, seams, report) {
+  // A pier ends over water on purpose.
+  const pier = (region, [x, y]) =>
+    map
+      .volumesIn(region, { left: x, right: x, top: y, bottom: y + reach })
+      .some(({ kind }) => kind === 'water')
   // Only inspect bearings. Space below a deck is deliberately playable.
   for (const { id, region, points, style } of map.surfaces.values()) {
     if (style !== 'deck' && style !== 'stone') continue
@@ -15,9 +20,10 @@ function checkPlatforms(map, seams, report) {
     const left = points[0]
     const right = points.at(-1)
     const ends = []
-    if (left[0] > bounds.left && !seams.get(JSON.stringify([region, left]))[1].length) ends.push('left')
-    if (right[0] < bounds.right && !seams.get(JSON.stringify([region, right]))[0].length)
-      ends.push('right')
+    const open = (end, side) =>
+      !seams.get(JSON.stringify([region, end]))[side].length && !pier(region, end)
+    if (left[0] > bounds.left && open(left, 1)) ends.push('left')
+    if (right[0] < bounds.right && open(right, 0)) ends.push('right')
     if (ends.length) report('open-platform-end', { id, region, ends })
   }
 }
@@ -176,21 +182,6 @@ function checkContent(map, options, gap, report) {
   const endpoints = new Set(map.world.links.map((link) => link.to))
   let interactions = 0
   for (const e of map.entities.values()) {
-    const support = inspectSupport(map, e)
-    if (support) {
-      const { id, surface } = e
-      if (support.unsupported) {
-        const contacts = missingContacts(map, e)
-        report('unsupported-footprint', {
-          id,
-          surface,
-          ...support,
-          ...(contacts.length && { contacts }),
-        })
-      }
-      if (support.cut > 16 || support.fill > 16) report('steep-footprint', { id, surface, ...support })
-      if (support.padding) report('sprite-padding', { id, surface, padding: support.padding })
-    }
     if (interactive(map, options, e)) {
       interactions++
       if (!actions.has(e.surface)) actions.set(e.surface, [])
@@ -238,7 +229,8 @@ export function analyze(map, options = {}, { baseline, gap = 480, checks, art } 
   }
   if (baseline) checkSaves(map, baseline, report)
   const { story, ecology } = options
-  for (const { code, path, message } of validateProject(map.world, { art, story, ecology })) {
+  const hooks = { art, story, ecology, ...(options.climate && { simulation: options }) }
+  for (const { code, path, message } of validateProject(map.world, hooks)) {
     const match = /^\$\.(entities|surfaces|regions|links)\[(\d+)\]/.exec(path)
     const id = match && map.world[match[1]][match[2]].id
     report(code, { id, path, message }, 'validator')
@@ -246,6 +238,7 @@ export function analyze(map, options = {}, { baseline, gap = 480, checks, art } 
   const density = checkDesign(map, checks, report)
   checkLinks(map, report)
   checkDoorways(map, report)
+  checkSupports(map, report)
   const { interactions, gaps } = checkContent(map, options, gap, report)
   checkDialogue(map, report)
   return {

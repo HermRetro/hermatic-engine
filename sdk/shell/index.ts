@@ -1,5 +1,5 @@
 import type { RendererOptions } from '../art/index.ts'
-import { projectOptions } from '../authoring/index.ts'
+import { projectOptions } from '../authoring/build.ts'
 import { play, type GamepadOptions } from '../player/index.ts'
 import {
   createSimulation,

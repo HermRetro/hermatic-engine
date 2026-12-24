@@ -1,7 +1,8 @@
 import { mix } from '../simulation/environment.ts'
 import type { Simulation } from '../simulation/types.ts'
 import { defaultRadius, heightAt } from '../world/spatial.ts'
-import type { Bounds, CompiledWorld } from '../world/types.ts'
+import { depthOf } from '../world/traits.ts'
+import type { Bounds, CompiledWorld, PlacedEntity } from '../world/types.ts'
 import { createClimate, seasonAt, seasons } from './climate.ts'
 import { stage, trip, visible, wildlife, type Site } from './life.ts'
 import type {
@@ -43,6 +44,7 @@ function populate(map: CompiledWorld, options: EcologyOptions) {
     register(id, !!degraded)
     const anchor = map.entities.get(id)
     check(anchor && (degraded === undefined || typeof degraded === 'boolean'), 'habitat: ' + id)
+    check(depthOf(anchor) === 1, 'habitat in the distance: ' + id)
     const surface = map.surfaces.get(anchor.surface)!
     const radius = anchor.radius ?? defaultRadius
     const left = Math.max(surface.points[0][0], anchor.x - radius)
@@ -105,7 +107,12 @@ function populate(map: CompiledWorld, options: EcologyOptions) {
   return { sites, mutable, ids }
 }
 
-export function createEcology(map: CompiledWorld, options: EcologyOptions = {}): Ecology {
+/** `present` tells whether a habitat's anchor is there now. One that is not offers and shows nothing. */
+export function createEcology(
+  map: CompiledWorld,
+  options: EcologyOptions = {},
+  present: (anchor: PlacedEntity) => boolean = () => true,
+): Ecology {
   const { seed, id: world } = map.world
   const climate = createClimate(seed, options)
   const seasonDays = options.seasonDays ?? 7
@@ -119,9 +126,10 @@ export function createEcology(map: CompiledWorld, options: EcologyOptions = {}):
     const frame: EcologyFrame = { climate: sky, habitats: [], flora: [], fauna: [], tracks: [] }
     // A steep path can carry a resident well above or below the anchor's radius.
     const strip = { ...bounds, top: -Infinity, bottom: Infinity }
-    for (const { id, surface, x, y } of map.entitiesIn(region, strip)) {
+    for (const anchor of map.entitiesIn(region, strip)) {
+      const { id, surface, x, y } = anchor
       const site = sites.get(id)
-      if (!site || site.left > bounds.right || site.right < bounds.left) continue
+      if (!site || site.left > bounds.right || site.right < bounds.left || !present(anchor)) continue
       const { left, right, water } = site
       const degraded = !!site.degraded && !changes.has(id)
       const patch: HabitatState = {
@@ -188,7 +196,7 @@ export function createEcology(map: CompiledWorld, options: EcologyOptions = {}):
     for (const anchor of nearby) {
       if (anchor.surface !== ground) continue
       const site = sites.get(anchor.id)!
-      if (site.left > x + r || site.right < x - r) continue
+      if (site.left > x + r || site.right < x - r || !present(anchor)) continue
       if (site.degraded && !changes.has(anchor.id)) {
         offer('restore', anchor.id, anchor.x, anchor.y)
         continue

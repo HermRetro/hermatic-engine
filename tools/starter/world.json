@@ -24,12 +24,13 @@
       "region": "island",
       "points": [
         [0, 180],
-        [110, 200],
-        [260, 200],
-        [360, 172],
-        [480, 172],
-        [660, 210],
-        [840, 180]
+        [110, 194],
+        [280, 194],
+        [350, 172],
+        [560, 178],
+        [640, 214],
+        [720, 236],
+        [840, 240]
       ]
     },
     {
@@ -53,18 +54,57 @@
       "grants": ["lens"],
       "label": "Take lens"
     },
+    { "id": "stones", "surface": "shore", "x": 292, "kind": "rock" },
     {
       "id": "tower",
       "surface": "shore",
       "x": 390,
       "kind": "tower",
       "label": "Enter",
-      "requires": ["lens"]
+      "requires": ["lens"],
+      "data": { "hermatic": { "states": [{ "when": { "without": ["lit"] }, "set": { "lit": false } }] } }
     },
-    { "id": "pier", "surface": "shore", "x": 610, "kind": "boat" },
-    { "id": "rabbit", "surface": "shore", "x": 700, "kind": "wildlife", "data": { "roam": 50 } },
-    { "id": "stairs", "surface": "floor", "x": 60, "kind": "portal", "label": "Leave" },
-    { "id": "signal", "surface": "floor", "x": 330, "kind": "lamp", "label": "Light", "grants": ["lit"] }
+    {
+      "id": "cottage",
+      "surface": "shore",
+      "x": 510,
+      "kind": "house",
+      "data": { "hermatic": { "states": [{ "when": {}, "set": { "variant": "barn" } }] } }
+    },
+    {
+      "id": "porch",
+      "surface": "shore",
+      "x": 548,
+      "kind": "lantern",
+      "data": { "hermatic": { "mount": { "as": "hang", "lift": 15, "on": "cottage" } } }
+    },
+    { "id": "pier", "surface": "shore", "x": 690, "kind": "boat" },
+    { "id": "rabbit", "surface": "shore", "x": 455, "kind": "wildlife", "data": { "roam": 50 } },
+    { "id": "stairs", "surface": "floor", "x": 120, "kind": "entrance", "label": "Leave" },
+    { "id": "chest", "surface": "floor", "x": 215, "kind": "chest" },
+    {
+      "id": "signal",
+      "surface": "floor",
+      "x": 300,
+      "kind": "lantern",
+      "label": "Light",
+      "grants": ["lit"],
+      "data": {
+        "hermatic": {
+          "states": [{ "when": { "without": ["lit"] }, "set": { "lit": false } }],
+          "mount": { "as": "hang", "lift": 48 }
+        }
+      }
+    },
+    { "id": "oil", "surface": "floor", "x": 420, "kind": "barrel" }
   ],
-  "links": [{ "id": "entrance", "from": "tower", "to": "stairs", "bidirectional": true }]
+  "links": [{ "id": "entrance", "from": "tower", "to": "stairs", "bidirectional": true }],
+  "volumes": [
+    {
+      "id": "bay",
+      "region": "island",
+      "kind": "water",
+      "bounds": { "left": 600, "top": 204, "right": 840, "bottom": 270 }
+    }
+  ]
 }

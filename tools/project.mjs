@@ -15,7 +15,7 @@ export function validateWorld(doc) {
 
 export function compileWorld(doc) {
   const map = compile(doc)
-  const errors = validateAuthored(map.world)
+  const errors = validateAuthored(map.world).filter(({ severity }) => severity === 'error')
   if (errors.length) throw new WorldValidationError(errors)
   return map
 }

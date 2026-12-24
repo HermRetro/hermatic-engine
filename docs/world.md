@@ -71,22 +71,42 @@ For completion in a JSON editor, set the optional root field `"$schema"` to `"./
 - Add an optional `volumes` array for walls, ceilings and pools. Each has an `id`, a `region`, a `kind` of `solid` or `water` and `bounds` inside the region, such as `{"id":"lintel","region":"island","kind":"solid","bounds":{"left":200,"top":150,"right":260,"bottom":170}}`. A solid blocks from every side and its top is footing. Water is swum through. Volume IDs are unique among volumes and surfaces. Entities still anchor to surfaces, so put a surface along the top of a block that should carry one.
 - Anchor every entity to a surface and set x between its endpoints. Height follows the slope. Use a custom `kind` and a `data` object for project-specific properties. Data must be acyclic JSON, at most 64 containers deep.
 - Use `label` for a prompt, `requires` for flags the player needs, and `grants` for flags awarded by the action. An unconfigured pickup grants its own ID. Time and weather gates use `when` with `day`, `night`, `rain` or `low-tide`.
-- For a door, ladder or crossing, put an entity at each end. Add a link such as `{"id":"crossing","from":"west","to":"east","bidirectional":true}`. Requirements apply at the departing entity in each direction. Omit `bidirectional` for one-way travel.
+- To [join two places](#joining-places) that no path connects, put an entity at each end. Add a link such as `{"id":"crossing","from":"west","to":"east","bidirectional":true}`. Requirements apply at the departing entity in each direction. Omit `bidirectional` for one-way travel.
+- Add an optional `art` object to draw your own [entity kinds](authoring.md#kind-art).
+
+## Joining places
+
+Ask how a person would get from one place to the other, and build that. The player should see the way in before reaching it.
+
+| Between                           | Use                                                                                                                                                                           |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A path and slightly higher ground | A slope, or stairs. Give a `ground` surface a run of points that rises in steps, such as `[0,180],[10,180],[11,172],[21,172],[22,164]`. The player walks up without a prompt. |
+| Two banks                         | A bridge or a boardwalk. Give a `deck` surface the exact end points of both banks. A wide crossing is a boat: a `boat` at each shore, joined by a link.                       |
+| Outside and inside                | A door. Put a `house`, `door` or `tower` outside and a `door` inside, on the ground at both ends, and link them both ways.                                                    |
+| A hillside and what is in it      | A cave mouth or a cellar door at the foot of a rise, with a few level pixels in front, linked to the matching opening inside.                                                 |
+| Floors of one building            | A flight of stairs as a stepped surface, or a stair door on each floor when there is no room for the flight.                                                                  |
+| A cliff foot and its top          | A path that climbs in stages, a stair cut into the rock, or a lift with a landing at each end.                                                                                |
+
+- Match the two ends. A door in a cottage leads into a room of that cottage, and the way out returns to the same door.
+- Prefer a walkable surface to a link. Links suit doors, boats and lifts, where the scene changes or something carries the player.
+- Use a ladder only where a real place has one, such as a treehouse, a ship's hold or a loft over a barn. Everywhere else stairs, steps or a door read better.
+- Keep `portal` for real magic.
 
 ## Reading diagnostics
 
 Each diagnostic has a severity, code, path and message. Correct structural errors first, then references and positions. Each validation pass returns up to 100 diagnostics. A final `diagnostic-limit` entry means there are more to check after making fixes. The CLI's `--strict` also fails on warnings.
 
-| Warning                                     | What to check                                                                                                                                                                                                       |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `overlapping-actions`                       | Two prompts can be active on the same surface. Space their centers farther apart than their combined radii (default 16 each). Touching counts. Day and night are mutually exclusive. Rain can coincide with either. |
-| `self-link`                                 | Change the destination to a different entity. Travel to the same endpoint resets the checkpoint in place.                                                                                                           |
-| `missing-grant`                             | Check for a typo or confirm that a custom behavior supplies the flag.                                                                                                                                               |
-| `requirement-cycle`                         | At least one prerequisite depends on a circular chain, even with access to every surface. Provide another way to earn a flag.                                                                                       |
-| `unreachable-grant`                         | A provider exists but the route from spawn may require the very key it unlocks.                                                                                                                                     |
-| `unreachable-region`, `unreachable-surface` | Check seams, link direction, destinations and gates.                                                                                                                                                                |
+| Warning                                     | What to check                                                                                                                                                                                                                                                             |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `overlapping-actions`                       | Two prompts can be active on the same surface. Space their centers farther apart than their combined radii (default 16 each). Touching counts. Day and night are mutually exclusive, and so are two entities whose states never show both. Rain can coincide with either. |
+| `self-link`                                 | Change the destination to a different entity. Travel to the same endpoint resets the checkpoint in place.                                                                                                                                                                 |
+| `missing-grant`                             | No entity grants a flag in `requires`, or a flag or item a [state](authoring.md#states) waits for. Check for a typo, also under `without`, or confirm that a custom behavior supplies it.                                                                                 |
+| `requirement-cycle`                         | At least one prerequisite depends on a circular chain, even with access to every surface. Provide another way to earn a flag.                                                                                                                                             |
+| `unreachable-grant`                         | A provider exists but the route from spawn may require the very key it unlocks.                                                                                                                                                                                           |
+| `never-shown`                               | Every state hides an entity with a prompt, or what it is mounted on. Give the hiding state a condition.                                                                                                                                                                   |
+| `unreachable-region`, `unreachable-surface` | Check seams, link direction, destinations and gates.                                                                                                                                                                                                                      |
 
-The route analysis follows matching seams and directed links, assumes each environmental condition may eventually occur, and treats unprovided flags as external. It checks static placements and counts possible [dialogue rewards](authoring.md) without simulating choice order, inventory or time. Playtest jumps, drops, moving actors and scripted behavior separately.
+The route analysis follows matching seams and directed links, assumes each environmental condition may eventually occur, and treats unprovided flags as external. An entity that states hide counts from the moment they let it show. It checks static placements and counts possible [dialogue rewards](authoring.md) without simulating choice order, inventory or time. Playtest jumps, drops, moving actors and scripted behavior separately.
 
 ## Using the SDK
 

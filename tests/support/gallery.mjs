@@ -191,3 +191,78 @@ export function gallery(theme) {
     links: [],
   }
 }
+
+// Every look added with entity states, each at the middle of its own stretch.
+const looks = [
+  ['house', 'cottage'],
+  ['house', 'barn'],
+  ['house', 'gabled'],
+  ['tavern'],
+  ['stall'],
+  ['entrance', 'hillside'],
+  ['entrance', 'cellar'],
+  ['entrance', 'stair'],
+  ['entrance', 'stairwell'],
+  ['ruin'],
+  ['windmill'],
+  ['tower'],
+  ['tent'],
+  ['boat'],
+  ['well'],
+  ['statue'],
+  ['fence'],
+]
+const trees = ['oak', 'orchard', 'pine', 'poplar'].map((variant) => ['tree', variant])
+const small = [
+  ['mooring'],
+  ['lantern'],
+  ['sign'],
+  ['campfire'],
+  ['cactus'],
+  ['mushroom'],
+  ['rock'],
+  ['pickup', 'crystal'],
+  ['pickup', 'coin'],
+]
+
+/** The buildings and entrances, or the trees and props, on rolling ground or level on a deck over water. */
+export function parade(style, set = 'buildings') {
+  const row =
+    set === 'buildings'
+      ? looks.map((look) => [look, look[0] === 'tavern' ? 130 : 96])
+      : [...trees.map((look) => [look, 110]), ...small.map((look) => [look, 48])]
+  let end = 20
+  const entities = row.map(([[kind, variant], width], i) => {
+    const x = end + width / 2
+    end += width
+    const states = [{ when: {}, set: { variant } }]
+    return {
+      id: kind + '-' + i,
+      kind,
+      surface: 'row',
+      x,
+      ...(variant && { data: { hermatic: { states } } }),
+    }
+  })
+  const points = [[0, 190]]
+  if (style !== 'deck')
+    for (let x = 70, i = 0; x < 1900; x += 70, i++) points.push([x, i % 2 ? 180 : 200])
+  points.push([1920, 190])
+  return {
+    version: 1,
+    id: 'kinds',
+    seed: 404,
+    spawn: 'start',
+    regions: [
+      {
+        id: 'row',
+        name: 'Row',
+        kind: 'outdoor',
+        bounds: { left: 0, top: 0, right: 1920, bottom: 270 },
+      },
+    ],
+    surfaces: [{ id: 'row', region: 'row', style, points }],
+    entities: [{ id: 'start', kind: 'spawn', surface: 'row', x: 12 }, ...entities],
+    links: [],
+  }
+}

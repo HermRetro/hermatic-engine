@@ -15,6 +15,7 @@ import grove from '../../tools/library/templates/grove.json' with { type: 'json'
 import starter from '../../tools/starter/world.json' with { type: 'json' }
 import { basin, gallery, showcase } from '../support/gallery.mjs'
 import { ecology, meadow } from '../support/meadow.mjs'
+import { village } from '../support/village.mjs'
 import { comparePixels, decodePng } from '../support/png.mjs'
 
 const lib = (part) =>
@@ -31,6 +32,8 @@ const scenes = {
   'a campfire night': { world: showcase('forest', 'woods'), hour: 21.5 },
   'a cabin at night': { world: starter, view: { region: 'loft', x: 0, y: 0 }, hour: 22 },
   'a dusk sky': { world: showcase('dusk', 'ocean'), hour: 18.4 },
+  'a village with mounts and distant scenery': { world: village(), hour: 13, panorama: true },
+  'a lamplit village at night': { world: village(), hour: 22, panorama: true },
   'a snowy meadow': {
     world: meadow('alpine', 'peaks'),
     settings: { ecology },

@@ -142,7 +142,7 @@ test('Default analysis identifies missing bridge posts and distinguishes doorway
   )
   const { findings, density } = analyze(compileWorld(world))
   const contacts = (id) =>
-    findings.items.find((f) => f.id === id && f.code === 'unsupported-footprint').contacts
+    findings.items.find((f) => f.id === id && f.code === 'floating-object').contacts
   assert.deepEqual(contacts('arch'), [{ part: 'doorway', columns: [-3, -2, -1] }])
   assert.equal(contacts('wall'), undefined)
   assert.deepEqual(contacts('rail'), [{ part: 'right-post', columns: [840, 841, 842] }])
@@ -338,7 +338,10 @@ test('One validation pass checks the world, story, ecology and art hooks togethe
     'ignored-roam $.entities[4].data.roam',
     'capped-roam $.entities[5].data.roam',
   ])
-  assert.match(alone[1].message, /"cart" has kind "lantern-cart", which draws as a floating crystal/)
+  assert.match(
+    alone[1].message,
+    /"cart" has kind "lantern-cart", which draws as a gem in a ring of stones/,
+  )
   assert.match(alone[3].message, /"stall" is a market\. Only npc and wildlife/)
   assert.match(alone[4].message, /at most 128 pixels each way, not 300/)
 
@@ -398,7 +401,16 @@ test('Every built-in landmark kind counts as drawn', () => {
   for (const kind of [...cases, 'pickup', 'crystal']) assert.ok(drawnKinds.has(kind), kind)
 })
 
-const doorways = ['unreturning-link', 'same-side-link', 'floating-doorway', 'crowded-doorways']
+test('A kind drawn by the world’s own art is no unknown kind', () => {
+  const world = structuredClone(starter)
+  world.entities.find((e) => e.id === 'oil').kind = 'mast'
+  const codes = () => validateProject(world).map((d) => d.code)
+  assert.deepEqual(codes(), ['unknown-kind'])
+  world.art = { mast: { sprite: { colors: { k: '#29233e' }, frames: [['kk', 'kk']] } } }
+  assert.deepEqual(codes(), [])
+})
+
+const doorways = ['unreturning-link', 'same-side-link', 'crowded-doorways']
 const doorFindings = (world) =>
   analyze(compileWorld(world)).findings.items.filter((f) => doorways.includes(f.code))
 
@@ -458,14 +470,9 @@ test('Doorway checks name both ends of an implausible link', () => {
   const found = doorFindings(world)
   assert.deepEqual(
     found.map((f) => f.code + ' ' + f.id),
-    [
-      'same-side-link coast',
-      'unreturning-link rear',
-      'floating-doorway attic',
-      'crowded-doorways front',
-    ],
+    ['same-side-link coast', 'unreturning-link rear', 'crowded-doorways front'],
   )
-  const [sides, back, floating, crowded] = found.map((f) => f.message)
+  const [sides, back, crowded] = found.map((f) => f.message)
   assert.equal(
     sides,
     '"east-path" in "town" and "cliff-path" in "cliffs" both stand at the right edge. A player who walks right to leave arrives at the right again. Move one end to the other side.',
@@ -475,73 +482,64 @@ test('Doorway checks name both ends of an implausible link', () => {
     '"back" in "town" leads to "inn-door" in "inn", but "inn-door" leads back to "front" in "town" instead of "back".',
   )
   assert.match(
-    floating,
-    /"attic" in "sky" is a linked house on the deck "plank", which nothing holds up/,
-  )
-  assert.match(
     crowded,
     /"front" \(to "inn-door"\) and "back" \(to "inn-door"\) stand 40 px apart in "town"/,
   )
 
-  // A door well inside a wide region is no edge, and a deck needs more than another plank.
+  // A door well inside a wide region is no edge.
   const inland = structuredClone(world)
   for (const id of ['east-path', 'cliff-path']) inland.entities.find((e) => e.id === id).x = 650
   assert.ok(!doorFindings(inland).some((f) => f.code === 'same-side-link'))
-  const floats = (change) => {
-    const map = structuredClone(world)
-    change(map)
-    return doorFindings(map).some((f) => f.code === 'floating-doorway')
-  }
-  const beside = (points) => (map) =>
-    map.surfaces.push({ id: 'beside', region: 'sky', style: 'deck', points })
-  const block = (bounds) => (map) =>
-    (map.volumes = [{ id: 'pier', region: 'sky', kind: 'solid', bounds }])
-  assert.ok(
-    floats(
-      beside([
-        [520, 120],
-        [640, 120],
-      ]),
-    ),
-  )
-  assert.ok(
-    !floats(
-      beside([
-        [520, 120],
-        [960, 120],
-      ]),
-    ),
-  )
-  assert.ok(!floats(block({ left: 440, top: 120, right: 480, bottom: 200 })))
-  assert.ok(floats(block({ left: 440, top: 150, right: 480, bottom: 200 })))
 
-  // Opposite edges, one door per building, a grounded house and room to stand.
+  // Opposite edges, one door per building and room to stand.
   const tidy = structuredClone(world)
   tidy.entities.find((e) => e.id === 'cliff-path').x = 40
   tidy.entities.find((e) => e.id === 'back').x = 600
   tidy.links = tidy.links.filter((l) => l.id !== 'rear')
-  tidy.surfaces.find((s) => s.id === 'plank').points = [
-    [400, 200],
-    [520, 200],
-  ]
-  tidy.surfaces.find((s) => s.id === 'floor').points = [
-    [0, 200],
-    [400, 200],
-  ]
   assert.deepEqual(doorFindings(tidy), [])
+
+  // The attic's plank is another matter. It has the floor below it, but in deeper air it floats.
+  assert.equal(analyze(compileWorld(world)).counts['floating-deck'], undefined)
 })
 
-test('Starter projects and templates stay clean under strict validation and doorway checks', () => {
+test('Ladders between most places earn a hint, never a strict failure', () => {
+  const world = structuredClone(starter)
+  const climb = (n, kind, name = 'ladder') => {
+    for (const [side, x] of [
+      ['foot', 20 + n * 60],
+      ['top', 48 + n * 60],
+    ])
+      world.entities.push({ id: `${name}-${n}-${side}`, surface: 'floor', x, kind, radius: 4 })
+    world.links.push({ id: `way-${n}`, from: `${name}-${n}-foot`, to: `${name}-${n}-top` })
+  }
+  const hint = () => analyze(compileWorld(world)).findings.items.find((f) => f.code === 'ladder-first')
+  climb(1, 'sign')
+  assert.equal(hint(), undefined)
+  climb(2, 'ladder', 'way')
+  assert.deepEqual(hint().links, ['way-1', 'way-2'])
+  assert.match(hint().message, /2 of 3 links are ladders.*stairs, a door, steps or a slope/)
+  assert.ok(!validateProject(world).some((d) => d.code === 'ladder-first'))
+
+  // These are where a ladder belongs.
+  for (const name of ['Old Oak Treehouse', 'Hayloft', 'Barn 2', 'Flooded Mineshaft', 'Boats']) {
+    world.regions.find((r) => r.id === 'loft').name = name
+    assert.equal(hint(), undefined, name)
+  }
+  world.regions.find((r) => r.id === 'loft').name = 'Barnaby’s Study'
+  assert.ok(hint())
+})
+
+test('Starter projects and templates stay clean under strict validation and every analyzer check', () => {
   for (const name of ['grove', 'shore', 'summit']) {
     const world = {
       ...JSON.parse(readFileSync(`tools/library/templates/${name}.json`, 'utf8')).world,
       id: name,
     }
     assert.deepEqual(validateProject(world), [], name)
-    assert.deepEqual(doorFindings(world), [], name)
+    assert.deepEqual(analyze(compileWorld(world)).findings.items, [], name)
   }
   assert.deepEqual(validateProject(starter), [])
-  assert.deepEqual(doorFindings(starter), [])
+  assert.deepEqual(analyze(compileWorld(starter)).findings.items, [])
 })
 
 test('CLI and MCP validation see a game’s story through its config', async (t) => {
@@ -615,4 +613,45 @@ test('Strict validation counts an unknown kind only when the game’s art is the
   assert.match(JSON.parse(alone.stdout).diagnostics[0].message, /validate with --config/)
   assert.equal(strict('--config', 'bare.mjs').status, 1)
   assert.equal(strict('--config', 'game.mjs').status, 0)
+})
+
+test('Strict validation leaves repairs, seasons and weather to the game’s own hooks', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'hermatic-strict-'))
+  t.after(() => rmSync(root, { recursive: true }))
+  const world = structuredClone(starter)
+  const state = (when) => ({ when, set: { lit: false } })
+  world.entities.find((e) => e.id === 'cottage').data = {
+    hermatic: {
+      states: [
+        state({ restored: ['tower'] }),
+        state({ season: ['winter'] }),
+        state({ weather: ['fog'] }),
+        { when: {}, set: { variant: 'barn' } },
+      ],
+    },
+  }
+  writeFileSync(join(root, 'world.json'), JSON.stringify(world))
+  writeFileSync(join(root, 'bare.mjs'), 'export const art = {}\n')
+  writeFileSync(
+    join(root, 'foggy.mjs'),
+    `export const simulation = { climate: () => ({ weather: 'fog' }) }
+export const story = { id: 'tale', locations: [{ id: 'tower', restore: { label: 'Mend' } }] }
+export const ecology = { habitats: [] }
+`,
+  )
+  const strict = (...args) => {
+    const { status, stdout, stderr } = spawnSync(
+      process.execPath,
+      [resolve('tools/cli/main.mjs'), 'validate', '--strict', ...args],
+      { cwd: root, encoding: 'utf8' },
+    )
+    return { status, ...JSON.parse(status ? stderr : stdout) }
+  }
+  const alone = strict()
+  const missing = ['missing-repair', 'missing-season', 'unknown-weather']
+  assert.deepEqual([alone.status, alone.diagnostics.map((d) => d.code)], [0, missing])
+  for (const { message } of alone.diagnostics) assert.match(message, /validate with --config/)
+  const bare = strict('--config', 'bare.mjs')
+  assert.deepEqual([bare.status, bare.diagnostics.map((d) => d.code)], [1, missing])
+  assert.deepEqual(strict('--config', 'foggy.mjs').diagnostics, [])
 })

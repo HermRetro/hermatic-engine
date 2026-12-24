@@ -4,10 +4,11 @@ import { landmarkKinds } from '../../lib/art/index.js'
 import { createEcology } from '../../lib/ecology/index.js'
 import { projectOptions } from '../../lib/authoring/index.js'
 import { createStory, validateStory } from '../../lib/story/index.js'
+import { statesOf } from '../../lib/world/traits.js'
 import { compileWorld, validateWorld, WorldValidationError } from '../project.mjs'
 
-// The kinds the renderer draws without help. Every other kind draws as a
-// floating crystal unless the game supplies a sprite or an artist.
+// The kinds the renderer draws without help. Every other kind draws as a gem in
+// a ring of stones unless the game supplies a sprite or an artist.
 export const drawnKinds = new Set([...landmarkKinds, 'pickup', 'crystal'])
 // Patrols stay within this many pixels each way. See simulation/actors.
 export const roamLimit = 128
@@ -19,6 +20,7 @@ function checkActors(world, art, diagnostics) {
   for (const [i, e] of world.entities.entries()) {
     const known =
       drawnKinds.has(e.kind) ||
+      Object.hasOwn(world.art ?? {}, e.kind) ||
       Object.hasOwn(art?.artists ?? {}, e.kind) ||
       Object.hasOwn(art?.entityArtists ?? {}, e.id) ||
       e.data?.hermatic?.sprite
@@ -27,7 +29,7 @@ function checkActors(world, art, diagnostics) {
         warning(
           `$.entities[${i}].kind`,
           'unknown-kind',
-          `"${e.id}" has kind "${e.kind}", which draws as a floating crystal. Use a built-in kind, give it a sprite or register an artist.` +
+          `"${e.id}" has kind "${e.kind}", which draws as a gem in a ring of stones. Use a built-in kind, draw it under "art", give it a sprite or register an artist.` +
             (art ? '' : ' If the game already has an artist for it, validate with --config.'),
         ),
       )
@@ -57,6 +59,54 @@ function checkActors(world, art, diagnostics) {
   }
 }
 
+// Follow a diagnostic's path, such as $.entities[2].requires[0], into the document.
+const valueAt = (world, path) => path.match(/[^.[\]$]+/g).reduce((value, key) => value?.[key], world)
+
+// The weather the engine makes. A game's own climate can add to it.
+const weathers = ['clear', 'rain', 'snow']
+
+// The world alone cannot know which places a story or an ecology lets the player repair.
+function checkStates(world, { story, ecology, simulation, art }, diagnostics) {
+  const aside =
+    art || story || ecology || simulation ? '' : ' If the game already has one, validate with --config.'
+  const repairs = new Set([
+    ...(story?.locations ?? []).filter(({ restore }) => restore).map(({ id }) => id),
+    ...(ecology?.habitats ?? []).filter(({ degraded }) => degraded).map(({ id }) => id),
+  ])
+  for (const [i, e] of world.entities.entries())
+    for (const [j, { when }] of (statesOf(e) ?? []).entries()) {
+      const at = `$.entities[${i}].data.hermatic.states[${j}].when`
+      for (const [k, id] of (when.restored ?? []).entries())
+        if (!repairs.has(id))
+          diagnostics.push(
+            warning(
+              `${at}.restored[${k}]`,
+              'missing-repair',
+              `Nothing can restore "${id}", so this state never holds. Name a story location with a restore rule or a degraded habitat.` +
+                aside,
+            ),
+          )
+      if (when.season && !ecology)
+        diagnostics.push(
+          warning(
+            at + '.season',
+            'missing-season',
+            'This game has no ecology to give it seasons, so this state never holds.' + aside,
+          ),
+        )
+      for (const [k, name] of (when.weather ?? []).entries())
+        if (!weathers.includes(name) && !simulation?.climate)
+          diagnostics.push(
+            warning(
+              `${at}.weather[${k}]`,
+              'unknown-weather',
+              `The weather is never "${name}". Use ${weathers.join(', ')}, or make it in a climate of the game's own.` +
+                aside,
+            ),
+          )
+    }
+}
+
 function checkStory(world, definition, diagnostics) {
   const [problem] = validateStory(definition)
   if (problem) return diagnostics.push({ ...problem, path: 'story:' + problem.path })
@@ -65,9 +115,7 @@ function checkStory(world, definition, diagnostics) {
   const held = new Set([...(definition.flags ?? []), ...(definition.items ?? [])])
   for (let i = diagnostics.length - 1; i >= 0; i--) {
     const { code, path } = diagnostics[i]
-    const at = /^\$\.entities\[(\d+)\]\.requires\[(\d+)\]$/.exec(path)
-    if (code === 'missing-grant' && held.has(world.entities[at[1]].requires[at[2]]))
-      diagnostics.splice(i, 1)
+    if (code === 'missing-grant' && held.has(valueAt(world, path))) diagnostics.splice(i, 1)
   }
   const ids = new Set()
   for (const [i, e] of world.entities.entries()) {
@@ -94,12 +142,14 @@ function checkStory(world, definition, diagnostics) {
       )
 }
 
-/** Diagnostics for a world document and the game's optional `art`, `story` and `ecology`. */
-export function validateProject(world, { art, story, ecology } = {}) {
+/** Diagnostics for a world document and the game's optional `art`, `story`, `ecology` and `simulation`. */
+export function validateProject(world, hooks = {}) {
+  const { art, story, ecology } = hooks
   const diagnostics = validateWorld(world)
   if (diagnostics.some(isError)) return diagnostics
   checkActors(world, art, diagnostics)
   if (story) checkStory(world, story, diagnostics)
+  checkStates(world, hooks, diagnostics)
   if (ecology) {
     try {
       createEcology(compileWorld(world), ecology)
@@ -115,9 +165,12 @@ export function validateProject(world, { art, story, ecology } = {}) {
   return diagnostics
 }
 
-/** Whether diagnostics pass. A kind only counts against strict mode when the game's art was there to check. */
-export function passes(diagnostics, { strict, art } = {}) {
-  return !diagnostics.some((d) => isError(d) || (strict && (art || d.code !== 'unknown-kind')))
+// What a game's own code can settle, so the world alone cannot fail on it.
+const undecided = new Set(['unknown-kind', 'missing-repair', 'missing-season', 'unknown-weather'])
+
+/** Whether diagnostics pass. Strict mode counts what a game's hooks could settle only when they were there to check. */
+export function passes(diagnostics, { strict, hooked } = {}) {
+  return !diagnostics.some((d) => isError(d) || (strict && (hooked || !undecided.has(d.code))))
 }
 
 /** Simulation options for a project that can start. Anything that would stop it is thrown as diagnostics. */

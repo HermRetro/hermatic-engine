@@ -1,4 +1,8 @@
 import type { Simulation } from '../simulation/index.ts'
+import type { HeroArt, HeroPose } from '../authoring/build.ts'
+import { heroSprite } from '../authoring/kinds.ts'
+import { inksOf } from './kinds.ts'
+import type { Palette } from './palette.ts'
 import { frameAt, Pixels } from './pixels.ts'
 
 const coat = [
@@ -26,7 +30,7 @@ const boots = [
   ['...kddkddk...', '...kddkddk...', '...ksk.kssk..', '.......kkkk..'],
 ]
 const hood = {
-  k: '#241e3a',
+  k: '#242038',
   s: '#be6b4e',
   t: '#ffcd8d',
   r: '#d22e3e',
@@ -74,6 +78,34 @@ export function hero(p: Pixels, sim: Simulation, tick: number) {
   else if (landed) p.sprite(braced, hood, x - 6, y - 3, player.dir < 0)
   else p.sprite(boots[stride], hood, x - 6, y - 4, player.dir < 0)
   p.sprite(coat, hood, x - 6, y - 20 + bob, player.dir < 0)
+}
+
+/** The light line around the hero, as World 4-04 draws it. */
+export const heroOutline = '#fff3ce'
+
+function poseOf({ player }: Simulation, reaching: boolean): HeroPose {
+  if (player.ground === null) return player.water ? 'swim' : player.vy < 0 ? 'jump' : 'fall'
+  if (player.landing > 0) return 'land'
+  if (Math.abs(player.vx) > 1) return 'run'
+  return reaching ? 'reach' : 'idle'
+}
+
+/** Draw a hero from world data, standing on the middle of its bottom row. */
+export function figure(
+  p: Pixels,
+  c: Palette,
+  art: HeroArt,
+  sim: Simulation,
+  tick: number,
+  reaching: boolean,
+) {
+  const { player } = sim
+  const sprite = heroSprite(art, poseOf(sim, reaching))
+  const rows = frameAt(sprite.frames, tick, sprite.ticks ?? 12)
+  const x = Math.round(player.x)
+  const y = Math.round(player.y)
+  if (player.ground !== null) p.oval('#211d365b', x, y, Math.max(3, Math.round(rows[0].length * 0.4)), 2)
+  p.sprite(rows, inksOf(sprite, c), x - Math.floor(rows[0].length / 2), y - rows.length, player.dir < 0)
 }
 
 export function villager(p: Pixels, x: number, y: number, time: number, dir = -1) {

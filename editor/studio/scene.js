@@ -15,7 +15,8 @@ export function scene(map, entity, key) {
     onEvent: undefined,
   })
   const { theme, bounds } = map.regions.get(entity.region)
-  const actor = sim.actors(bounds, entity.region).find((row) => row.id === entity.id) ?? entity
+  const shown = [...sim.actors(bounds, entity.region), ...sim.scenery(bounds, entity.region)]
+  const actor = shown.find((row) => row.id === entity.id) ?? entity
   const palette = {
     ...(Object.hasOwn(palettes, theme) ? palettes[theme] : palettes.coast),
     ...art.palette,

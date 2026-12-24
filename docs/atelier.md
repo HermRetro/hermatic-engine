@@ -83,6 +83,29 @@ Each piece requires a `kind` and integer `x` and `y` between −1024 and 1024. T
 
 Density, moss and snow accept fractions from 0 to 1. Wind displacement accepts 0–5 whole pixels. Brush dimensions, ticks, frames, radii and floor counts are integers.
 
+## Use a recipe in world data
+
+A world can carry recipes for its own [kinds](art.md#art-for-a-kind), up to 96 × 96, without any code. Keep a separate recipe for the lit version. The renderer compiles each once.
+
+```json
+{
+  "art": {
+    "lodge": {
+      "recipe": {
+        "width": 96,
+        "height": 80,
+        "layers": [
+          {
+            "id": "walls",
+            "pieces": [{ "kind": "cabin", "x": 48, "y": 80, "width": 84, "height": 60, "lit": false }]
+          }
+        ]
+      }
+    }
+  }
+}
+```
+
 ## Working with indexed pixels
 
 `artKeys` maps roles to the one-character codes below. A dot means transparent.

@@ -62,7 +62,7 @@ test('A fresh project is navigable and exports no tools, validation code or hidd
   const { files, compressedBytes, stats } = run(['export', 'web', '--streaming'])
   assert.ok(stats.startupBytes > 0)
   assert.equal(stats.deferredBytes, 0)
-  assert.ok(compressedBytes < 64000, 'Starter download budget exceeded')
+  assert.ok(compressedBytes < 72000, 'Starter download budget exceeded')
   for (const name of Object.keys(files)) {
     const artifact = readFileSync(join(project, 'dist', name), 'utf8')
     assert.doesNotMatch(

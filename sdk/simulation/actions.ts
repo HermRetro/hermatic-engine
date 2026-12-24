@@ -3,12 +3,12 @@ import type { Action, Behavior, Context, Environment, SimulationOptions } from '
 import { heroSize } from '../../engine/physics/collision.js'
 import { defaultRadius } from '../world/spatial.ts'
 import { rewards } from '../world/traits.ts'
+import { gates, meets } from './conditions.ts'
 
 function unavailable(when: PlacedEntity['when'], environment: Environment) {
-  if (when === 'day' && environment.night) return 'Come back during the day'
-  if (when === 'night' && !environment.night) return 'Come back at night'
-  if (when === 'rain' && environment.weather !== 'rain') return 'Wait for rain'
-  if (when === 'low-tide' && environment.tide > 0.25) return 'Wait for low tide'
+  if (!when) return
+  const { needs, reason } = gates[when]
+  if (!meets(needs, environment)) return reason
 }
 
 function resolve(

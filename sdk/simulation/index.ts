@@ -1,9 +1,11 @@
 import type { CompiledWorld } from '../world/types.ts'
 import { resolver } from './actions.ts'
 import { population, readActors } from './actors.ts'
+import { snowLine, type ConditionContext } from './conditions.ts'
 import { calendar } from './environment.ts'
 import { at, motion } from './motion.ts'
 import { readSave, terrainStamp, tuningStamp } from './save.ts'
+import { appearance } from './states.ts'
 import { createEcology } from '../ecology/index.ts'
 import { createStory } from '../story/index.ts'
 import type { StoryCommand } from '../story/types.ts'
@@ -11,13 +13,16 @@ import type { ActorSave } from './actors.ts'
 import type { Action, Input, Simulation, SimulationOptions } from './types.ts'
 
 export { HZ } from './types.ts'
+export { meets, type Condition, type ConditionContext } from './conditions.ts'
 export type * from './types.ts'
 
 const idle: Input = {}
 const tending = { restore: 'Restore', harvest: 'Pick', feed: 'Feed' }
 
 export function createSimulation(map: CompiledWorld, options: SimulationOptions = {}): Simulation {
-  const ecology = options.ecology && createEcology(map, options.ecology)
+  // A hidden habitat rests with everything that lives in it.
+  const ecology =
+    options.ecology && createEcology(map, options.ecology, (anchor) => look(anchor) !== null)
   const { environment, setHour, update, waitTicks } = calendar(
     map.world.seed,
     options.daySeconds,
@@ -32,7 +37,30 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
   const flags = new Set<string>()
   const inventory = new Set<string>()
   const pauses = new Map<string, number>()
-  const { nearby, roams } = population(map, inventory, pauses)
+  const restored = new Set<string>()
+  const habitats = new Set(options.ecology?.habitats?.map(({ id }) => id))
+  const now: ConditionContext = {
+    flags,
+    items: inventory,
+    restored,
+    get hour() {
+      return environment.hour
+    },
+    get weather() {
+      return environment.weather
+    },
+    get night() {
+      return environment.night
+    },
+    get season() {
+      return ecology?.climate(environment).season
+    },
+    get snow() {
+      return ecology ? ecology.climate(environment).snow > snowLine : environment.weather === 'snow'
+    },
+  }
+  const look = appearance(map, now)
+  const { nearby, distant, roams } = population(map, pauses, look)
   const resolve = resolver(map, options)
   const emit = options.onEvent
   const story = options.story && createStory(options.story)
@@ -64,6 +92,13 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
     talking = conversation !== null
   }
 
+  // Repaired story locations and habitats, for the states that wait on them.
+  function mend() {
+    restored.clear()
+    for (const id of story?.save().restored ?? []) restored.add(id)
+    for (const [id] of ecology?.save().changes ?? []) if (habitats.has(id)) restored.add(id)
+  }
+
   // An entity's prompt comes first. Then the nearest habitat, plant or animal that needs tending.
   function action(): Action | null {
     if (!player.ground || talking) return null
@@ -91,6 +126,9 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
     },
     actors(bounds, region = player.region) {
       return nearby(region, bounds.left, bounds.right, tick, bounds)
+    },
+    scenery(bounds, region = player.region) {
+      return distant(region, bounds)
     },
     setHour(hour) {
       clock = setHour(hour)
@@ -120,6 +158,7 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
         else if (!talking) speaker = null
       }
       if (effect?.ecology) ecology!.interact(self, effect.id)
+      if (heard || effect?.ecology) mend()
       update(clock + wait + 1)
       if (effect) {
         for (const key of effect.grants ?? []) flags.add(key)
@@ -204,6 +243,7 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
       for (const key of save.inventory) inventory.add(key)
       told.clear()
       if (story) reflect()
+      mend()
       pauses.clear()
       for (const [id, ticks] of actors.pauses) pauses.set(id, ticks)
       speaker = talking && actors.speaker && roams(actors.speaker) ? actors.speaker : null

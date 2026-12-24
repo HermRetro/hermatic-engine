@@ -30,23 +30,30 @@ Set a region's `theme` to `coast` (default), `forest`, `dusk`, `alpine` or `dese
 | `woods`  | Outdoor  | Three ranks of conifers with mist between them                        |
 | `peaks`  | Outdoor  | Snow summits over a darker spur, valley mist and a conifer slope      |
 | `dunes`  | Outdoor  | Stepped buttes behind two ranks of wind-shaped dunes                  |
-| `cabin`  | Interior | Default. Timber walls, bookshelves, windows and lamps                 |
-| `cave`   | Interior | Boulder walls, pillars, dripstone and glowing crystal seams           |
+| `cabin`  | Interior | Default. A timber room with its own furniture, windows and lamps      |
+| `cave`   | Interior | A cavern opening into depth, pillars, dripstone and glowing crystals  |
+
+The windows of a cabin show the land its doors lead to, at the hour it is there: the `backdrop` and theme of the nearest outdoor region by way of links. Every room is furnished in its own way, chosen by its ID and the seed, and its posts, shelves and lamps leave room for the doors and other tall things you put in front of the wall. The pillars and crystals of a cave do the same.
 
 The exported `backdrops` and `interiors` list these names. The `palette` option overrides individual colors across all regions. Write them as `#RRGGBB`. Other CSS colors such as `red` or `#f00` are converted, and one the canvas cannot read throws an error naming the key. An override of `sky` or `haze` takes most of the weight over the hour by day, so a green sky stays green, and yields to the night after dark. The world seed controls the mountains, trees, clouds and ground detail. Pass a renderer `seed` to change the scenery independently of simulation weather.
 
 - A `ground` surface fills the space below its contour. Use `deck` or `stone` for narrow platforms that leave a route visible underneath.
-- A `solid` volume is drawn as masonry in the region's theme. A `water` volume tints everything in it down to the first `ground` surface, so the banks of a pool stay dry, and its top ripples. Dig the pool into the terrain and let the water volume span the hollow.
-- In outdoor regions, leave roughly 70 pixels from the ground to the bottom of the region. The near waterline rises from 35 to 59 pixels above the bottom with the tide, and a gap or suspended deck reveals the water. The dry backdrops `peaks` and `dunes` show a darkening chasm there instead. This layer is decorative. Use the `low-tide` condition to gate an action.
+- Everything raised is held up. A `deck` stands on timber posts and a `stone` walk on arched piers, spaced along its length and reaching the ground, the bed of the water or the bottom of the region. An end that meets land is braced into the bank. A deck or walk cut into steps is one piece, with its string under every riser. The broken end of a `ground` surface is a cliff with ledges.
+- A `solid` volume is drawn as masonry in the region's theme. One with air under it stands on pillars, or hangs on chains when a roof or beam is closer. A `water` volume tints everything in it down to the first `ground` surface, so the banks of a pool stay dry, and its top ripples. Its bed is silt with stones and weed, without the grass and flowers of the bank. Dig the pool into the terrain and let the water volume span the hollow.
+- In outdoor regions, leave roughly 70 pixels from the ground to the bottom of the region. The near waterline rises from 35 to 59 pixels above the bottom with the tide, and a gap or suspended deck reveals the water. The dry backdrops `peaks` and `dunes` show the slope beyond, sinking into mist. This layer is decorative. Use the `low-tide` condition to gate an action.
 - In an `interior` region set the main floor near 70 pixels above the bottom. A cave hangs its roof 150 pixels above that floor. Rain stays outdoors.
 - Keep every region at least as wide as the widest view, 480 pixels in the default player. A narrower region shows scenery past its bounds.
 
 | Entity kind                                         | Default drawing                                        |
 | --------------------------------------------------- | ------------------------------------------------------ |
 | `spawn`, `habitat`                                  | Invisible. A habitat anchors an [ecology](ecology.md)  |
-| `pickup`, `crystal`, unknown kinds                  | Floating gemstone                                      |
+| `pickup`, `crystal`, unknown kinds                  | Gemstone in a ring of stones. The `coin` variant bobs  |
 | `tower`, `beacon`                                   | Striped lighthouse with pennant, about 165 pixels tall |
-| `door`, `house`                                     | Cottage outside, wooden door inside                    |
+| `door`, `house`                                     | One of three houses outside, wooden door inside        |
+| `tavern`                                            | Two storeys, a long roof and a hanging sign            |
+| `stall`, `mooring`                                  | Market stall with an awning, mooring post with a rope  |
+| `lantern`                                           | Small lantern, made to be mounted                      |
+| `entrance`                                          | Way into a hillside, a cellar or a stair               |
 | `npc`, `wildlife`                                   | Sailor and rabbit, respectively                        |
 | `checkpoint`, `flag`                                | Waving pennant                                         |
 | `portal`, `sign`, `lamp`, `chest`, `boat`, `bridge` | Landmark or prop                                       |
@@ -57,7 +64,48 @@ The exported `backdrops` and `interiors` list these names. The `palette` option 
 | `campfire`                                          | Flickering fire that throws embers and lights the dark |
 | `barrel`, `fence`                                   | Small props for yards and docks                        |
 
+Use `entrance` or `door` for a way in that a person built. The violet `portal` is for magic.
+
 Drawings use the entity's surface anchor. A bridge prop needs a walkable surface. Set up behavior and links in the [world](world.md). Gold arrows mark authored interactions. The current action shows an exclamation or lock. Set `markers: false` for a custom prompt.
+
+### Variants, states and light
+
+A `variant` in an [entity state](authoring.md#states) picks a look by name. `landmarkVariants` lists them. An unknown name keeps the usual look.
+
+| Kind            | Variants                                                                                           |
+| --------------- | -------------------------------------------------------------------------------------------------- |
+| `house`, `door` | `cottage`, `barn` and `gabled` outdoors. The place of the house picks one by default               |
+| `entrance`      | `hillside` (default outdoors and in a cave), `stairwell` (default in a room), `cellar` and `stair` |
+| `tree`          | `oak`, `orchard`, `pine` and `poplar`. The place of the tree picks one by default                  |
+| `pickup`        | `crystal` (default) and `coin`                                                                     |
+
+```json
+{ "data": { "hermatic": { "states": [{ "when": {}, "set": { "variant": "cellar" } }] } } }
+```
+
+Towers, beacons, lamps, lanterns, houses, taverns and campfires are lit unless their state sets `lit` to false. Unlit glass turns to slate, a fire goes to ash, a chimney stops smoking and the light goes out.
+
+### Art for a kind
+
+The world's top-level `art` gives a kind its own picture up to 96 × 96, as a sprite or an [atelier recipe](atelier.md). It may add a `lit` picture and named `variants`. It replaces a built-in kind of the same name, and a sprite on the entity itself still wins. The renderer trims empty rows under it, sets it on the same footing as built-in art and paints each frame once. A `lit` picture changes only the pixels, so add a `light` to the entity for the glow.
+
+### What holds a thing up
+
+A [mount](authoring.md) draws whatever connects the art to its support.
+
+| `as`    | Drawn support                                                                                                                 |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `wall`  | A short arm for a lantern, lamp or sign and a strutted shelf for other art. A lantern too high for a wall hangs from its eave |
+| `hang`  | A chain up to the branch, eave, deck, block or roof beam overhead                                                             |
+| `stand` | Nothing on a flat top that fits, a board where the top is narrow or uneven and a trestle when `lift` raises it off the ground |
+
+A wall mount with no wall behind it gets a post, and a hanging one with nothing overhead gets a gallows. Light comes from the lifted height.
+
+A `depth` below 1 puts built-in or kind art in the middle distance, smaller and in the colors of the air there. It stands on an islet in open water and on a spur of the hill elsewhere, which scrolls with it. From 0.46 up it passes in front of the near shore. Sails and flames hold still at that distance and smoke still rises.
+
+### The hero
+
+Every hero wears one pixel of light around the head and sides, drawn after the night so it reads in the dark. The body still takes the light it stands in. `data.hermatic.hero` on the spawn entity replaces the sprites, and its `outline` sets another color or `false` for none. A missing pose uses `idle`. `reach` shows while the player stands still beside something to use.
 
 ## Set scenery on slopes
 
@@ -102,9 +150,9 @@ const renderer = createRenderer(canvas, {
 All hooks draw in world pixels with positive y pointing down. Each receives an `ArtFrame` with `pixels`, `sim`, `region`, `camera`, `palette`, `quality`, `time` and `light`. Treat simulation and camera data as read-only. Use `time` for ambient animation. It tracks simulation seconds and stays at zero in reduced motion. For gameplay timing, use `sim.tick`.
 
 1. `background(frame)` draws over the sky or room, behind terrain.
-2. `entityArtists[id](frame, entity)` takes priority over `artists[kind](frame, entity)`. The selected function replaces that entity's art and its default light. The renderer queries nearby actors with 70 pixels of horizontal overscan and up to 170 pixels of vertical space above their feet. Entities further out still add their built-in, authored or `entityLights` light, so a glow never pops into view. An artist that calls `frame.light` itself only runs once its entity is this close, so give a wide light to `entityLights` instead.
+2. `entityArtists[id](frame, entity)` takes priority over `artists[kind](frame, entity)`. The selected function replaces that entity's art and its default light. The renderer queries nearby actors with 70 pixels of horizontal overscan and 170 pixels of vertical space above their feet, or more where a mount raises its art higher. Entities further out still add their built-in, authored or `entityLights` light, so a glow never pops into view. An artist that calls `frame.light` itself only runs once its entity is this close, so give a wide light to `entityLights` instead.
 3. `entityLights[id](frame, entity)` runs after the entity is drawn and replaces its default light. Call `frame.light` to add lights.
-4. `hero(frame)` replaces the player.
+4. `hero(frame)` replaces the player and any hero in world data. It draws its own outline.
 5. `foreground(frame)` draws above the player and near foliage, before the night, rain and markers.
 
 Everything the hooks draw outdoors sits under the night, so a figure is dark until it steps into light. The hero carries a small one that clears the dark without a glow. After dark the land, actors, hero and hooks share a transparent layer of their own, which keeps the night off the sky and open water. A hook that reads pixels back or uses a blend mode there sees that layer, not the sky.

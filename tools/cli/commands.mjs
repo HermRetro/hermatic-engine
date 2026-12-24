@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { compileWorld } from '../project.mjs'
+import { projectLimit, writeMap } from '../world-file.mjs'
 import { createSimulation } from '../../lib/simulation/index.js'
 import { createProject, linkProject } from './create.mjs'
 import { inspect, measure, nearby, payload } from './report.mjs'
@@ -19,6 +20,7 @@ const help = {
     'journey [entity] [--ticks N] [--attempts N]',
     'inspect [region|surface|entity]',
     'query <region> --x N --y N [--radius N]',
+    'shape <surface> [--profile rolling|terrace|dune|cliff-edge] [--amplitude N] [--wavelength N] [--seed N] [--save]',
     'simulate [--ticks N]',
     'playtest <route.json>',
     'explore <entity>',
@@ -44,6 +46,11 @@ const parameters = {
   attempts: string,
   config: string,
   route: string,
+  profile: string,
+  amplitude: string,
+  wavelength: string,
+  seed: string,
+  save: boolean,
   strict: boolean,
   region: string,
   x: string,
@@ -104,10 +111,19 @@ export async function main() {
   const hooks = values.config ? await import(pathToFileURL(resolve(values.config))) : undefined
   if (command === 'validate') {
     const diagnostics = validateProject(world, hooks)
-    // Without --config a custom artist is out of sight, so its kind alone does not fail the check.
-    const ok = passes(diagnostics, { strict: values.strict, art: !!hooks })
+    // Without --config the artists, story, ecology and climate are out of sight.
+    const ok = passes(diagnostics, { strict: values.strict, hooked: !!hooks })
     if (!ok) process.exitCode = 1
     return { ok, diagnostics }
+  }
+  if (command === 'shape') {
+    if (!target) throw Error('Expected shape <surface>')
+    const { shapeWorld } = await import('./shape.mjs')
+    const maxSlope = hooks?.simulation?.movement?.maxSlope
+    const { report, world: shaped } = shapeWorld(world, target, { ...values, maxSlope })
+    if (values.save)
+      writeMap(resolve(values.world ?? 'world.json'), shaped, world, compileWorld, projectLimit)
+    return { ...report, saved: !!values.save }
   }
   const map = compileWorld(world)
   if (command === 'inspect') return inspect(map, target)

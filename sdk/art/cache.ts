@@ -32,16 +32,16 @@ export class Overlay {
   }
 }
 
-/** Bytes of light tiles kept. Games choose their own light sizes and colors, so old ones make room. */
-const lightBytes = 12 * 1024 * 1024
+/** Bytes of light and distance tiles kept. A game can ask for any number of them, so old ones make room. */
+const tileBytes = 12 * 1024 * 1024
 const bytesOf = ({ width, height }: Canvas) => width * height * 4
 
-/** LRU for moving scenery and for light tiles, plus a separate fixed vocabulary of landmark sprites. */
+/** LRU for moving scenery and for light and distance tiles, plus a separate fixed vocabulary of landmark sprites. */
 export class ArtCache {
   private strips = new Map<string, Canvas>()
   private sprites = new Map<string, Canvas>()
-  private lights = new Map<string, Canvas>()
-  private lit = 0
+  private tiles = new Map<string, Canvas>()
+  private tiled = 0
   private hits = 0
   private misses = 0
   private direction = 0
@@ -58,12 +58,12 @@ export class ArtCache {
   }
 
   stats() {
-    let bytes = this.lit
+    let bytes = this.tiled
     for (const cache of [this.strips, this.sprites])
       for (const image of cache.values()) bytes += bytesOf(image)
     return {
       count: this.strips.size,
-      sprites: this.sprites.size + this.lights.size,
+      sprites: this.sprites.size + this.tiles.size,
       bytes,
       hits: this.hits,
       misses: this.misses,
@@ -78,8 +78,8 @@ export class ArtCache {
   clear() {
     this.strips.clear()
     this.sprites.clear()
-    this.lights.clear()
-    this.lit = 0
+    this.tiles.clear()
+    this.tiled = 0
   }
 
   /** A fixed image painted on first use. Internal keys come from a finite set of variants, never individual entity IDs. */
@@ -97,25 +97,25 @@ export class ArtCache {
     return ctx.canvas
   }
 
-  /** A light tile, painted on first use and dropped once newer tiles need its room. */
-  light(p: Pixels, id: string, size: number, paint: (tile: Canvas) => void) {
-    const known = this.lights.get(id)
+  /** A tile painted on first use and dropped once newer tiles need its room. */
+  tile(p: Pixels, id: string, width: number, height: number, paint: (tile: Canvas) => void) {
+    const known = this.tiles.get(id)
     if (known) {
       this.hits++
-      this.lights.delete(id)
-      this.lights.set(id, known)
+      this.tiles.delete(id)
+      this.tiles.set(id, known)
       return known
     }
-    const tile = buffer(p.ctx.canvas, size, size)?.canvas
+    const tile = buffer(p.ctx.canvas, width, height)?.canvas
     if (!tile) return null
     paint(tile)
     this.misses++
-    this.lights.set(id, tile)
-    this.lit += bytesOf(tile)
-    for (const [oldest, image] of this.lights) {
-      if (this.lit <= lightBytes || image === tile) break
-      this.lights.delete(oldest)
-      this.lit -= bytesOf(image)
+    this.tiles.set(id, tile)
+    this.tiled += bytesOf(tile)
+    for (const [oldest, image] of this.tiles) {
+      if (this.tiled <= tileBytes || image === tile) break
+      this.tiles.delete(oldest)
+      this.tiled -= bytesOf(image)
     }
     return tile
   }

@@ -384,7 +384,7 @@ test('Invalid JSON remains editable, keyboard focus follows changes and point to
 })
 
 test('Studio adds a block, floods it, saves it and removes it', async (t) => {
-  const { url, file } = await project(t)
+  const { url, file, world } = await project(t)
   const browser = await chromium.launch()
   t.after(() => browser.close())
   const page = await browser.newPage()
@@ -411,12 +411,15 @@ test('Studio adds a block, floods it, saves it and removes it', async (t) => {
   assert.deepEqual(JSON.parse(await field('Bounds').inputValue()), bounds)
   await page.locator('#save').click()
   await page.getByText('Saved world.json').waitFor()
-  assert.deepEqual(await saved(), [{ id: 'volume1', region: 'island', kind: 'water', bounds }])
+  assert.deepEqual(await saved(), [
+    ...world.volumes,
+    { id: 'volume1', region: 'island', kind: 'water', bounds },
+  ])
   await button('Remove').click()
   assert.equal(await button('volume1').count(), 0)
   await page.locator('#save').click()
   await page.getByText('Saved world.json').waitFor()
-  assert.deepEqual(await saved(), [])
+  assert.deepEqual(await saved(), world.volumes)
   assert.deepEqual(errors, [])
 })
 
@@ -499,7 +502,79 @@ test('Studio reports a partial overhang on an otherwise valid anchor and clears 
   await x.fill('5')
   await x.blur()
   const issues = page.locator('#issues')
-  assert.match(await issues.textContent(), /tower.*unsupported pixels/)
+  assert.match(await issues.textContent(), /tower.*hangs \d+ px past the end of/)
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
-  assert.doesNotMatch(await issues.textContent(), /unsupported pixels/)
+  assert.doesNotMatch(await issues.textContent(), /past the end of/)
+})
+
+test('Studio edits states, mounts, the hero and kind art, and saves every one it did not touch', async (t) => {
+  const { url, file, world } = await project(t)
+  const pole = { sprite: { colors: { k: '#29233e' }, frames: [['kk', 'kk', 'kk']] } }
+  const hero = {
+    sprites: { idle: { colors: { k: '#29233e' }, frames: [['kk', 'kk']] } },
+    outline: false,
+  }
+  world.art = { pole }
+  world.entities.find((e) => e.id === 'arrival').data = { hermatic: { hero } }
+  await writeFile(file, JSON.stringify(world))
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  page.setDefaultTimeout(5000)
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const field = (name) => page.getByLabel(name, { exact: true })
+  const save = async () => {
+    await page.locator('#save').click()
+    await page.getByText('Saved world.json').waitFor()
+    return JSON.parse(await readFile(file, 'utf8'))
+  }
+  const fill = async (name, value) => {
+    await field(name).fill(value === '' ? '' : JSON.stringify(value))
+    await field(name).blur()
+  }
+  await page.goto(url)
+  // The hero belongs to the spawn, which is selected first.
+  assert.deepEqual(JSON.parse(await field('Hero').inputValue()), hero)
+  await button('daisies').click()
+  assert.equal(await field('Hero').count(), 0)
+  await field('X').fill('117')
+  await field('X').blur()
+  let next = await save()
+  const expected = structuredClone(world)
+  expected.entities.find((e) => e.id === 'daisies').x = 117
+  assert.deepEqual(next, expected)
+
+  // The holder of a mount can be renamed without dropping what it holds.
+  await button('porch').click()
+  const { mount } = world.entities.find((e) => e.id === 'porch').data.hermatic
+  assert.deepEqual(JSON.parse(await field('Mount').inputValue()), mount)
+  await fill('Mount', { ...mount, on: 'nobody' })
+  assert.match(await page.locator('#error-mount').textContent(), /nobody/)
+  await field('Mount').focus()
+  await page.keyboard.press('Escape')
+  const states = [{ when: { night: false }, set: { lit: false } }]
+  await fill('States', states)
+  await page.getByText('Custom data').click()
+  assert.deepEqual(JSON.parse(await field('JSON').inputValue()), { hermatic: { mount, states } })
+  await button('cottage').click()
+  await field('ID').fill('home')
+  await field('ID').blur()
+  await button('porch').click()
+  assert.equal(JSON.parse(await field('Mount').inputValue()).on, 'home')
+
+  // Clearing a field removes it, and the rest of the entity stays.
+  await fill('States', '')
+  await page.locator('#project').click()
+  assert.deepEqual(JSON.parse(await field('Art by kind').inputValue()), { pole })
+  await fill('Art by kind', { pole, mast: pole })
+  next = await save()
+  assert.deepEqual(next.art, { pole, mast: pole })
+  const porch = next.entities.find((e) => e.id === 'porch')
+  assert.deepEqual(porch.data, { hermatic: { mount: { ...mount, on: 'home' } } })
+  assert.deepEqual(next.entities[0].data, { hermatic: { hero } })
+  await button('porch').click()
+  assert.ok((await page.locator('#kind-options option').allTextContents()).includes('mast'))
+  assert.deepEqual(errors, [])
 })

@@ -1,7 +1,29 @@
 import { drawBase, type Placement } from './placement.ts'
+import { entranceIn, type Indoors } from './support.ts'
 import type { PlacedEntity } from '../world/index.ts'
 import type { ArtCache } from './cache.ts'
 import type { Palette } from './palette.ts'
+import {
+  chimneys,
+  door,
+  entrances,
+  entranceShapes,
+  gold,
+  houses,
+  houseShapes,
+  ink,
+  lamp,
+  lantern,
+  mill,
+  mooring,
+  roof,
+  stall,
+  tavern,
+  tower,
+  trim,
+  wood,
+} from './buildings.ts'
+import { trees, treeShapes } from './trees.ts'
 import { villager, wildlife } from './actors.ts'
 import { noise, Pixels } from './pixels.ts'
 
@@ -36,22 +58,32 @@ export const landmarkKinds = [
   'campfire',
   'fence',
   'barrel',
+  'tavern',
+  'stall',
+  'mooring',
+  'lantern',
+  'entrance',
 ] as const
 
-const ink = '#29233e'
-const wood = '#89484c'
-const trim = '#dd8b50'
-const gold = '#ffdc76'
-const amber = '#f3a14e'
+/** Named looks an entity's state can choose. The first is the usual one, except that houses and trees vary by place. */
+export const landmarkVariants: Record<string, readonly string[]> = {
+  house: houseShapes,
+  door: houseShapes,
+  tree: treeShapes,
+  entrance: entranceShapes,
+  pickup: ['crystal', 'coin'],
+}
 
-function door(p: Pixels, x: number, y: number) {
-  p.rect(ink, x - 11, y - 36, 22, 36)
-  p.rect(wood, x - 8, y - 32, 16, 32)
-  for (let i = -7; i < 8; i += 4) p.rect('#ab6254', x + i, y - 31, 2, 29)
-  p.rect(ink, x - 8, y - 27, 7, 2)
-  p.rect(ink, x - 8, y - 6, 7, 2)
-  p.rect(gold, x + 4, y - 15, 2, 3)
-  p.rect('#ead4a0', x - 13, y - 2, 26, 2)
+/** The look a kind takes here. A house or tree without a chosen shape gets one from where it stands. */
+export function variantOf(entity: PlacedEntity, interior: Indoors, seed: number) {
+  const { kind, x } = entity
+  const names = landmarkVariants[kind]
+  const chosen = entity.state?.variant
+  if (!names) return undefined
+  if (chosen !== undefined && names.includes(chosen)) return chosen
+  if (kind === 'entrance') return entranceIn(interior)
+  if (kind === 'pickup') return names[0]
+  return names[Math.floor(noise(Math.round(x), seed + 5) * names.length)]
 }
 
 function flag(p: Pixels, x: number, y: number, time: number) {
@@ -64,109 +96,87 @@ function flag(p: Pixels, x: number, y: number, time: number) {
   }
 }
 
-function roof(p: Pixels, x: number, y: number, half: number) {
-  for (let i = 0; i <= half; i++) {
-    p.rect(ink, x - i, y + i, 2 * i + 1, 5)
-    p.rect(i % 5 ? '#c1423d' : '#982d40', x - i, y + i, 2 * i + 1)
-    p.rect(i % 5 ? '#fc8050' : '#db5136', x - i, y + i, i)
-    p.rect('#ffbc6c', x - i, y + i, 2)
+// A gem set in a ring of small stones. It glints but never leaves the ground.
+function crystal(p: Pixels, c: Palette, x: number, y: number, time: number) {
+  for (let i = -9; i <= 9; i++) {
+    const w = Math.round((9 - Math.abs(i)) * 0.6)
+    p.rect(ink, x - w - 1, y - 11 + i, 2 * w + 3)
+    p.rect('#197bd0', x - w, y - 11 + i, 2 * w + 1)
+    p.rect('#52ffe0', x - w, y - 11 + i, w + 1)
   }
+  p.rect('#d6fff2', x - 2, y - 14, 1, 5)
+  p.rect(ink, x - 6, y - 4, 13, 4)
+  for (const [dx, w] of [
+    [-5, 4],
+    [0, 3],
+    [4, 2],
+  ]) {
+    p.rect(c.stone, x + dx, y - 3, w, 3)
+    p.rect('#ba886e', x + dx, y - 3, w)
+  }
+  const glint = Math.floor(time * 1.6) % 3
+  const [dx, up] = [
+    [6, 16],
+    [-5, 9],
+    [2, 20],
+  ][glint]
+  p.rect('#fffdd8', x + dx, y - up - 2, 1, 5)
+  p.rect('#fffdd8', x + dx - 2, y - up, 5)
 }
 
-function house(p: Pixels, x: number, y: number) {
-  p.rect(ink, x - 34, y - 48, 69, 48)
-  p.rect('#e2a769', x - 31, y - 46, 63, 42)
-  for (let j = 6; j <= 40; j += 6) p.rect('#c9895d', x - 31, y - j, 63)
-  for (let i = -30; i <= 30; i += 60) {
-    p.rect(wood, x + i - 2, y - 42, 5, 42)
-    p.rect(trim, x + i - 2, y - 42, 1, 42)
-    p.rect(ink, x + i * 0.7 - 6, y - 31, 12, 18)
-    p.rect(amber, x + i * 0.7 - 4, y - 29, 8, 14)
-    p.rect(gold, x + i * 0.7 - 3, y - 28, 6, 4)
-    p.rect(wood, x + i * 0.7 - 1, y - 29, 2, 14)
-    p.rect(wood, x + i * 0.7 - 4, y - 23, 8, 2)
-  }
-  p.rect(ink, x + 17, y - 80, 12, 32)
-  p.rect(wood, x + 19, y - 78, 8, 32)
-  p.rect(ink, x + 15, y - 82, 16, 5)
-  roof(p, x, y - 85, 41)
-  p.oval(ink, x, y - 57, 8)
-  p.oval(amber, x, y - 57, 5)
-  p.oval(gold, x, y - 58, 3)
-  p.rect(wood, x - 1, y - 63, 2, 12)
-  door(p, x, y)
+// Coins are the one thing that hovers, as a sign that they can be taken in passing.
+function coin(p: Pixels, x: number, y: number, time: number) {
+  const middle = y - 13 + Math.sin(time * 3) * 2
+  const w = Math.max(1, Math.round(5 * Math.abs(Math.cos(time * 2))))
+  p.oval(ink, x, middle, w + 1, 7)
+  p.oval('#e08a2e', x, middle, w, 6)
+  p.oval(gold, x - (w > 2 ? 1 : 0), middle, Math.max(0, w - 1), 5)
+  if (w > 3) p.rect('#c9702b', x, middle - 3, 1, 7)
 }
 
-function tower(p: Pixels, x: number, y: number) {
-  for (let i = 0; i < 96; i++) {
-    const w = 25 - Math.floor(i / 10)
-    const red = Math.floor(i / 18) % 2 === 0
-    p.rect(ink, x - w - 2, y - i, 2 * w + 4)
-    p.rect(red ? '#b33242' : '#ae8f87', x - w, y - i, 2 * w)
-    p.rect(red ? '#e95637' : '#f8d89d', x - w, y - i, w + 7)
-    p.rect(red ? '#ff9251' : '#fff2c6', x - w, y - i, 4)
+function boat(p: Pixels, x: number, y: number, afloat: boolean) {
+  p.rect(ink, x, y - 41, 2, 34)
+  for (let j = 0; j < 28; j++) {
+    p.rect(ink, x + 3, y - 40 + j, j * 0.7 + 2)
+    p.rect(j > 18 && j < 22 ? '#e2483b' : '#ffe6ad', x + 3, y - 40 + j, j * 0.7 + 1)
   }
-  for (let i = 45; i <= 81; i += 18) {
-    p.rect(ink, x - 3, y - i, 6, 10)
-    p.rect(gold, x - 1, y - i + 2, 2, 6)
-  }
-  p.rect(ink, x - 24, y - 99, 48, 6)
-  p.rect(trim, x - 24, y - 98, 48, 2)
-  p.rect(ink, x - 15, y - 119, 30, 20)
-  p.rect(gold, x - 12, y - 116, 24, 15)
-  roof(p, x, y - 137, 17)
-  door(p, x, y)
-}
-
-function tree(p: Pixels, c: Palette, x: number, y: number, seed: number) {
-  const h = 56 + Math.round(noise(0, seed) * 22)
-  p.rect(ink, x - 6, y - h, 12, h)
-  p.rect(wood, x - 5, y - h, 4, h)
-  p.line(ink, x - 10, y, x - 5, y - 8)
-  p.line(ink, x + 9, y, x + 4, y - 8)
-  for (let j = 0; j < 8; j++) {
-    const dx = Math.round(Math.sin(j * 4) * (33 - j * 3))
-    const dy = 16 - j * 5
-    const bx = x + dx,
-      by = y - h + dy
-    for (let k = -2; k <= 2; k++) p.line(ink, x + k, y - h + 31, bx + k, by)
-    p.oval(c.leaf, bx, by, 19, 15)
-    p.oval(c.moss, bx - 4, by - 6, 17, 10)
-    for (let k = 0; k < 12; k++) {
-      const a = bx + (noise(j * 12 + k, seed) - 0.6) * 34
-      const b = by + (noise(j * 12 + k, seed + 1) - 0.83) * 18
-      p.rect(k % 4 ? c.grass : c.sunlit, a, b, 4, 2)
+  if (!afloat) {
+    // Out of the water a hull rests on chocks.
+    for (const dx of [-15, 10]) {
+      p.rect(ink, x + dx, y - 6, 6, 6)
+      p.rect(wood, x + dx + 1, y - 5, 4, 5)
     }
+    y -= 3
   }
+  for (let j = 0; j < 11; j++) {
+    const half = 26 - Math.round(j * j * 0.09) - Math.floor(j / 2)
+    p.rect(ink, x - half, y - 10 + j, 2 * half + 1)
+    if (j && j < 10) p.rect(j < 4 ? trim : j === 4 ? ink : wood, x - half + 1, y - 10 + j, 2 * half - 1)
+  }
+  p.rect('#ffcc87', x - 25, y - 9, 51)
 }
 
-function crystal(p: Pixels, x: number, y: number, time: number) {
-  const top = y - 16 + Math.sin(time * 3) * 2
-  for (let i = -8; i <= 8; i++) {
-    const w = Math.round((8 - Math.abs(i)) * 0.65)
-    p.rect(ink, x - w - 1, top + i, 2 * w + 3)
-    p.rect('#197bd0', x - w, top + i, 2 * w + 1)
-    p.rect('#52ffe0', x - w, top + i, w + 1)
+function hearth(p: Pixels, c: Palette, x: number, y: number, time: number, lit: boolean) {
+  p.rect(ink, x - 11, y - 3, 23, 3)
+  for (let i = -10; i <= 6; i += 4) p.rect(i % 8 ? c.stone : '#ba886e', x + i, y - 2, 4, 2)
+  p.line(ink, x - 8, y - 3, x + 7, y - 8)
+  p.line(lit ? wood : '#493752', x - 8, y - 4, x + 7, y - 9)
+  p.line(ink, x + 8, y - 3, x - 7, y - 8)
+  p.line(lit ? wood : '#5f4659', x + 8, y - 4, x - 7, y - 9)
+  if (!lit) {
+    // Pale ash between charred ends.
+    p.rect('#8c8296', x - 4, y - 4, 9, 2)
+    p.rect('#b9aeb5', x - 2, y - 5, 4)
+    return
   }
-  p.rect('#fffdd8', x - 2, top - 4, 2, 4)
-  p.rect('#fffdd8', x + 8, top - 7, 1, 5)
-  p.rect('#fffdd8', x + 6, top - 5, 5)
-}
-
-function mill(p: Pixels, x: number, y: number) {
-  for (let i = 0; i < 58; i++) {
-    const w = 14 - Math.floor(i / 9)
-    p.rect(ink, x - w - 2, y - i, 2 * w + 4)
-    p.rect('#ae8f87', x - w, y - i, 2 * w)
-    p.rect('#f8d89d', x - w, y - i, w + 4)
-    p.rect('#fff2c6', x - w, y - i, 3)
+  for (let i = -1; i <= 1; i++) {
+    const tall = 6 - Math.abs(i) * 2 + Math.sin(time * 9 + i * 2) * 1.5
+    p.oval('#f9573b', x + i * 4, y - 8 - tall, 3, tall)
+    p.oval('#ffb85d', x + i * 3, y - 7 - tall * 0.7, 2, tall * 0.7)
   }
-  p.rect(ink, x - 3, y - 42, 6, 9)
-  p.rect(gold, x - 1, y - 40, 2, 5)
-  roof(p, x, y - 73, 12)
-  p.rect(ink, x - 7, y - 20, 14, 20)
-  p.rect(wood, x - 5, y - 18, 10, 18)
-  p.rect(gold, x + 2, y - 9, 2, 2)
+  p.oval('#fff5ce', x, y - 9, 1, 3)
+  for (let i = 0; i < 4; i++)
+    p.rect(gold, x + Math.sin(time * 3 + i * 2) * 6, y - 18 - ((time * 14 + i * 6) % 20))
 }
 
 function sails(p: Pixels, x: number, y: number, time: number) {
@@ -184,7 +194,7 @@ function sails(p: Pixels, x: number, y: number, time: number) {
   p.rect(gold, x - 1, y - 1, 2, 2)
 }
 
-function well(p: Pixels, c: Palette, x: number, y: number) {
+function well(p: Pixels, x: number, y: number, c: Palette) {
   for (const dx of [-11, 8]) {
     p.rect(ink, x + dx, y - 36, 4, 24)
     p.rect(wood, x + dx + 1, y - 35, 2, 23)
@@ -223,7 +233,7 @@ function column(p: Pixels, c: Palette, x: number, y: number, height: number, who
   }
 }
 
-function ruin(p: Pixels, c: Palette, x: number, y: number) {
+function ruin(p: Pixels, x: number, y: number, c: Palette) {
   column(p, c, x - 21, y, 52, true)
   column(p, c, x + 3, y, 52, true)
   column(p, c, x + 27, y, 23, false)
@@ -255,7 +265,7 @@ function tent(p: Pixels, x: number, y: number) {
   p.rect('#f9573b', x + 1, y - 36, 5, 3)
 }
 
-function cactus(p: Pixels, c: Palette, x: number, y: number) {
+function cactus(p: Pixels, x: number, y: number, c: Palette) {
   const limb = (left: number, top: number, height: number) => {
     p.rect(ink, left - 1, top + 1, 8, height - 1)
     p.rect(ink, left, top, 6, 1)
@@ -288,7 +298,7 @@ const toadstool = [
 const button = ['..kkk..', '.korrk.', 'korwrrk', 'kkkkkkk', '..ksk..', '..ksk..']
 const spotted = { k: ink, r: '#d22e3e', o: '#ff7641', w: '#fff4b7', s: '#fff3ce' }
 
-function statue(p: Pixels, c: Palette, x: number, y: number) {
+function statue(p: Pixels, x: number, y: number, c: Palette) {
   // A robed figure narrows at the waist and spreads to the hem.
   for (let i = 0; i < 24; i++) {
     const w = i < 5 ? 6 : i < 11 ? 4 : 4 + Math.floor((i - 9) / 4)
@@ -309,20 +319,20 @@ function statue(p: Pixels, c: Palette, x: number, y: number) {
   p.rect(c.moss, x + 4, y - 12, 8, 2)
 }
 
-/** Draw a fixed structure once and reuse the image wherever it stands. */
-function stamped(
+/** Puffs from a chimney of the building at (x, y), smaller when it stands far off. */
+export function smoke(
   p: Pixels,
-  cache: ArtCache | undefined,
-  id: string,
   x: number,
   y: number,
-  half: number,
-  height: number,
-  paint: (p: Pixels, x: number, y: number) => void,
+  time: number,
+  [dx, up]: readonly [number, number],
+  { scale = 1, color = '#fff4ca' } = {},
 ) {
-  if (cache)
-    cache.stamp(p, id, x - half, y - height, 2 * half + 1, height + 1, (b) => paint(b, half, height))
-  else paint(p, x, y)
+  for (let i = 0; i < 3; i++) {
+    const t = (time * 8 + i * 10) % 30
+    const [left, top] = [(dx + t / 2) * scale, (up + t) * scale]
+    p.oval(color + '51', x + left, y - top, (4 + t / 6) * scale, (3 + t / 9) * scale)
+  }
 }
 
 export function landmark(
@@ -330,14 +340,29 @@ export function landmark(
   c: Palette,
   entity: PlacedEntity,
   time: number,
-  interior: boolean,
+  interior: Indoors,
   seed: number,
   cache?: ArtCache,
   placement?: Placement | null,
 ) {
-  const x = Math.round(entity.x),
-    y = placement?.level ?? Math.round(entity.y)
+  const x = Math.round(entity.x)
+  let y = placement?.level ?? Math.round(entity.y)
+  const lit = entity.state?.lit !== false
+  const variant = variantOf(entity, interior, seed)
+  // A lamp or sign fixed to a wall or hung from a beam leaves its post behind.
+  const fixed = placement?.mount && placement.mount.as !== 'stand'
+  const suffix = lit ? '' : '/dark'
   if (placement) drawBase(p, c, placement)
+  // Draw a fixed structure once and reuse the image wherever it stands.
+  const stamp = (
+    id: string,
+    half: number,
+    height: number,
+    paint: (p: Pixels, x: number, y: number, c: Palette) => void,
+  ) => {
+    if (!cache) return paint(p, x, y, c)
+    cache.stamp(p, id, x - half, y - height, 2 * half + 1, height + 1, (b) => paint(b, half, height, c))
+  }
   switch (entity.kind) {
     case 'spawn':
     // An ecology draws what lives at its anchor.
@@ -347,17 +372,14 @@ export function landmark(
     case 'door':
       if (interior) door(p, x, y)
       else {
-        stamped(p, cache, 'house', x, y, 41, 85, house)
-        for (let i = 0; i < 3; i++) {
-          const t = (time * 8 + i * 10) % 30
-          p.oval('#fff4ca51', x + 23 + t / 2, y - 87 - t, 4 + t / 6, 3 + t / 9)
-        }
+        stamp('house/' + variant + suffix, 41, 108, (b, bx, by) => houses[variant!](b, bx, by, lit))
+        if (lit) smoke(p, x, y, time, chimneys[variant!])
       }
       break
     case 'tower':
     case 'beacon':
-      stamped(p, cache, 'tower', x, y, 27, 137, tower)
-      p.rect('#fffcd1', x - 8 + Math.sin(time) * 4, y - 116, 10, 15)
+      stamp('tower' + suffix, 27, 137, (b, bx, by) => tower(b, bx, by, lit))
+      if (lit) p.rect('#fffcd1', x - 8 + Math.sin(time) * 4, y - 116, 10, 15)
       for (let i = -6; i <= 6; i += 12) p.rect(wood, x + i, y - 117, 2, 17)
       flag(p, x, y - 136, time)
       break
@@ -368,9 +390,9 @@ export function landmark(
       wildlife(p, x, y, time, entity.dir)
       break
     case 'tree': {
-      const variant = Math.floor(noise(x, seed) * 8)
-      stamped(p, cache, 'tree' + variant, x, y, 52, 115, (b, bx, by) =>
-        tree(b, c, bx, by, seed + variant),
+      const growth = Math.floor(noise(x, seed) * 4)
+      stamp('tree/' + variant + growth, 54, 120, (b, bx, by) =>
+        trees[variant!](b, c, bx, by, seed + growth),
       )
       break
     }
@@ -379,12 +401,14 @@ export function landmark(
       flag(p, x, y, time)
       break
     case 'rock':
-      p.oval(c.soil, x, y - 4, 13, 6)
+      p.oval(c.soil, x, y - 6, 13, 5)
+      p.rect(c.soil, x - 12, y - 4, 25, 4)
       p.oval(c.stone, x - 2, y - 7, 9, 5)
       p.rect('#ba886e', x - 7, y - 11, 9, 2)
       break
     case 'sign':
-      p.rect(ink, x - 2, y - 27, 5, 27)
+      if (!fixed) p.rect(ink, x - 2, y - 27, 5, 27)
+      else y += 12
       p.rect(ink, x - 13, y - 26, 27, 14)
       p.rect(trim, x - 11, y - 24, 23, 10)
       p.rect(wood, x - 6, y - 20, 12, 2)
@@ -401,16 +425,11 @@ export function landmark(
       p.rect(ink, x, y - 9, 1, 3)
       break
     case 'lamp':
-      p.rect(ink, x - 1, y - 42, 3, 42)
-      p.rect(ink, x - 6, y - 49, 13, 17)
-      p.rect(gold, x - 4, y - 47, 9, 13)
-      p.rect('#fff5ce', x - 2, y - 45, 5, 10)
-      roof(p, x, y - 57, 7)
+      if (fixed) lantern(p, x, y, lit)
+      else stamp('lamp' + suffix, 8, 57, (b, bx, by) => lamp(b, bx, by, lit))
       break
     case 'boat':
-      p.rect(ink, x, y - 41, 2, 39)
-      for (let j = 0; j < 28; j++) p.rect('#ffe6ad', x + 3, y - 40 + j, j * 0.7 + 1)
-      for (let j = 0; j < 10; j++) p.rect(j < 3 ? trim : wood, x - 25 + j, y - 10 + j, 50 - 2 * j)
+      boat(p, x, y, !!placement?.afloat)
       break
     case 'bridge':
       if (placement?.deck) {
@@ -446,43 +465,30 @@ export function landmark(
       p.oval(gold, x, y - 11, 2)
       break
     case 'windmill':
-      stamped(p, cache, 'windmill', x, y, 17, 73, mill)
+      stamp('windmill', 17, 73, mill)
       sails(p, x, y - 56, time)
       break
     case 'well':
-      stamped(p, cache, 'well', x, y, 17, 51, (b, bx, by) => well(b, c, bx, by))
+      stamp('well', 17, 51, well)
       break
     case 'ruin':
-      stamped(p, cache, 'ruin', x, y, 36, 69, (b, bx, by) => ruin(b, c, bx, by))
+      stamp('ruin', 36, 69, ruin)
       break
     case 'tent':
-      stamped(p, cache, 'tent', x, y, 26, 36, tent)
+      stamp('tent', 26, 36, tent)
       break
     case 'cactus':
-      stamped(p, cache, 'cactus', x, y, 14, 45, (b, bx, by) => cactus(b, c, bx, by))
+      stamp('cactus', 14, 45, cactus)
       break
     case 'statue':
-      stamped(p, cache, 'statue', x, y, 14, 45, (b, bx, by) => statue(b, c, bx, by))
+      stamp('statue', 14, 45, statue)
       break
     case 'mushroom':
       p.sprite(toadstool, spotted, x - 9, y - 9)
       p.sprite(button, spotted, x + 3, y - 6)
       break
     case 'campfire':
-      p.rect(ink, x - 11, y - 3, 23, 3)
-      for (let i = -10; i <= 6; i += 4) p.rect(i % 8 ? c.stone : '#ba886e', x + i, y - 2, 4, 2)
-      p.line(ink, x - 8, y - 3, x + 7, y - 8)
-      p.line(wood, x - 8, y - 4, x + 7, y - 9)
-      p.line(ink, x + 8, y - 3, x - 7, y - 8)
-      p.line(wood, x + 8, y - 4, x - 7, y - 9)
-      for (let i = -1; i <= 1; i++) {
-        const tall = 6 - Math.abs(i) * 2 + Math.sin(time * 9 + i * 2) * 1.5
-        p.oval('#f9573b', x + i * 4, y - 8 - tall, 3, tall)
-        p.oval('#ffb85d', x + i * 3, y - 7 - tall * 0.7, 2, tall * 0.7)
-      }
-      p.oval('#fff5ce', x, y - 9, 1, 3)
-      for (let i = 0; i < 4; i++)
-        p.rect(gold, x + Math.sin(time * 3 + i * 2) * 6, y - 18 - ((time * 14 + i * 6) % 20))
+      hearth(p, c, x, y, time, lit)
       break
     case 'fence':
       for (const dy of [-13, -7]) {
@@ -503,8 +509,28 @@ export function landmark(
       for (const dy of [-16, -5]) p.rect(gold, x - 7, y + dy, 15, 2)
       for (let i = -3; i <= 5; i += 4) p.rect(ink, x + i, y - 13, 1, 7)
       break
+    case 'tavern':
+      stamp('tavern' + suffix, 72, 126, (b, bx, by) => tavern(b, bx, by, lit))
+      if (lit) smoke(p, x, y, time, chimneys.tavern)
+      break
+    case 'stall':
+      stamp('stall', 38, 55, stall)
+      break
+    case 'mooring':
+      mooring(p, x, y)
+      break
+    case 'lantern':
+      lantern(p, x, y, lit)
+      break
+    case 'entrance': {
+      const shape = variant as keyof typeof entrances
+      const id = 'entrance/' + shape + (interior ? '/in' : '')
+      stamp(id, 40, 66, (b, bx, by) => entrances[shape](b, c, bx, by, !!interior))
+      break
+    }
     default:
-      crystal(p, x, y, time)
+      if (variant === 'coin') coin(p, x, y, time)
+      else crystal(p, c, x, y, time)
   }
 }
 

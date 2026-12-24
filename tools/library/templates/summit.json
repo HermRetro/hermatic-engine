@@ -1,8 +1,8 @@
 {
   "id": "summit",
   "title": "Cloudbreak Pass",
-  "description": "Set a checkpoint, jump the ravine, raise the summit flag and take the tunnel home.",
-  "notes": "The west marker is a safe place to launch a running jump. The tunnel connects both ledges so players can also reach the summit on foot. The route jumps east and takes the tunnel west.",
+  "description": "Set a checkpoint, jump the ravine, light the summit fire and walk home through the mountain.",
+  "notes": "The west marker is a safe place to launch a running jump. The mine road runs through the mountain between the two ledges, so players can also reach the summit on foot. Lighting the fire grants `summited`, and the fire’s `states` keep it dark until then. The route jumps east and walks the mine road west.",
   "idea": "Add a second checkpoint and a higher ridge for a longer climb.",
   "world": {
     "version": 1,
@@ -15,7 +15,14 @@
         "kind": "outdoor",
         "theme": "alpine",
         "backdrop": "peaks",
-        "bounds": { "left": 0, "top": -175, "right": 880, "bottom": 300 }
+        "bounds": { "left": 0, "top": -175, "right": 960, "bottom": 300 }
+      },
+      {
+        "id": "tunnel",
+        "name": "The Old Mine Road",
+        "kind": "interior",
+        "backdrop": "cave",
+        "bounds": { "left": 0, "top": 0, "right": 560, "bottom": 270 }
       }
     ],
     "surfaces": [
@@ -24,42 +31,125 @@
         "region": "pass",
         "points": [
           [0, 229],
-          [150, 229],
-          [230, 190],
-          [300, 190]
+          [33, 229],
+          [96, 229],
+          [128, 219],
+          [216, 219],
+          [268, 205],
+          [310, 190]
         ]
       },
       {
         "id": "east",
         "region": "pass",
         "points": [
-          [372, 190],
-          [510, 190],
-          [650, 122],
-          [740, 104],
-          [880, 104]
+          [382, 190],
+          [391, 190],
+          [423, 190],
+          [439, 193],
+          [456, 190],
+          [544, 190],
+          [624, 161],
+          [628, 167],
+          [640, 164],
+          [680, 149],
+          [684, 155],
+          [688, 154],
+          [696, 144],
+          [732, 131],
+          [740, 120],
+          [756, 114],
+          [760, 109],
+          [784, 104],
+          [897, 104],
+          [960, 104]
+        ]
+      },
+      {
+        "id": "gallery",
+        "region": "tunnel",
+        "points": [
+          [0, 196],
+          [30, 195],
+          [90, 195],
+          [142, 190],
+          [254, 190],
+          [286, 190],
+          [302, 188],
+          [330, 188],
+          [362, 187],
+          [402, 180],
+          [470, 181],
+          [530, 181],
+          [560, 180]
         ]
       }
     ],
     "entities": [
-      { "id": "camp", "surface": "west", "x": 62, "kind": "spawn" },
-      { "id": "larch", "surface": "west", "x": 18, "kind": "tree" },
-      { "id": "entrance", "surface": "west", "x": 124, "kind": "portal", "label": "Tunnel to ridge" },
-      { "id": "marker", "surface": "west", "x": 269, "kind": "checkpoint", "label": "Set checkpoint" },
-      { "id": "cairn", "surface": "east", "x": 397, "kind": "rock" },
-      { "id": "exit", "surface": "east", "x": 477, "kind": "portal", "label": "Tunnel to camp" },
-      { "id": "pine", "surface": "east", "x": 574, "kind": "tree" },
-      { "id": "edelweiss", "surface": "east", "x": 710, "kind": "flower" },
+      { "id": "camp", "surface": "west", "x": 104, "kind": "spawn" },
+      { "id": "tent", "surface": "west", "x": 64, "kind": "tent" },
+      { "id": "larch", "surface": "west", "x": 14, "kind": "tree" },
+      {
+        "id": "entrance",
+        "surface": "west",
+        "x": 172,
+        "kind": "entrance",
+        "label": "Take the mine road"
+      },
+      { "id": "marker", "surface": "west", "x": 279, "kind": "checkpoint", "label": "Set checkpoint" },
+      { "id": "cairn", "surface": "east", "x": 407, "kind": "rock" },
+      { "id": "exit", "surface": "east", "x": 500, "kind": "entrance", "label": "Take the mine road" },
+      { "id": "pine", "surface": "east", "x": 610, "kind": "tree" },
+      { "id": "edelweiss", "surface": "east", "x": 740, "kind": "flower" },
+      { "id": "shelter", "surface": "east", "x": 820, "kind": "ruin" },
       {
         "id": "flag",
         "surface": "east",
-        "x": 802,
-        "kind": "flag",
-        "label": "Raise the flag",
-        "grants": ["summited"]
+        "x": 880,
+        "kind": "campfire",
+        "label": "Light the summit fire",
+        "grants": ["summited"],
+        "data": {
+          "hermatic": { "states": [{ "when": { "without": ["summited"] }, "set": { "lit": false } }] }
+        }
+      },
+      {
+        "id": "west-mouth",
+        "surface": "gallery",
+        "x": 60,
+        "kind": "entrance",
+        "label": "Out to camp",
+        "data": { "hermatic": { "states": [{ "when": {}, "set": { "variant": "hillside" } }] } }
+      },
+      {
+        "id": "lamp-west",
+        "surface": "gallery",
+        "x": 160,
+        "kind": "lantern",
+        "data": { "hermatic": { "mount": { "as": "hang", "lift": 56 } } }
+      },
+      { "id": "ore", "surface": "gallery", "x": 270, "kind": "rock" },
+      { "id": "powder", "surface": "gallery", "x": 316, "kind": "barrel" },
+      {
+        "id": "lamp-east",
+        "surface": "gallery",
+        "x": 390,
+        "kind": "lantern",
+        "data": { "hermatic": { "mount": { "as": "hang", "lift": 56 } } }
+      },
+      {
+        "id": "east-mouth",
+        "surface": "gallery",
+        "x": 500,
+        "kind": "entrance",
+        "label": "Out to the ridge",
+        "data": { "hermatic": { "states": [{ "when": {}, "set": { "variant": "hillside" } }] } }
       }
     ],
-    "links": [{ "id": "tunnel", "from": "entrance", "to": "exit", "bidirectional": true }]
+    "links": [
+      { "id": "mine-west", "from": "entrance", "to": "west-mouth", "bidirectional": true },
+      { "id": "mine-east", "from": "east-mouth", "to": "exit", "bidirectional": true }
+    ]
   },
   "route": [
     { "walk": "marker" },
@@ -69,6 +159,10 @@
     { "use": "flag" },
     { "walk": "exit" },
     { "use": "exit" },
+    { "at": "tunnel" },
+    { "walk": "west-mouth" },
+    { "use": "west-mouth" },
+    { "at": "pass" },
     { "reload": true },
     { "has": "summited" },
     { "walk": "camp" }

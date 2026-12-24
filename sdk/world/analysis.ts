@@ -1,7 +1,8 @@
 import { report } from './diagnostics.ts'
-import { potentialRewards } from './traits.ts'
+import { potentialRewards, stateNeeds, statesOf } from './traits.ts'
 import { defaultRadius } from './spatial.ts'
 import type { Diagnostic, Entity, World } from './types.ts'
+import { Visibility } from './visibility.ts'
 
 function append<T>(map: Map<string, T[]>, key: string, value: T) {
   if (!map.has(key)) map.set(key, [])
@@ -33,16 +34,25 @@ function seams(world: World) {
 
 type Warn = (path: string, code: string, message: string) => void
 
-function checkPrompts(actions: Entity[], indices: Map<Entity, number>, warn: Warn) {
+function checkPrompts(
+  actions: Entity[],
+  indices: Map<Entity, number>,
+  visibility: Visibility,
+  warn: Warn,
+) {
   const start = (e: Entity) => e.x - (e.radius ?? defaultRadius)
   const end = (e: Entity) => e.x + (e.radius ?? defaultRadius)
   // Only the furthest extent of each condition can affect later intervals.
   const last = new Map<Entity['when'], Entity>()
+  // One that a state can hide may leave another free to respond, so compare each of those.
+  let changing: Entity[] = []
   for (const action of actions.sort((a, b) => start(a) - start(b))) {
-    for (const [when, other] of last) {
+    changing = changing.filter((other) => start(action) <= end(other))
+    for (const other of [...last.values(), ...changing]) {
+      const { when } = other
       if ((when === 'day' && action.when === 'night') || (when === 'night' && action.when === 'day'))
         continue
-      if (start(action) <= end(other)) {
+      if (start(action) <= end(other) && visibility.together(action, other)) {
         warn(
           `$.entities[${indices.get(action)}].x`,
           'overlapping-actions',
@@ -50,6 +60,10 @@ function checkPrompts(actions: Entity[], indices: Map<Entity, number>, warn: War
         )
         break
       }
+    }
+    if (visibility.changes(action)) {
+      changing.push(action)
+      continue
     }
     const previous = last.get(action.when)
     if (!previous || end(action) > end(previous)) last.set(action.when, action)
@@ -73,6 +87,7 @@ export function analyze(
   const indices = new Map<Entity, number>()
   const provided = new Set<string>()
   const grants = new Map<Entity, string[]>()
+  const visibility = new Visibility(entities)
   for (const [i, e] of world.entities.entries()) {
     indices.set(e, i)
     append(occupants, e.surface, e)
@@ -82,44 +97,54 @@ export function analyze(
       for (const flag of possible) provided.add(flag)
     }
   }
+  const offers = (e: Entity) =>
+    e.label ||
+    exits.has(e.id) ||
+    grants.has(e) ||
+    e.kind === 'checkpoint' ||
+    statesOf(e)?.some(({ set }) => set.label)
   for (const here of occupants.values()) {
-    checkPrompts(
-      here.filter((e) => e.label || exits.has(e.id) || grants.has(e) || e.kind === 'checkpoint'),
-      indices,
-      warn,
-    )
+    checkPrompts(here.filter(offers), indices, visibility, warn)
   }
 
-  // Each surface and grant is discovered once. Blocked actions wake when
-  // their last prerequisite arrives, independent of source order.
+  // What still keeps an entity from use: its own gate, and the flags without which it stays hidden.
+  const showing = new Map<Entity, string[][] | null>()
+  for (const e of world.entities) if (visibility.changes(e)) showing.set(e, visibility.needs(e))
+  function blockers(e: Entity, flags: Set<string>) {
+    const missing = (ids: string[]) => ids.filter((id) => provided.has(id) && !flags.has(id))
+    const gate = missing(e.requires ?? [])
+    const needs = showing.get(e)
+    if (needs === undefined) return gate
+    if (!needs) return null
+    const veils = needs.map(missing)
+    return veils.some((ids) => !ids.length) ? gate : [...gate, ...veils.flat()]
+  }
+
+  // Each surface and grant is discovered once. Blocked actions are tried again
+  // when a prerequisite arrives, independent of source order.
   function explore(initial: string[]) {
     const reachable = new Set(initial)
     const flags = new Set<string>()
     const waiting = new Map<string, Entity[]>()
-    const pending = new Map<Entity, number>()
+    const used = new Set<Entity>()
     for (const id of reachable) {
       for (const next of neighbors.get(id) ?? []) reachable.add(next)
       const ready: Entity[] = []
       for (const e of occupants.get(id) ?? []) {
-        let count = 0
-        for (const flag of e.requires ?? []) {
-          if (!provided.has(flag) || flags.has(flag)) continue
-          append(waiting, flag, e)
-          count++
-        }
-        if (count) pending.set(e, count)
-        else ready.push(e)
+        const missing = blockers(e, flags)
+        if (!missing) continue
+        for (const flag of new Set(missing)) append(waiting, flag, e)
+        if (!missing.length) ready.push(e)
       }
       for (const e of ready) {
+        if (used.has(e)) continue
+        used.add(e)
         for (const next of exits.get(e.id) ?? []) reachable.add(entities.get(next)!.surface)
         for (const flag of grants.get(e) ?? []) {
           if (flags.has(flag)) continue
           flags.add(flag)
-          for (const blocked of waiting.get(flag) ?? []) {
-            const remaining = pending.get(blocked)! - 1
-            if (remaining === 0) ready.push(blocked)
-            pending.set(blocked, remaining)
-          }
+          for (const blocked of waiting.get(flag) ?? [])
+            if (!used.has(blocked) && !blockers(blocked, flags)!.length) ready.push(blocked)
         }
       }
     }
@@ -140,6 +165,23 @@ export function analyze(
       else if (!flags.has(flag) && reachable.has(entity.surface))
         warn(path, 'unreachable-grant', `Place a grant for "${flag}" before this gate.`)
     }
+  }
+  for (const [i, entity] of world.entities.entries()) {
+    const path = `$.entities[${i}].data.hermatic.states`
+    for (const { name, at, absent } of stateNeeds(entity))
+      if (!provided.has(name))
+        warn(
+          path + at,
+          'missing-grant',
+          `Grant "${name}" on an entity or in a custom behavior, or ` +
+            (absent ? 'nothing ever ends this state.' : 'this state never holds.'),
+        )
+    if (showing.get(entity) === null && offers(entity))
+      warn(
+        statesOf(entity) ? path : `$.entities[${i}]`,
+        'never-shown',
+        `"${entity.id}" is hidden whatever happens, so nobody can use it. Add a condition to the state that hides it or to what holds it up.`,
+      )
   }
   const visited = new Set(world.surfaces.filter((s) => reachable.has(s.id)).map((s) => s.region))
   for (const [i, region] of world.regions.entries()) {

@@ -46,6 +46,157 @@ A `reason` locks the action. On successful use, `grants` adds flags and `gives` 
 
 Use 1–16 lines, each with a `label` and optional `reason` of up to 160 characters each. Each list takes 1–8 unique names of up to 64 characters. A world can have up to 65,536 dialogue characters, including names, measured in UTF-16 code units. The analyzer counts possible dialogue rewards, including items, unless the line has a locking reason. It cannot prove that a line is reachable. Test dialogue-dependent routes in simulation, especially when a base gate depends on a dialogue reward.
 
+## States
+
+A state changes what an entity looks like and says as the world changes. List 1–8 entries under `states`. Each has a `when` and a `set`. The first entry that holds wins. While none holds the entity stays as authored. This beacon is dark until the player grants `relit`, and burns from then on.
+
+```json
+{
+  "id": "beacon",
+  "surface": "hill",
+  "x": 620,
+  "kind": "beacon",
+  "label": "Fit the lens",
+  "requires": ["lens"],
+  "grants": ["relit"],
+  "data": {
+    "hermatic": {
+      "states": [
+        { "when": { "flags": ["relit"] }, "set": { "lit": true } },
+        { "when": {}, "set": { "lit": false } }
+      ]
+    }
+  }
+}
+```
+
+`when` is a condition. Every key given must hold.
+
+| Key              | Holds when                                                                                                                                                                                      |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `flags`          | Every flag is set. World grants, story flags and held items all count.                                                                                                                          |
+| `without`        | None of the flags is set.                                                                                                                                                                       |
+| `items`          | The player carries at least one of each item.                                                                                                                                                   |
+| `restored`       | Every named [story location](story.md) or degraded [habitat](ecology.md) has been restored.                                                                                                     |
+| `hours`          | The hour is in `[start, end]`, start included and end excluded. A smaller end crosses midnight. Use whole hours.                                                                                |
+| `weather`        | The weather is any one of those listed, such as `["rain", "snow"]`.                                                                                                                             |
+| `night`          | It is night (`true`) or day (`false`).                                                                                                                                                          |
+| `season`, `snow` | The season is any one of those listed, and snow lies on the ground (`true`) or not (`false`). Both read the [ecology](ecology.md). Without one no season holds, and `snow` follows the weather. |
+
+An empty `when` always holds, so it goes last. Each list takes 1–8 names.
+
+| `set` field | Effect                                                                                                                      |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `hidden`    | The entity is not drawn or lit and offers no action. Anything mounted `on` it hides too, as it does when a pickup is taken. |
+| `lit`       | Lamps, windows and fires burn (`true`) or are out (`false`). An authored `light` goes out with `false`.                     |
+| `variant`   | Pick a named look of the entity's kind, from the engine's own or from [kind art](#kind-art).                                |
+| `label`     | Replace the entity's own prompt, up to 160 characters. Dialogue, story commands and behaviors still supply their own.       |
+
+States never move an entity or change the ground. They follow from progress, the hour and the weather, so a save holds nothing extra and older saves show the right state at once. A state that can never hold, because it needs and rules out the same flag or an earlier entry always covers it, is the error `state-never`. A `variant` no art provides is the warning `state-variant`. A `restored` place or a `season` comes from the game's story and ecology, so [validate with `--config`](cli.md) to check those. An entity with a prompt that every state hides is the warning `never-shown`.
+
+## Mounts
+
+Use `mount` for art that does not stand on the path. The entity still belongs to a surface and its prompt stays there.
+
+```json
+{ "data": { "hermatic": { "mount": { "as": "hang", "lift": 44, "on": "tavern" } } } }
+```
+
+- `as` is `wall` for art fixed to a wall or a building, `hang` for art on a chain, rope or bracket, or `stand` for art resting on something.
+- `lift` is how many whole pixels the foot of the art is above the surface, 0–160. Use 0 for art that stands on the ground.
+- `on` names the entity that holds it, in the same region. Give one whenever something is lifted, unless a wall, beam or roof is already there. A lamp in mid-air looks wrong. The holder must stay put: one that walks is the error `mount-roams`.
+- `depth` from 0.2 to 1 sets the parallax. Below 1 the entity is scenery on a distant ridge. It scrolls more slowly and passes its own `x` when that is in the middle of the view. It offers no action, so it cannot have a label, requirements, rewards, dialogue, story commands or links. Something mounted `on` it needs the same depth.
+
+## Kind art
+
+Draw a whole kind once with the optional `art` object at the top level of `world.json`. Every entity of that kind uses it, and it replaces the engine's drawing of a built-in kind. An entity's own `sprite` still wins.
+
+```json
+{
+  "art": {
+    "shrine": {
+      "recipe": {
+        "width": 48,
+        "height": 56,
+        "layers": [
+          {
+            "id": "stone",
+            "pieces": [
+              {
+                "kind": "block",
+                "x": 4,
+                "y": 16,
+                "width": 40,
+                "height": 40,
+                "color": "stone",
+                "texture": "brick"
+              }
+            ]
+          }
+        ]
+      },
+      "variants": {
+        "ruined": {
+          "recipe": {
+            "width": 48,
+            "height": 56,
+            "layers": [
+              {
+                "id": "stone",
+                "pieces": [
+                  {
+                    "kind": "block",
+                    "x": 4,
+                    "y": 28,
+                    "width": 14,
+                    "height": 28,
+                    "color": "stone",
+                    "texture": "brick"
+                  },
+                  {
+                    "kind": "block",
+                    "x": 18,
+                    "y": 42,
+                    "width": 26,
+                    "height": 14,
+                    "color": "stone",
+                    "texture": "brick"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+Each picture is either an [atelier recipe](atelier.md) or a `sprite` with the same `colors`, `frames` and `ticks` as above, up to 96 by 96 pixels. The bottom row stands on the ground, so draw each picture at the size it has beside the player, who is about 20 pixels tall. A picture with nothing painted is the error `kind-blank`. An optional `lit` picture shows while a state sets `lit` to true. `variants` holds 1–8 named pictures, each with an optional `lit` picture of its own. A world can draw 64 kinds and 1,048,576 pixels across all their frames.
+
+## The hero
+
+Put `hero` on the spawn entity to draw the player. `sprites` maps the poses `idle`, `run`, `jump`, `fall`, `land`, `reach` and `swim` to sprites of up to 32 by 32 pixels, facing right. Only `idle` is required and stands in for any missing pose. `outline` is the `#RRGGBB` color of the one pixel outline, or false for none. Without a `hero` the built-in one plays.
+
+```json
+{
+  "data": {
+    "hermatic": {
+      "hero": {
+        "sprites": {
+          "idle": {
+            "colors": { "c": "#d22e3e", "f": "#ffcd8d", "k": "#241e3a" },
+            "frames": [[".cc.", ".ff.", "cccc", ".kk."]]
+          }
+        },
+        "outline": "#fff4b7"
+      }
+    }
+  }
+}
+```
+
 ## Story commands
 
 Give a game a [story](story.md) and an entity can offer its conversations, actions, recipes and repairs. List 1–8 commands with a `type` of `talk`, `action`, `craft` or `restore` and the story `id`. The first command the story allows supplies the prompt.
@@ -70,6 +221,6 @@ const sim = createSimulation(map, simulation)
 createRenderer(canvas, art).draw(sim)
 ```
 
-Run `validateWorld` first. If it reports no errors, `validateAuthored(world)` returns extension diagnostics with stable codes and JSON paths, e.g. `sprite-pixel` at `$.entities[1].data.hermatic.sprite.frames[0][2]`. Unknown fields inside the extension are errors. `authoredOptions` throws on the first extension error. For prevalidated exports, `buildAuthoredOptions` skips these checks. Rebuild options when editing the world.
+Run `validateWorld` first. If it reports no errors, `validateAuthored(world)` returns errors and warnings with stable codes and JSON paths, e.g. `sprite-pixel` at `$.entities[1].data.hermatic.sprite.frames[0][2]`. Unknown fields inside the extension are errors. `authoredOptions` throws on the first extension error. For prevalidated exports, `buildAuthoredOptions` skips these checks. Rebuild options when editing the world.
 
-TypeScript types include `AuthoredData`, `PixelSprite`, `Glow` and `DialogueLine`. Pass a story definition as `projectOptions(world, { story })` to check the bound commands and hand the story to the simulation. To combine options with game code, merge the keyed maps. Renderer `entityArtists[id]` takes precedence over `artists[kind]`. Renderer `entityLights[id]` runs as the scene is drawn and adds lights with `frame.light`. Use `projectOptions(world, { art, simulation })` to merge trusted hooks with validated authored data. Explicit keyed hooks take precedence. Dialogue uses `entityBehaviors[id]` so other characters of the same kind keep their behavior.
+TypeScript types include `AuthoredData`, `PixelSprite`, `Glow`, `DialogueLine`, `StateEntry`, `Mount` and `HeroArt`. The world package adds `KindArt` and `EntityState`, and the simulation package `Condition`. The renderer reads mounts, kind art and the hero straight from the world. Pass a story definition as `projectOptions(world, { story })` to check the bound commands and hand the story to the simulation. To combine options with game code, merge the keyed maps. Renderer `entityArtists[id]` takes precedence over `artists[kind]`. Renderer `entityLights[id]` runs as the scene is drawn and adds lights with `frame.light`. Use `projectOptions(world, { art, simulation })` to merge trusted hooks with validated authored data. Explicit keyed hooks take precedence. Dialogue uses `entityBehaviors[id]` so other characters of the same kind keep their behavior.

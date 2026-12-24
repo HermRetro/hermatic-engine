@@ -1,6 +1,7 @@
 import * as project from '#project'
 import { backdrops, interiors, landmarkKinds, palettes } from '../../lib/art/index.js'
 import { defaultRadius } from '../../lib/world/index.js'
+import { setAuthored } from './author.js'
 import { button, element, find } from './ui.js'
 
 const kinds = new Set([
@@ -81,6 +82,8 @@ function rename(world, table, id, next) {
       if (link.from === id) link.from = next
       if (link.to === id) link.to = next
     }
+    for (const { data } of world.entities)
+      if (data?.hermatic?.mount?.on === id) data.hermatic.mount.on = next
   }
 }
 
@@ -109,11 +112,12 @@ export function inspect(world, selection, change, run, author) {
       parent = container,
       lines,
       suggestions,
+      authored,
     } = {},
   ) {
     const node = element(options ? 'select' : lines > 1 ? 'textarea' : 'input')
     node.dataset.field = key
-    const value = current[key]
+    const value = (authored ? current.data?.hermatic : current)?.[key]
     if (options) {
       for (const option of options) node.add(new Option(option || empty, option))
     } else if (lines > 1) node.rows = lines
@@ -178,6 +182,7 @@ export function inspect(world, selection, change, run, author) {
       const result = change((doc) => {
         const target = row(doc)
         if (type === 'checkbox') target[key] = node.checked
+        else if (authored) setAuthored(target, key, node.value ? JSON.parse(node.value) : undefined)
         else if (node.validity.badInput) throw Error('Enter a valid number.')
         else if (node.value === '') delete target[key]
         else if (type === 'number') target[key] = node.valueAsNumber
@@ -208,11 +213,12 @@ export function inspect(world, selection, change, run, author) {
   if (table === 'world') {
     field('Seed', 'seed', { type: 'number' })
     field('Spawn', 'spawn', { options: world.entities.map((e) => e.id) })
+    field('Art by kind', 'art', { lines: 10, placeholder: '{"stall":{"recipe":{}}}' })
     restoreFocus()
     return
   }
   if (table === 'entities') {
-    field('Kind', 'kind', { suggestions: kinds })
+    field('Kind', 'kind', { suggestions: new Set([...kinds, ...Object.keys(world.art ?? {})]) })
     const tools = element('div')
     tools.className = 'entity-tools'
     for (const [key, label, glyph] of [
@@ -232,6 +238,13 @@ export function inspect(world, selection, change, run, author) {
     field('When', 'when', { options: ['', 'day', 'night', 'rain', 'low-tide'] })
     field('Requires', 'requires', { lines: 1, placeholder: '["key"]' })
     field('Grants', 'grants', { lines: 1, placeholder: '["lit"]' })
+    field('States', 'states', {
+      authored: true,
+      lines: 3,
+      placeholder: '[{"when":{"flags":["lit"]},"set":{"lit":true}}]',
+    })
+    field('Mount', 'mount', { authored: true, lines: 1, placeholder: '{"as":"wall","lift":30}' })
+    if (world.spawn === id) field('Hero', 'hero', { authored: true, lines: 3 })
     const extra = element('details')
     extra.append(element('summary', 'Custom data'))
     field('JSON', 'data', { parent: extra, lines: 5 })

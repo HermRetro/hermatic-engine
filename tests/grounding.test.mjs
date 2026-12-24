@@ -1,11 +1,20 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Pixels, landmark, palettes, sampleFooting, trimFooting } from '../lib/art/index.js'
+import {
+  footprint,
+  landmark,
+  landmarkKinds,
+  landmarkVariants,
+  palettes,
+  Pixels,
+  sampleFooting,
+  trimFooting,
+} from '../lib/art/index.js'
 import { drawBase, placeArt } from '../lib/art/placement.js'
 import { compileWorld, heightAt } from '../lib/world/index.js'
 import { authoredOptions } from '../lib/authoring/index.js'
 
-function slope(rise) {
+function slope(rise, style = 'ground') {
   return compileWorld({
     version: 1,
     id: 'slope',
@@ -23,6 +32,7 @@ function slope(rise) {
       {
         id: 'hill',
         region: 'r',
+        style,
         points: [
           [0, 100 - rise],
           [100, 100],
@@ -157,5 +167,50 @@ test('An animated facade and its light share one level as the bottom row changes
     assert.ok(!has(100, 97))
     entityLights.arrival(frame, actor, plan)
     assert.deepEqual([lights[0].x, lights[0].y], [100, 97])
+  }
+})
+
+// Open air between two feet: the columns of a ruin, posts of a fence, chocks of a boat and stems.
+const open = {
+  ruin: [
+    [-11, -7],
+    [13, 17],
+  ],
+  fence: [
+    [-19, -4],
+    [3, 18],
+  ],
+  boat: [[-9, 9]],
+  mushroom: [[-2, 4]],
+  bridge: [[-36, 39]],
+}
+const free = ['spawn', 'habitat', 'npc', 'wildlife']
+
+test('Every built-in kind and variant meets flat ground, both slopes and a deck along its whole base', () => {
+  for (const [rise, style] of [
+    [0, 'ground'],
+    [15, 'ground'],
+    [-15, 'ground'],
+    [0, 'deck'],
+  ]) {
+    const map = slope(rise, style)
+    const hill = map.surfaces.get('hill')
+    for (const kind of landmarkKinds.filter((kind) => !free.includes(kind)))
+      for (const variant of landmarkVariants[kind] ?? [undefined]) {
+        if (variant === 'coin') continue
+        const name = [variant, kind, 'on', style, 'rising', rise].filter(Boolean).join(' ')
+        const actor = { ...map.entities.get('arrival'), kind, state: { variant } }
+        const { pixels, has } = layer()
+        const plan = placeArt(map, actor, undefined, variant)
+        landmark(pixels, palettes.coast, actor, 0, false, 1, undefined, plan)
+        const [left, right] = footprint(kind, false, variant)
+        for (let dx = left; dx <= right; dx++) {
+          if (open[kind]?.some(([a, b]) => dx >= a && dx <= b)) continue
+          const ground = Math.round(heightAt(hill, 100 + dx))
+          // The edge of a mound or boulder is buried where the hill rises past it.
+          if (plan.rooted && ground < plan.level) continue
+          assert.ok(has(100 + dx, ground - 1), name + ' leaves a gap at ' + dx)
+        }
+      }
   }
 })

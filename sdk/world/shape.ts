@@ -18,9 +18,6 @@ interface Rule {
   pattern?: string
 }
 
-const gameId = new RegExp(schema.properties.id.pattern)
-const definitions: Record<string, Rule> = schema.$defs
-
 function record(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const proto = Object.getPrototypeOf(value)
@@ -42,6 +39,7 @@ function json(value: unknown, ancestors = new Set<unknown>()): boolean {
 }
 
 export function matchesSchema(input: unknown, errors: Diagnostic[]): input is World {
+  const definitions: Record<string, Rule> = schema.$defs
   function visit(rule: Rule, value: unknown, path: string) {
     if (rule.$ref) rule = definitions[rule.$ref.slice('#/$defs/'.length)]
     const fail = (message: string, code = 'invalid-value', at = path) => {
@@ -90,7 +88,7 @@ export function matchesSchema(input: unknown, errors: Diagnostic[]): input is Wo
       }
     } else if (rule.type === 'string' && rule.pattern) {
       if (typeof value !== 'string' || !value.trim()) fail('Expected a non-blank string')
-      else if (rule === schema.properties.id && !gameId.test(value))
+      else if (rule === schema.properties.id && !new RegExp(rule.pattern).test(value))
         fail(
           'Start with a lowercase letter. Use lowercase letters, digits and hyphens.',
           'invalid-game-id',

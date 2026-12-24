@@ -2,7 +2,7 @@
   "id": "shore",
   "title": "Lantern Shore",
   "description": "Find the lighthouse lens, light the beacon and guide the fishing fleet home.",
-  "notes": "The lens unlocks the tower on Gull Spit. The loft lamp grants `beacon`, which lets the player ring the bell on the pier. The stairs must always lead back outside.",
+  "notes": "The lens unlocks the tower on Gull Spit. Its stairs lead to the lantern room, where fitting the lens grants `beacon`: the tower lights up outside and the player may ring the bell on the pier. The bell grants `fleet-home`, which lights the pier lamp. Lights that change are `states` in each entity’s `data.hermatic`. The stairs must always lead back outside.",
   "idea": "Give the first returning boat a passenger who can tell us what happened at sea.",
   "world": {
     "version": 1,
@@ -15,7 +15,7 @@
         "kind": "outdoor",
         "theme": "coast",
         "backdrop": "ocean",
-        "bounds": { "left": 0, "top": -96, "right": 800, "bottom": 270 }
+        "bounds": { "left": 0, "top": -96, "right": 1040, "bottom": 270 }
       },
       {
         "id": "loft",
@@ -30,11 +30,25 @@
         "region": "spit",
         "points": [
           [0, 185],
-          [125, 202],
-          [240, 202],
-          [330, 167],
-          [422, 167],
-          [540, 194]
+          [12, 185],
+          [28, 189],
+          [40, 195],
+          [52, 197],
+          [76, 196],
+          [160, 183],
+          [200, 179],
+          [220, 180],
+          [244, 186],
+          [260, 186],
+          [340, 186],
+          [368, 186],
+          [397, 183],
+          [462, 183],
+          [490, 189],
+          [505, 190],
+          [585, 190],
+          [601, 193],
+          [620, 194]
         ]
       },
       {
@@ -42,8 +56,17 @@
         "region": "spit",
         "style": "deck",
         "points": [
-          [540, 194],
-          [800, 194]
+          [620, 194],
+          [900, 194]
+        ]
+      },
+      {
+        "id": "seabed",
+        "region": "spit",
+        "points": [
+          [620, 194],
+          [690, 236],
+          [1040, 246]
         ]
       },
       {
@@ -59,20 +82,51 @@
       { "id": "landing", "surface": "dunes", "x": 166, "kind": "spawn" },
       { "id": "pine", "surface": "dunes", "x": 34, "kind": "tree" },
       { "id": "lens", "surface": "dunes", "x": 94, "kind": "pickup", "label": "Take lens" },
-      { "id": "poppies", "surface": "dunes", "x": 250, "kind": "flower" },
+      { "id": "poppies", "surface": "dunes", "x": 236, "kind": "flower" },
+      {
+        "id": "net-loft",
+        "surface": "dunes",
+        "x": 300,
+        "kind": "house",
+        "data": { "hermatic": { "states": [{ "when": {}, "set": { "variant": "barn" } }] } }
+      },
+      {
+        "id": "net-loft-light",
+        "surface": "dunes",
+        "x": 338,
+        "kind": "lantern",
+        "data": { "hermatic": { "mount": { "as": "hang", "lift": 15, "on": "net-loft" } } }
+      },
       {
         "id": "tower",
         "surface": "dunes",
-        "x": 378,
+        "x": 430,
         "kind": "tower",
         "label": "Climb tower",
-        "requires": ["lens"]
+        "requires": ["lens"],
+        "data": {
+          "hermatic": { "states": [{ "when": { "without": ["beacon"] }, "set": { "lit": false } }] }
+        }
       },
-      { "id": "bollard", "surface": "pier", "x": 560, "kind": "lamp" },
+      {
+        "id": "cottage",
+        "surface": "dunes",
+        "x": 545,
+        "kind": "house",
+        "data": { "hermatic": { "states": [{ "when": {}, "set": { "variant": "gabled" } }] } }
+      },
+      {
+        "id": "cottage-light",
+        "surface": "dunes",
+        "x": 573,
+        "kind": "lantern",
+        "data": { "hermatic": { "mount": { "as": "wall", "lift": 24, "on": "cottage" } } }
+      },
+      { "id": "bollard", "surface": "pier", "x": 700, "kind": "mooring" },
       {
         "id": "bell",
         "surface": "pier",
-        "x": 662,
+        "x": 790,
         "kind": "sign",
         "label": "Ring harbor bell",
         "requires": ["beacon"],
@@ -104,18 +158,44 @@
           }
         }
       },
-      { "id": "boat", "surface": "pier", "x": 748, "kind": "boat" },
-      { "id": "stairs", "surface": "floor", "x": 80, "kind": "door", "label": "Descend" },
+      {
+        "id": "pier-lamp",
+        "surface": "pier",
+        "x": 850,
+        "kind": "lamp",
+        "data": {
+          "hermatic": { "states": [{ "when": { "without": ["fleet-home"] }, "set": { "lit": false } }] }
+        }
+      },
+      { "id": "mooring", "surface": "pier", "x": 884, "kind": "mooring" },
+      { "id": "boat", "surface": "seabed", "x": 965, "kind": "boat" },
+      { "id": "stairs", "surface": "floor", "x": 120, "kind": "entrance", "label": "Go down" },
+      { "id": "rope", "surface": "floor", "x": 190, "kind": "barrel" },
+      { "id": "desk", "surface": "floor", "x": 232, "kind": "chest" },
       {
         "id": "lamp",
         "surface": "floor",
-        "x": 320,
-        "kind": "lamp",
+        "x": 300,
+        "kind": "lantern",
         "label": "Fit lens and light",
-        "grants": ["beacon"]
+        "grants": ["beacon"],
+        "data": {
+          "hermatic": {
+            "mount": { "as": "hang", "lift": 48 },
+            "states": [{ "when": { "without": ["beacon"] }, "set": { "lit": false } }]
+          }
+        }
       }
     ],
-    "links": [{ "id": "stairwell", "from": "tower", "to": "stairs", "bidirectional": true }]
+    "links": [{ "id": "stairwell", "from": "tower", "to": "stairs", "bidirectional": true }],
+    "volumes": [
+      {
+        "id": "tide",
+        "region": "spit",
+        "kind": "water",
+        "bounds": { "left": 640, "top": 206, "right": 1040, "bottom": 270 }
+      }
+    ]
   },
   "route": [
     { "walk": "tower" },

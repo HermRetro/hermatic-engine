@@ -4,9 +4,10 @@ import { z } from 'zod'
 import { analyze, journey } from '../cli/expedition.mjs'
 import { compileWorld } from '../project.mjs'
 import { analysisOptions, startOptions, validateProject } from '../cli/validate.mjs'
-import { bounded, document, projectName } from './contracts.mjs'
+import { amplitudes, profiles, shapeWorld, wavelengths } from '../cli/shape.mjs'
+import { bounded, document, projectName, revision } from './contracts.mjs'
 
-export function registerExpedition(tool, store, { workspace, ...defaults } = {}) {
+export function registerExpedition(tool, store, { workspace, readOnly, ...defaults } = {}) {
   const fields = {
     name: projectName(workspace),
     world: document.optional().describe('Candidate world to inspect without saving.'),
@@ -45,6 +46,51 @@ export function registerExpedition(tool, store, { workspace, ...defaults } = {})
       const checks = args.checks && bounded(args.checks)
       return analyze(map, simulation, { baseline, gap: args.gap, checks, art })
     },
+  )
+  tool(
+    'world_shape',
+    'Rewrite the points of one ground surface as rolling, terrace, dune or cliff-edge land. Keeps the ends, the shelves under buildings and doors, and the ground where a deck, block or pool meets it. Previews unless save is true.',
+    {
+      ...fields,
+      surface: z.string().min(1),
+      profile: z.enum(profiles).default('rolling'),
+      amplitude: z.number().min(amplitudes[0]).max(amplitudes[1]).optional(),
+      wavelength: z.number().min(wavelengths[0]).max(wavelengths[1]).optional(),
+      seed: z.int().min(0).max(4294967295).optional().describe('Defaults to the world seed.'),
+      includeWorld: z
+        .boolean()
+        .optional()
+        .describe('Also return the candidate world, to pass to game_capture or world_analyze.'),
+      ...(!readOnly && {
+        save: z.boolean().optional().describe('Write the points. Needs the revision.'),
+        revision: revision.optional(),
+      }),
+    },
+    async ({ name, world, surface, includeWorld, save, revision, ...options }) => {
+      if (save && (world || !revision))
+        throw new ProjectError('To save, give the current revision and no candidate world')
+      const current = world ? { world: bounded(world) } : await store.read(name)
+      const { simulation } = await settings(name)
+      const { report, world: shaped } = shapeWorld(current.world, surface, {
+        ...options,
+        maxSlope: simulation?.movement?.maxSlope,
+      })
+      const patch = {
+        op: 'patch',
+        collection: 'surfaces',
+        id: surface,
+        value: { points: report.points },
+      }
+      const saved = save && (await store.apply(name, { revision, operations: [patch] }))
+      return {
+        ...report,
+        revision: (saved || current).revision,
+        ...(saved && { diagnostics: saved.diagnostics }),
+        ...(includeWorld && { world: shaped }),
+        saved: !!saved,
+      }
+    },
+    readOnly ? 'read' : 'replace',
   )
   tool(
     'game_journey',

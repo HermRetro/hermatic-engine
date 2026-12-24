@@ -1,8 +1,10 @@
 import { heightAt } from '../world/spatial.ts'
-import type { Bounds, CompiledWorld, Region } from '../world/index.ts'
+import { indoors, poolsIn, spans } from '../world/traits.ts'
+import type { Bounds, CompiledWorld, Region, Surface } from '../world/index.ts'
 import type { Palette } from './palette.ts'
 import { noise, Pixels } from './pixels.ts'
 import { type ArtCache, TILE } from './cache.ts'
+import { drawSupports, type Undercroft } from './pillars.ts'
 
 // A bright broken edge, a ragged fringe of roots and stone, then solid dark earth.
 function turf(p: Pixels, c: Palette, seed: number, x: number, y: number, bottom: number) {
@@ -52,6 +54,87 @@ function accents(p: Pixels, c: Palette, seed: number, x: number, y: number) {
   }
 }
 
+// The bed of a pool: pale silt over stone, with none of the turf of the bank.
+function silt(p: Pixels, c: Palette, seed: number, x: number, y: number, bottom: number) {
+  const grain = noise(x, seed)
+  const depth = Math.floor(3 + grain * 2 + noise(Math.floor(x / 9), seed) * 4)
+  p.rect(c.deep, x, y, 1, bottom - y)
+  p.rect(c.soil, x, y, 1, depth + 6 + Math.floor(noise(Math.floor(x / 5), seed + 10) * 7))
+  p.rect(c.stone, x, y, 1, depth)
+  if (noise(x >> 1, seed + 12) < 0.7) p.rect('#ba886e', x, y, 1, 1 + grain)
+}
+
+// Pebbles, stones and weed that stops short of the surface.
+function weed(p: Pixels, c: Palette, seed: number, x: number, y: number, depth: number) {
+  const grain = noise(x, seed + 31)
+  if (grain < 0.12) p.rect(c.stone, x, y - 1, 2 + grain * 20, 2)
+  if (x % 41 === 0 && grain > 0.4) {
+    p.oval(c.soil, x, y - 2, 6, 3)
+    p.oval(c.stone, x - 1, y - 3, 4, 2)
+  }
+  if (x % 7 || noise(Math.floor(x / 35), seed + 32) < 0.45) return
+  const tall = Math.min(depth - 6, 7 + grain * 13)
+  for (let j = 0; j < tall; j++)
+    p.rect(j % 5 < 3 ? c.leaf : c.moss, x + Math.round(Math.sin(j / 3 + x) * 1.4), y - j - 1, 2)
+}
+
+/** Where land ends in a drop: the height of its edge and the height the face runs down to. */
+function drop(map: CompiledWorld, { id, bounds }: Region, surface: Surface, side: 1 | -1) {
+  const [x, top] = side > 0 ? surface.points.at(-1)! : surface.points[0]
+  if (side > 0 ? x >= bounds.right : x <= bounds.left) return
+  const beside = x + side * 2
+  const column = { left: beside, right: beside, top: bounds.top, bottom: bounds.bottom }
+  let bottom = bounds.bottom
+  for (const other of map.surfacesIn(id, column))
+    if (!spans(other)) bottom = Math.min(bottom, Math.round(heightAt(other, beside)))
+  return bottom - top > 16 ? { x: Math.ceil(x), top: Math.round(top), bottom } : undefined
+}
+
+// Broken rock down an open face, with mossy ledges that stand out from it.
+function cliff(
+  p: Pixels,
+  c: Palette,
+  seed: number,
+  face: { x: number; top: number; bottom: number },
+  side: 1 | -1,
+  view: Bounds,
+  sunk: (x: number, y: number) => number,
+) {
+  const { x, top, bottom } = face
+  const strip = (color: string, from: number, width: number, y: number, height = 1) =>
+    p.rect(color, side > 0 ? x + from : x - from - width, y, width, height)
+  const from = Math.max(top + 12, view.top - 16)
+  for (let y = from; y < Math.min(bottom, view.bottom + 16); y++) {
+    const row = Math.floor((y - top) / 9)
+    const joint = (y - top) % 9 === 0
+    const out = Math.round(noise(row, seed + x) * 4 + noise(y >> 1, seed + x) * 1.4)
+    const deep = 8 + Math.round(noise(row, seed + x + 1) * 10 + noise(y >> 2, seed + x + 2) * 7)
+    strip(c.soil, -deep, deep + out, y)
+    strip(joint ? c.deep : c.stone, out - 5, 5, y)
+    if ((y - top) % 9 === 1) strip('#ba886e', out - 5, 5, y)
+    if (joint) strip(c.deep, -Math.floor(deep / 2), deep / 2, y)
+  }
+  // Each ledge is a stone that stands out from the face, with a little turf on top.
+  for (let k = 0; top + 24 + k * 37 < bottom - 14; k++) {
+    const y = top + 24 + k * 37 + Math.floor(noise(k, seed + x + 3) * 16)
+    if (y < view.top - 20 || y > view.bottom + 20) continue
+    const out = 6 + Math.floor(noise(k, seed + x + 4) * 6)
+    const deep = 9 + Math.floor(noise(k, seed + x + 5) * 5)
+    for (let j = 0; j < deep; j++) {
+      const w = Math.round(out * (1 - (j / deep) ** 1.6))
+      strip(c.deep, -7, w + 8, y + j)
+      strip(j < 3 ? c.stone : c.soil, -7, w + 7, y + j)
+    }
+    strip('#ba886e', -7, out + 6, y + 1)
+    if (sunk(x + side * 2, y)) continue
+    strip(c.leaf, -7, out + 7, y)
+    for (let i = -7; i < out; i++) {
+      const blade = noise(i, seed + k * 7 + x)
+      strip(blade < 0.6 ? c.moss : c.grass, i, 1, y - 1 - (blade > 0.75 ? 1 : 0), 2)
+    }
+  }
+}
+
 // Coursed masonry, anchored to the block so its joints hold still as tiles scroll.
 function masonry(p: Pixels, c: Palette, bounds: Bounds, view: Bounds) {
   const left = Math.max(Math.ceil(bounds.left), view.left)
@@ -75,11 +158,27 @@ function masonry(p: Pixels, c: Palette, bounds: Bounds, view: Bounds) {
   p.rect(c.deep, Math.ceil(bounds.right) - 1, top, 1, bottom - top)
 }
 
+// How far a thin span drops beside a column where it is cut into steps, and 0 along a slope.
+function steps(surface: Surface) {
+  const { points } = surface
+  const stepped =
+    spans(surface) &&
+    points.some(([x, y], i) => i > 0 && Math.abs(y - points[i - 1][1]) > 2 * (x - points[i - 1][0]))
+  if (!stepped) return () => 0
+  return (x: number) => {
+    const y = heightAt(surface, x)
+    let low = y
+    for (let dx = -10; dx <= 10; dx++) low = Math.max(low, heightAt(surface, x + dx))
+    return Math.round(low - y)
+  }
+}
+
 export function terrain(
   p: Pixels,
   strips: ArtCache,
   map: CompiledWorld,
   region: Region,
+  undercroft: Undercroft,
   c: Palette,
   seed: number,
   cx: number,
@@ -91,26 +190,38 @@ export function terrain(
     strips.paint(p, 'land' + top, cx, top - cy, size, (strip, left, right) => {
       const bottom = top + size
       const surfaces = map.surfacesIn(region.id, {
-        left: left - 15,
-        right: right + 15,
+        left: left - 40,
+        right: right + 40,
         top: region.bounds.top,
         bottom: bottom + 15,
       })
       const b = new Pixels(strip.ctx, left, strip.originY + top)
+      drawSupports(b, c, undercroft.within(left, right, bottom))
       const tile = { left: left - 1, right: right + 1, top: top - 1, bottom: bottom + 1 }
+      // How far under water a point lies, or 0 in the air.
+      const pools = poolsIn(map, region.id, { ...tile, left: left - 16, right: right + 16 })
+      const sunk = (x: number, y: number) => {
+        for (const { bounds } of pools)
+          if (x >= bounds.left && x < bounds.right && y > bounds.top + 2 && y <= bounds.bottom + 1)
+            return y - bounds.top
+        return 0
+      }
       for (const volume of map.volumesIn(region.id, tile))
         if (volume.kind === 'solid') masonry(b, c, volume.bounds, tile)
       for (const surface of surfaces) {
         const { points, style } = surface
         const start = Math.max(Math.ceil(points[0][0]), left - 15)
         const end = Math.min(right + 15, Math.ceil(points.at(-1)![0]))
+        const rise = steps(surface)
         for (let x = start; x < end; x++) {
           const y = Math.round(heightAt(surface, x))
           if (y > bottom + 15) continue
+          // Under a flight a string runs from tread to tread, so no step hangs by itself.
+          if (rise(x) > 0) b.rect(style === 'deck' ? '#452639' : c.deep, x, y + 6, 1, rise(x) + 6)
           if (style === 'deck') {
-            b.rect('#46273b', x, y, 1, 9)
+            b.rect('#452639', x, y, 1, 9)
             b.rect(x % 8 ? '#b9654d' : '#874040', x, y, 1, 6)
-            b.rect('#ffb86c', x, y, 1, 2)
+            b.rect('#ffbc6c', x, y, 1, 2)
             if (x % 8 === 2) b.rect('#5f3540', x, y + 3)
           } else if (style === 'stone') {
             b.rect(c.deep, x, y, 1, 12)
@@ -118,14 +229,33 @@ export function terrain(
             b.rect('#dcb792', x, y, 1, 2)
           } else if (region.kind === 'interior') {
             b.rect(c.deep, x, y, 1, bottom - y)
-            b.rect(x % 23 ? '#895044' : '#553645', x, y, 1, 10)
-            b.rect('#e5955a', x, y, 1, 2)
-          } else {
-            turf(b, c, seed, x, y, bottom)
-          }
+            // Boards in a room, bare rock in a cave.
+            const cave = indoors(region) === 'cave'
+            b.rect(
+              cave ? c.soil : x % 23 ? '#895044' : '#543548',
+              x,
+              y,
+              1,
+              10 + (cave ? noise(x >> 2, seed) * 6 : 0),
+            )
+            b.rect(cave ? c.stone : '#e5955a', x, y, 1, 2)
+          } else if (sunk(x, y)) silt(b, c, seed, x, y, bottom)
+          else turf(b, c, seed, x, y, bottom)
         }
-        if (high && region.kind === 'outdoor' && (!style || style === 'ground')) {
-          for (let x = start; x < end; x++) accents(b, c, seed, x, Math.round(heightAt(surface, x)))
+        if (region.kind === 'outdoor' && !spans(surface))
+          for (const side of [-1, 1] as const) {
+            const edge = side > 0 ? points.at(-1)![0] : points[0][0]
+            const face =
+              edge > left - 40 && edge < right + 40 ? drop(map, region, surface, side) : undefined
+            if (face) cliff(b, c, seed, face, side, tile, sunk)
+          }
+        if (high && region.kind === 'outdoor' && !spans(surface)) {
+          for (let x = start; x < end; x++) {
+            const y = Math.round(heightAt(surface, x))
+            const depth = sunk(x, y)
+            if (depth) weed(b, c, seed, x, y, depth)
+            else accents(b, c, seed, x, y)
+          }
         }
       }
     })

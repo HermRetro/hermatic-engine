@@ -1,6 +1,6 @@
 import * as project from '#project'
-import { inspectSupport } from '../../lib/art/support.js'
 import { createSession } from '../session.js'
+import { checkSupports } from '../../tools/cli/expedition/supports.mjs'
 import { validateProject } from '../../tools/cli/validate.mjs'
 import { compileWorld } from '../../tools/project.mjs'
 import { addItem, inspect } from './inspector.js'
@@ -9,6 +9,9 @@ import { viewport } from './viewport.js'
 import { openPlacement } from './placement.js'
 import { playtest } from './playtest.js'
 import { openAuthor } from './author.js'
+
+// Two inspector fields show these, so both must follow a change to either.
+const shared = ['data', 'states', 'mount', 'hero']
 
 function status(message, error = false) {
   find('status').textContent = message
@@ -69,25 +72,9 @@ function explorer(map, region, selected, select, add) {
 function diagnostics({ doc, map }) {
   const issues = find('issues')
   const list = validateProject(doc, project)
-  for (const actor of map.entities.values()) {
-    if (list.length >= 100) break
-    const contact = inspectSupport(map, actor)
-    if (!contact) continue
-    const { unsupported, cut, fill, padding } = contact
-    const path = actor.id
-    if (unsupported)
-      list.push({
-        path,
-        message: `${unsupported} unsupported pixels. Move the base onto the surface or extend the path.`,
-      })
-    if (padding && list.length < 100)
-      list.push({
-        path,
-        message: 'The bottom of the sprite is transparent. Check its contact with the ground.',
-      })
-    if ((cut > 16 || fill > 16) && list.length < 100)
-      list.push({ path, message: 'Steep footprint. Check the foundation or level the terrain.' })
-  }
+  checkSupports(map, (code, { id, message }) => {
+    if (list.length < 100) list.push({ path: id, message })
+  })
   issues.hidden = !list.length
   issues.querySelector('summary').textContent =
     list.length === 1 ? '1 warning' : list.length + ' warnings'
@@ -251,7 +238,7 @@ async function start() {
   }
 
   function refresh(key) {
-    const structural = !key || ['id', 'region', 'surface', 'from', 'points'].includes(key)
+    const structural = !key || ['id', 'region', 'surface', 'from', 'points', ...shared].includes(key)
     render(
       ['region', 'surface', 'from', 'x', 'bounds'].includes(key),
       structural,

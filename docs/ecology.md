@@ -31,7 +31,7 @@ The rest of this page describes the model and the standalone `createEcology`, wh
 
 ## A berry patch and a winter refuge
 
-A habitat uses a world entity as a stationary anchor. Its radius sets the horizontal range, clipped to its supporting surface. Plants and animals follow that surface, even on slopes. An anchor can be an ordinary unlabeled prop so it has no built-in prompt.
+A habitat uses a world entity as a stationary anchor. Its radius sets the horizontal range, clipped to its supporting surface. Plants and animals follow that surface, even on slopes. An anchor can be an ordinary unlabeled prop so it has no built-in prompt. While a [state](authoring.md#states) hides the anchor, its plants and animals are gone and it offers no care. An anchor cannot be scenery with a `mount.depth` below 1.
 
 ```js
 import { compileWorld } from '@hermretro/hermatic-engine/world'

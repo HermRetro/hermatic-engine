@@ -12,8 +12,9 @@ import shore from '../../tools/library/templates/shore.json' with { type: 'json'
 import summit from '../../tools/library/templates/summit.json' with { type: 'json' }
 import starter from '../../tools/starter/world.json' with { type: 'json' }
 import route from '../../tools/starter/route.json' with { type: 'json' }
-import { basin, gallery, showcase } from '../support/gallery.mjs'
+import { basin, gallery, parade, showcase } from '../support/gallery.mjs'
 import * as living from '../support/meadow.mjs'
+import { village } from '../support/village.mjs'
 import { comparePixels, decodePng } from '../support/png.mjs'
 
 // Rendered art is part of the engine's contract. Review a changed capture, then
@@ -78,6 +79,17 @@ const scenes = {
       { wait: 240 },
     ],
   },
+  village: { world: village(), hour: 13, panorama: true },
+  'village-night': { world: village(), hour: 22, panorama: true },
+  'village-dark': { world: village({ lit: false }), hour: 22, panorama: true },
+  'village-dunes': {
+    world: village({ theme: 'desert', backdrop: 'dunes' }),
+    hour: 13,
+    panorama: true,
+  },
+  'kinds-slope': { world: parade('ground'), hour: 13, panorama: true },
+  'kinds-deck': { world: parade('deck'), hour: 13, panorama: true },
+  'kinds-small': { world: parade('ground', 'small'), hour: 13, panorama: true },
   'meadow-spring': { world: living.meadow(), settings: living, config: meadow, hour: 16 },
   'meadow-summer': {
     world: living.meadow(),

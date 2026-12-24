@@ -1,7 +1,9 @@
-import { during } from '../simulation/environment.ts'
+import { unmet as failing } from '../simulation/conditions.ts'
 import type { Catalog, Rule } from './compile.ts'
 import type { State } from './save.ts'
 import type { StoryBlock, StoryContext } from './types.ts'
+
+const blocks = { flags: 'flag', without: 'excluded', restored: 'restoration' } as const
 
 function minimum(
   required: Map<string, number> | undefined,
@@ -27,16 +29,13 @@ function stage(required: Map<string, string> | undefined, state: State): StoryBl
 
 export function unmet(when: Rule['when'], state: State, context: StoryContext): StoryBlock | null {
   if (!when) return null
-  if (when.hours) {
-    const { hour } = context
-    if (typeof hour !== 'number' || !(hour >= 0 && hour < 24) || !during(when.hours, hour))
-      return { code: 'hours' }
-  }
-  if (when.weather && context.weather !== when.weather) return { code: 'weather' }
-  if (when.flags) for (const id of when.flags) if (!state.flags.has(id)) return { code: 'flag', id }
-  if (when.unless) for (const id of when.unless) if (state.flags.has(id)) return { code: 'excluded', id }
-  if (when.restored)
-    for (const id of when.restored) if (!state.restored.has(id)) return { code: 'restoration', id }
+  const { hour, weather } = context
+  const { flags, restored } = state
+  const failed = failing(when.needs, { flags, restored, hour, weather })
+  if (failed)
+    return failed.id === undefined
+      ? { code: failed.key as 'hours' | 'weather' }
+      : { code: blocks[failed.key as keyof typeof blocks], id: failed.id }
   return (
     minimum(when.items, state.items, 'item') ??
     minimum(when.relationships, state.relationships, 'relationship') ??

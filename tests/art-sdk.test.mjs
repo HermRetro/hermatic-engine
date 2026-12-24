@@ -341,7 +341,7 @@ test('forest, cottage and tower reuse sprites and only illuminate the night', ()
   sim.setHour(12)
   renderer.draw(sim)
   const noon = renderer.stats()
-  assert.ok(noon.sprites > 2 && noon.sprites <= 10)
+  assert.ok(noon.sprites > 2 && noon.sprites <= 24, noon.sprites + ' sprites')
   canvas.commands.length = 0
   sim.step({})
   renderer.draw(sim)

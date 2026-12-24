@@ -26,6 +26,20 @@ const editors = {
   },
 }
 
+/** Set or clear one field of data.hermatic, leaving no empty objects behind. */
+export function setAuthored(target, key, value) {
+  if (value !== undefined) {
+    target.data ??= {}
+    target.data.hermatic ??= {}
+    target.data.hermatic[key] = structuredClone(value)
+    return
+  }
+  if (!target.data?.hermatic) return
+  delete target.data.hermatic[key]
+  if (!Object.keys(target.data.hermatic).length) delete target.data.hermatic
+  if (!Object.keys(target.data).length) delete target.data
+}
+
 // Keep work in progress separate from the validated world. A brush stroke or a
 // field change checkpoints only this property. Apply is one document edit.
 export function openAuthor(map, id, key, apply) {
@@ -61,7 +75,8 @@ export function openAuthor(map, id, key, apply) {
 
   function check() {
     const invalid = body.querySelector(':invalid')
-    const [issue] = validateAuthored({ entities: [{ id, data: { hermatic: { [key]: state.value } } }] })
+    const draft = { entities: [{ id, data: { hermatic: { [key]: state.value } } }] }
+    const issue = validateAuthored(draft).find((d) => d.severity === 'error')
     const line = issue?.path.match(/dialogue\[(\d+)\]/)
     const prefix = line ? 'Line ' + (Number(line[1]) + 1) + ' · ' : ''
     error.textContent = issue
@@ -98,18 +113,13 @@ export function openAuthor(map, id, key, apply) {
 
   function finish(value) {
     if (panel.busy?.()) return
-    const result = apply((doc) => {
-      const target = doc.entities.find((row) => row.id === id)
-      if (value) {
-        target.data ??= {}
-        target.data.hermatic ??= {}
-        target.data.hermatic[key] = structuredClone(value)
-      } else {
-        delete target.data.hermatic[key]
-        if (!Object.keys(target.data.hermatic).length) delete target.data.hermatic
-        if (!Object.keys(target.data).length) delete target.data
-      }
-    })
+    const result = apply((doc) =>
+      setAuthored(
+        doc.entities.find((row) => row.id === id),
+        key,
+        value,
+      ),
+    )
     if (result === true) dialog.close()
     else error.textContent = result
   }

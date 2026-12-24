@@ -1,104 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { PixelCanvas } from '../tools/native/canvas.mjs'
 import { createRenderer, lightLimit, palettes, skyColors } from '../lib/art/index.js'
 import { nightfall } from '../lib/art/sky.js'
 import { compileWorld } from '../lib/world/index.js'
 import { createSimulation } from '../lib/simulation/index.js'
 import { authoredOptions, validateAuthored } from '../lib/authoring/index.js'
-
-// A reference for the six host calls behind the native canvas. Pixels are kept
-// premultiplied as in the Rust raster, so the art is drawn exactly as the native
-// player draws it: rectangles and images only.
-function host(t) {
-  const surfaces = new Map()
-  const put = ({ width, pixels }, x, y, color, mode) => {
-    const i = 4 * (y * width + x)
-    const sa = color[3]
-    const da = pixels[i + 3]
-    for (let n = 0; n < 4; n++) {
-      const s = color[n]
-      const d = pixels[i + n]
-      pixels[i + n] =
-        mode === 1
-          ? s
-          : mode === 2
-            ? Math.min(1, s + d)
-            : mode === 3
-              ? s * da + d * (1 - sa)
-              : mode === 4
-                ? d * (1 - sa)
-                : mode === 5
-                  ? s * da
-                  : mode === 6 && n < 3
-                    ? s * d + s * (1 - da) + d * (1 - sa)
-                    : s + d * (1 - sa)
-    }
-  }
-  const premultiplied = (r, g, b, a) => [r * a, g * a, b * a, a]
-  globalThis.__resize = (id, width, height) =>
-    surfaces.set(id, { width, height, pixels: new Float64Array(width * height * 4) })
-  globalThis.__remove = (id) => surfaces.delete(id)
-  globalThis.__fill = (id, x, y, w, h, rgba, mode) => {
-    const surface = surfaces.get(id)
-    const channel = (shift) => ((rgba >>> shift) & 255) / 255
-    const color = premultiplied(channel(24), channel(16), channel(8), channel(0))
-    for (let v = Math.max(0, y); v < Math.min(surface.height, y + h); v++)
-      for (let u = Math.max(0, x); u < Math.min(surface.width, x + w); u++)
-        put(surface, u, v, color, mode)
-  }
-  globalThis.__blit = (dst, src, sx, sy, sw, sh, dx, dy, dw, dh, alpha, mode, cx, cy, cw, ch) => {
-    const target = surfaces.get(dst)
-    const source = surfaces.get(src)
-    const [left, right] = [Math.min(dx, dx + dw), Math.max(dx, dx + dw)]
-    const [top, bottom] = [Math.min(dy, dy + dh), Math.max(dy, dy + dh)]
-    for (let v = Math.max(top, cy, 0); v < Math.min(bottom, cy + ch, target.height); v++)
-      for (let u = Math.max(left, cx, 0); u < Math.min(right, cx + cw, target.width); u++) {
-        const a = sx + Math.floor(((u + 0.5 - dx) / dw) * sw)
-        const b = sy + Math.floor(((v + 0.5 - dy) / dh) * sh)
-        if (a < 0 || b < 0 || a >= source.width || b >= source.height) continue
-        const i = 4 * (b * source.width + a)
-        if (!source.pixels[i + 3] && mode !== 1 && mode !== 5) continue
-        const color = [0, 1, 2, 3].map((n) => (source.pixels[i + n] * alpha) / 255)
-        put(target, u, v, color, mode)
-      }
-  }
-  globalThis.__read = (id, x, y, w, h) => {
-    const { width, pixels } = surfaces.get(id)
-    const bytes = new Uint8Array(w * h * 4)
-    for (let v = 0; v < h; v++)
-      for (let u = 0; u < w; u++) {
-        const i = 4 * ((y + v) * width + x + u)
-        const a = pixels[i + 3]
-        for (let n = 0; n < 3; n++)
-          bytes[4 * (v * w + u) + n] = Math.round(a ? (pixels[i + n] / a) * 255 : 0)
-        bytes[4 * (v * w + u) + 3] = Math.round(a * 255)
-      }
-    return bytes
-  }
-  globalThis.__write = (id, x, y, w, h, bytes) => {
-    const surface = surfaces.get(id)
-    for (let v = 0; v < h; v++)
-      for (let u = 0; u < w; u++) {
-        const i = 4 * (v * w + u)
-        const color = premultiplied(...[...bytes.subarray(i, i + 4)].map((c) => c / 255))
-        if (x + u < surface.width && y + v < surface.height) put(surface, x + u, y + v, color, 1)
-      }
-  }
-  const canvases = []
-  globalThis.document = {
-    createElement() {
-      canvases.push(new PixelCanvas())
-      return canvases.at(-1)
-    },
-  }
-  t.after(() => {
-    for (const node of canvases) node.dispose()
-    for (const name of ['resize', 'remove', 'fill', 'blit', 'read', 'write'])
-      delete globalThis['__' + name]
-    delete globalThis.document
-  })
-}
+import { host } from './support/raster.mjs'
 
 function world({ lamp = 260, kind = 'outdoor', backdrop } = {}) {
   const bounds = { left: 0, top: 0, right: 2400, bottom: 270 }
@@ -167,19 +74,25 @@ function band(data, y) {
 const upper = [10, 32, 51]
 
 // Compare a frame with and without the hero to find the pixels she covers,
-// and how far they stand out from what is behind her.
+// and how far they stand out from what is behind her. Her outline never darkens.
 function heroBrightness(map, hour) {
   const [a, b] = [shot(map, hour), shot(map, hour, { hero() {} })]
   let sum = 0
   let apart = 0
   let count = 0
+  let outline = 0
   for (let i = 0; i < a.length; i += 4)
     if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) {
+      if (a[i] === 255 && a[i + 1] === 243 && a[i + 2] === 206) {
+        outline++
+        continue
+      }
       sum += luminance(a, i)
       apart += Math.abs(luminance(a, i) - luminance(b, i))
       count++
     }
   assert.ok(count > 40, 'the hero is drawn')
+  assert.ok(outline > 40, 'the hero is outlined')
   return { level: sum / count, contrast: apart / count }
 }
 

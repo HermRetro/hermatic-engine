@@ -2,9 +2,9 @@
 
 Run `npm run edit` in a generated project, or `npx hermatic edit` in a project with the engine installed. Open the printed loopback URL. The editor reads the project's [world.json](world.md). It checks the file at startup, so fix structural errors with `npx hermatic validate` before opening Studio.
 
-Select the project name in the header to edit the world ID, seed and spawn. Changing the world ID or seed can invalidate existing game saves.
+Select the project name in the header to edit the world ID, seed, spawn and **Art by kind**. Changing the world ID or seed can invalidate existing game saves.
 
-Studio checks the terrain under built-in scenery and authored sprites. Warnings about unsupported pixels, steep sites or transparent bottom rows are advisory. Check both edges in Playtest or run [world analysis](expedition.md) for a placement report.
+Studio runs the same support checks as [world analysis](cli.md#reading-analyze). A warning names whatever floats, sinks, hangs from nothing or stands inside the earth, and the smallest move that fixes it. These warnings are advisory. Look at the place in Playtest.
 
 ## Build a short quest without JSON
 
@@ -24,8 +24,9 @@ Drag a new marker to adjust placement. If a surface has no free space, move exis
 3. Use the plus beside **Blocks and water** for a wall, ceiling or pool. Choose solid or water and edit its bounds. The preview outlines the selected volume.
 4. Select the intended floor and add an **Entity**. The editor places it near the center of the view. Drag the entity at its feet along the floor, or enter x directly. Change the Surface field to move between floors or regions. Select **Set spawn** to start here.
 5. Set Kind and Label. Kind suggests built-in and configured behaviors and artists, and also accepts new names. Use JSON arrays like `["key"]` in Requires and Grants. Leave optional fields empty to clear them. Custom data accepts a JSON object. The inspector commits when you leave a field and shows validation errors next to it. If JSON is invalid, correct the text or press Escape in the field to restore its previous value before saving or playing.
-6. Place the destination. Select the starting entity, add a **Connection**, choose From and To, and enable Two-way if you want a return path. Connections are listed across regions. Edit the action requirements on the departing entity.
-7. Expand any warnings below the preview. **Playtest** starts at the draft's spawn in a separate simulation with the preview hour. For any other entity, **Play here** starts a temporary run at that entity. Move with A/D or the arrow keys, jump with Space, and interact with E. Touch controls also work. Pause and resume to examine a scene. Stop or press Escape to return without changing the draft.
+6. To change how an entity looks as the game goes on, or how it is held up, fill in **States** and **Mount**. Both take the JSON described in [authored data](authoring.md), such as `[{"when":{"flags":["lit"]},"set":{"lit":true}}]` and `{"as":"wall","lift":30,"on":"cottage"}`. The spawn entity also has a **Hero** field. Clear a field to remove it. Renaming an entity updates the mounts it holds.
+7. Place the destination. Select the starting entity, add a **Connection**, choose From and To, and enable Two-way if you want a return path. Connections are listed across regions. Edit the action requirements on the departing entity.
+8. Expand any warnings below the preview. **Playtest** starts at the draft's spawn in a separate simulation with the preview hour. For any other entity, **Play here** starts a temporary run at that entity. Move with A/D or the arrow keys, jump with Space, and interact with E. Touch controls also work. Pause and resume to examine a scene. Stop or press Escape to return without changing the draft.
 
 The playtest overlay measures the actual render rate and average time between draws over half-second samples. This includes time waiting for the display. It measures a different workload from the simulation-only CLI benchmark.
 
