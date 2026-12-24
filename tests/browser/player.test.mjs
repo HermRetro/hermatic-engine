@@ -321,17 +321,10 @@ test(`the shell soundscape waits for Play, stops on pause and mutes with its swi
   await page.goto(url)
   await page.clock.runFor(512)
   const sources = () => page.evaluate(() => window.__sources.length)
-  // The audio thread reports state changes. Animation frames stay under the test clock.
+  // The audio thread reports state changes. Animation frames stay under the test clock, so look on a timer.
+  // Firefox needs a sound output to run at all. A virtual one is enough.
   const settled = (want) =>
-    page.evaluate(
-      (want) =>
-        new Promise((resolve) => {
-          const context = window.__context
-          if (context.state === want) resolve()
-          context.addEventListener('statechange', () => context.state === want && resolve())
-        }),
-      want,
-    )
+    page.waitForFunction((want) => window.__context.state === want, want, { polling: 50 })
   async function walk(ms) {
     await page.keyboard.down('ArrowRight')
     await page.clock.runFor(ms)

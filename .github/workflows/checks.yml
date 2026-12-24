@@ -43,6 +43,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npx --no-install playwright-core install --with-deps firefox webkit
+      # Firefox plays no sound without an output. PulseAudio adds a virtual one.
+      - run: sudo apt-get install -y pulseaudio && pulseaudio --start --exit-idle-time=-1
       - run: BROWSER=firefox node --test tests/browser/player.test.mjs
       - run: BROWSER=webkit node --test tests/browser/player.test.mjs
 
