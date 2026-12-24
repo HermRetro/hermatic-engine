@@ -1,7 +1,7 @@
 import { crystal, type Light } from './light.ts'
 import type { Palette } from './palette.ts'
 import { noise, type Pixels } from './pixels.ts'
-import type { Front } from './setting.ts'
+import { hides, type Front } from './setting.ts'
 import { hex, mix, rgb } from './sky.ts'
 
 /** The height of a cave's ground in one column, if there is any. */
@@ -9,17 +9,6 @@ export type Bed = (x: number) => number | undefined
 
 // Pillars stand about every 230 pixels, most of them with a crystal seam nearby.
 const pillarWidth = 230
-
-/** Whether something at least this tall stands on a floor before some columns of its wall. */
-export const hides = (fronts: Front[], floor: number, left: number, right: number, tall: number) =>
-  fronts.some(
-    (front) =>
-      front.right >= left &&
-      front.left <= right &&
-      front.bottom > floor - 60 &&
-      front.bottom <= floor + 20 &&
-      front.top <= floor - tall,
-  )
 
 /** A hollow in the rock over one floor. */
 export class Cavern {

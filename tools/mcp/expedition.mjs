@@ -127,8 +127,8 @@ export function registerExpedition(tool, store, { workspace, readOnly, ...defaul
     async (args) => {
       const { name, region, purpose, density, surface, seed, save, revision } = args
       const current = await draft(args)
-      const { story } = await settings(name)
-      const options = { purpose, density, surface, seed, story }
+      const { story, ecology } = await settings(name)
+      const options = { purpose, density, surface, seed, story, ecology }
       const { report, world: furnished } = furnishWorld(current.world, region, options)
       const saved = save && (await store.apply(name, { revision, world: furnished }))
       return outcome(report, furnished, args, current, saved)

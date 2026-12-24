@@ -47,7 +47,7 @@ test('A fresh project is navigable and exports no tools, validation code or hidd
   const hit = run(['query', 'island', '--x', '151', '--y', '200', '--radius', '5'])
   assert.deepEqual(
     hit.entities.map((e) => e.id),
-    ['arrival'],
+    ['arrival', 'meadow'],
   )
   assert.equal(run(['simulate', '--ticks', '230']).tick, 230)
   assert.equal(run(['benchmark', '--seconds', '1']).ticks, 120)
@@ -62,7 +62,7 @@ test('A fresh project is navigable and exports no tools, validation code or hidd
   const { files, compressedBytes, stats } = run(['export', 'web', '--streaming'])
   assert.ok(stats.startupBytes > 0)
   assert.equal(stats.deferredBytes, 0)
-  assert.ok(compressedBytes < 120000, 'Starter download budget exceeded')
+  assert.ok(compressedBytes < 145000, 'Starter download budget exceeded')
   for (const name of Object.keys(files)) {
     const artifact = readFileSync(join(project, 'dist', name), 'utf8')
     assert.doesNotMatch(

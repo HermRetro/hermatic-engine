@@ -83,6 +83,7 @@ Ask how a person would get from one place to the other, and build that. The play
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A path and slightly higher ground | A slope, or stairs. Give a `ground` surface a run of points that rises in steps, such as `[0,180],[10,180],[11,172],[21,172],[22,164]`. The player walks up without a prompt. |
 | Two banks                         | A bridge or a boardwalk. Give a `deck` surface the exact end points of both banks. A wide crossing is a boat: a `boat` at each shore, joined by a link.                       |
+| Two places in the open            | A path that runs off the edge. Put a `sign` near the edge of each region, on the ground, and link the two both ways.                                                          |
 | Outside and inside                | A door. Put a `house`, `door` or `tower` outside and a `door` inside, on the ground at both ends, and link them both ways.                                                    |
 | A hillside and what is in it      | A cave mouth or a cellar door at the foot of a rise, with a few level pixels in front, linked to the matching opening inside.                                                 |
 | Floors of one building            | [Stairs](#stairs-ladders-and-lifts) in sight, with a link `via` `stairs`. A stair door on each floor when there is no room for the flight.                                    |
@@ -113,7 +114,8 @@ Say how a person gets across a link with `via`. When both ends are on floors of 
 - Put one entity at the foot on the lower floor and one at the head on the upper floor. The kind `spawn` suits both, since it draws nothing. The flight runs in a straight line between them.
 - Stairs and steps rise at most 1.5 times as far as they run. For floors 100 pixels apart, put the ends at least 67 pixels apart along x. The other kinds go straight up, with both ends within 16 pixels of one x.
 - The upper floor has an opening over the top of the flight, on the side it comes up from. Keep the flight and the opening clear of furniture and of other entities.
-- `requires` and `when` on an end lock the climb from there, and a [state](authoring.md#states) that hides either end takes the climb away. The `label` of an end replaces the words beside the key. Neither end offers a prompt of its own, unless it also grants something.
+- `requires` and `when` on an end lock the climb from there for the player, and a [state](authoring.md#states) that hides either end takes the climb away. The `label` of an end replaces the words beside the key. Neither end offers a prompt of its own, unless it also grants something.
+- People with a [routine](story.md#people-with-a-day) take a locked flight as they take a locked door. They have keys, and `requires` and `when` stop neither. A [cat](ecology.md#animals) is let through neither.
 - Without `bidirectional`, the climb is entered at `from` only. Anyone on it can still turn back.
 
 | Error or warning | What to do                                                                                   |
@@ -138,13 +140,13 @@ An interior with a `room` is drawn as a building cut open, with walls, a roof an
 }
 ```
 
-| Field       | Use                                                                                                                                                                |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `material`  | `timber`, `stone`, `plaster`, `brick`, `cave`, `ship` or `tree`                                                                                                    |
-| `roof`      | `gable`, `flat`, `dome` or `none`                                                                                                                                  |
-| `chimney`   | The x where a chimney leaves the roof, inside the region. It rises through every floor from the fire under it, so put a hearth or stove there and no window above. |
-| `wallpaper` | `rose`, `sage`, `navy`, `gold` or `plum`, on walls of `timber` or `plaster`. Any other name, or paper on another material, is the warning `room-wallpaper`         |
-| `cellar`    | `true` for a room dug into the earth, with no daylight                                                                                                             |
+| Field       | Use                                                                                                                                                                                                                             |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `material`  | `timber`, `stone`, `plaster`, `brick`, `cave`, `ship` or `tree`                                                                                                                                                                 |
+| `roof`      | `gable`, `flat`, `dome` or `none`                                                                                                                                                                                               |
+| `chimney`   | The x where a chimney leaves the roof, inside the region. It rises through every floor from the fire under it, so put a hearth or stove there and no window above. A campfire in a `cave` gets none unless you give this field. |
+| `wallpaper` | `rose`, `sage`, `navy`, `gold` or `plum`, on walls of `timber` or `plaster`. Any other name, or paper on another material, is the warning `room-wallpaper`                                                                      |
+| `cellar`    | `true` for a room dug into the earth, with no daylight                                                                                                                                                                          |
 
 The floors are the region's own surfaces, so a second surface above the first is an upper storey. Keep them level, since a sloping floor gets no walls. A room on an outdoor region is the error `room-kind`, and a chimney outside the region or over no roof is `room-chimney`.
 
@@ -164,6 +166,10 @@ Give an entity one of these kinds to furnish a room. `furniture` in `@hermretro/
 Windows are cut into the wall and show the land outside: `window` (40 by 43 pixels with its frame and sill), `tall-window` (34 by 57), `round-window` (36 by 37), `porthole` (24 by 25) and, in a roof, `skylight` (42 by 19).
 
 A person who comes to `sit`, `sleep`, `serve` or `cook` takes a free place within 48 pixels of their [spot](story.md#people-with-a-day), one person to each. When none is free they do without, on the floor beside it.
+
+## Animals
+
+Name kinds of animals of your own under `species`, and give the world `ecology` with habitats and the animals that live there. Both are optional fields at the top of `world.json`. [Seasons and habitats](ecology.md) describes them.
 
 ## Reading diagnostics
 

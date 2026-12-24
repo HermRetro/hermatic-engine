@@ -18,9 +18,11 @@ export async function traversalPlugin(onIncluded = () => {}) {
     transform(source, id) {
       if (!id.endsWith('/engine/physics/traverse.js')) return
       onIncluded()
-      return (
-        source +
-        `
+      return {
+        moduleSideEffects: true,
+        code:
+          source +
+          `
       try {
         const bytes=Uint8Array.from(atob('${bytes.toString('base64')}'),c=>c.charCodeAt(0))
         globalThis.__traverse=traverseWasm(new WebAssembly.Instance(new WebAssembly.Module(bytes)))
@@ -28,8 +30,8 @@ export async function traversalPlugin(onIncluded = () => {}) {
         // Restricted browser policies can disable WASM. The same controls
         // and deterministic arithmetic are implemented in JS.
       }
-    `
-      )
+    `,
+      }
     },
   }
 }

@@ -18,6 +18,14 @@ export interface Palette {
   deep: string
 }
 
+/** The colors of a land with the leaves of a season over them, or with hardly any in winter. */
+export interface Foliage extends Palette {
+  bare?: boolean
+  snowed?: boolean
+  /** What a pine keeps of its own colors all year. */
+  needles?: Partial<Palette>
+}
+
 const coast: Palette = {
   sky: '#539dd0',
   haze: '#ffe7ad',

@@ -16,41 +16,53 @@ const buildings: ReadonlySet<string> = new Set(['house', 'door', 'tavern', 'tree
 
 const homes = new WeakMap<CompiledWorld, Map<string, readonly string[]>>()
 
-/** The rooms behind a door, and those further in by way of other doors. */
-function roomsOf(map: CompiledWorld, id: string) {
+/** The rooms behind a door, or around a room, and those further in by way of other doors. */
+function roomsOf(map: CompiledWorld, id: string, inside: boolean) {
   let known = homes.get(map)
   if (!known) homes.set(map, (known = new Map()))
-  let rooms = known.get(id)
+  const key = inside + id
+  let rooms = known.get(key)
   if (!rooms) {
-    const found = new Set<string>()
+    const found = new Set<string>(inside ? [id] : [])
     const enter = (door: string) => {
       const { region } = map.entities.get(door)!
       if (map.regions.get(region)!.kind === 'interior') found.add(region)
     }
-    doorsFrom(map, id).forEach(enter)
+    if (!inside) doorsFrom(map, id).forEach(enter)
     for (const region of found)
       for (const entity of map.entities.values())
         if (entity.region === region) doorsFrom(map, entity.id).forEach(enter)
-    known.set(id, (rooms = [...found]))
+    known.set(key, (rooms = [...found]))
   }
   return rooms
 }
 
 /** How a building looks from outside at this moment, or undefined when nobody and nothing inside says. */
 export function household(sim: Simulation, { id, kind }: PlacedEntity): Household | undefined {
-  if (!buildings.has(kind)) return
-  const { map } = sim
-  let [lived, awake, fire] = [false, false, false]
-  for (const region of roomsOf(map, id)) {
-    const { bounds } = map.regions.get(region)!
-    lived ||= sim.stations(bounds, region).length > 0
+  return buildings.has(kind) ? tally(sim, roomsOf(sim.map, id, false)) : undefined
+}
+
+/** The same from inside one of its rooms, or undefined where nobody lives. */
+export function householdAround(sim: Simulation, region: string): Household | undefined {
+  const home = tally(sim, roomsOf(sim.map, region, true))
+  return home?.peopled ? home : undefined
+}
+
+function tally(sim: Simulation, rooms: readonly string[]) {
+  let [peopled, awake, hearth, fire] = [false, false, false, false]
+  for (const region of rooms) {
+    const { bounds } = sim.map.regions.get(region)!
+    peopled ||= sim.stations(bounds, region).length > 0
     for (const actor of sim.actors(bounds, region)) {
       const person = actor.kind === 'npc'
-      if (!person && !isHearth(actor)) continue
-      lived = true
-      if (person) awake ||= actor.activity !== 'sleep'
-      else fire ||= actor.state?.lit !== false
+      if (person) {
+        peopled = true
+        awake ||= actor.activity !== 'sleep'
+      } else if (isHearth(actor)) {
+        hearth = true
+        fire ||= actor.state?.lit !== false
+      }
     }
   }
-  return lived ? { lit: awake || fire, smoke: fire } : undefined
+  return peopled || hearth ? { lit: awake || fire, smoke: fire, peopled } : undefined
 }

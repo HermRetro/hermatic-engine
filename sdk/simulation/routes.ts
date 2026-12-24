@@ -3,7 +3,7 @@ import { wading } from './motion.ts'
 import { doorsFrom, flightsOf, pace } from '../world/flights.ts'
 import { heightAt } from '../world/spatial.ts'
 import { depthOf } from '../world/traits.ts'
-import type { Bounds, Climbing, CompiledWorld } from '../world/types.ts'
+import type { Bounds, Climbing, CompiledWorld, PlacedEntity } from '../world/types.ts'
 
 export interface Place {
   surface: string
@@ -14,6 +14,8 @@ export interface Place {
 
 /** Going through a door takes as long as walking this many pixels. Nobody is seen meanwhile. */
 const doorway = 16
+/** How near a wall something small stops. */
+const shoulder = 8
 
 /** One stretch of a walk. A `through` stretch passes a door and a `stop` stands at some work. */
 export interface Stretch {
@@ -54,8 +56,95 @@ interface Step {
 export const keyOf = ({ surface, x, climb }: Place) =>
   surface + '@' + x + (climb ? '/' + climb.link + '/' + climb.at : '')
 
-/** Finds the shortest walk between two places over the seams, flights and links the player uses. */
-export function wayfinder(map: CompiledWorld) {
+/** What closes the ground to a walker: solid blocks, and water too deep to wade unless they `swim`. */
+export function footing(map: CompiledWorld, swim = false) {
+  // The part of a surface between two heights that lies in water too deep to wade.
+  function deepOn(points: readonly (readonly number[])[], { left, right, top, bottom }: Bounds) {
+    const line = top + wading
+    const found: [number, number][] = []
+    for (let i = 1; i < points.length; i++) {
+      const [[x, y], [u, v]] = [points[i - 1], points[i]]
+      const at = (height: number) => x + ((height - y) / (v - y)) * (u - x)
+      let from = Math.max(left, x)
+      let to = Math.min(right, u)
+      if (y <= line && v > line) from = Math.max(from, at(line))
+      if (v <= line && y > line) to = Math.min(to, at(line))
+      if (from < to && Math.max(y, v) > line && Math.min(y, v) <= bottom) found.push([from, to])
+    }
+    return found
+  }
+
+  // The closed stretches of a surface.
+  const walls = new Map<string, [number, number][]>()
+  function wallsOn(id: string) {
+    const known = walls.get(id)
+    if (known) return known
+    const surface = map.surfaces.get(id)!
+    const { points } = surface
+    const heights = points.map(([, y]) => y)
+    const found: [number, number][] = []
+    for (const { kind, bounds } of map.volumesIn(surface.region, {
+      left: points[0][0],
+      right: points.at(-1)![0],
+      top: Math.min(...heights) - heroSize.height,
+      bottom: Math.max(...heights),
+    })) {
+      if (kind === 'water') {
+        if (!swim) found.push(...deepOn(points, bounds))
+        continue
+      }
+      const left = Math.max(points[0][0], bounds.left)
+      const right = Math.min(points.at(-1)![0], bounds.right)
+      const inside = points.filter(([x]) => x > left && x < right).map(([, y]) => y)
+      const blocks = [heightAt(surface, left), heightAt(surface, right), ...inside].some(
+        (y) => bounds.top < y - 1 && bounds.bottom > y - heroSize.height,
+      )
+      if (blocks) found.push([left, right])
+    }
+    walls.set(id, found)
+    return found
+  }
+  const clear = (surface: string, a: number, b: number) =>
+    !wallsOn(surface).some(([left, right]) => left <= Math.max(a, b) && right >= Math.min(a, b))
+
+  /**
+   * The open ground around a place, within a range of the surface. A place that is itself closed
+   * gives the nearest ground beside it, or undefined when there is none.
+   */
+  function stretch(
+    id: string,
+    x: number,
+    from = -Infinity,
+    to = Infinity,
+  ): [number, number] | undefined {
+    const { points } = map.surfaces.get(id)!
+    let left = Math.max(from, points[0][0])
+    let right = Math.min(to, points.at(-1)![0])
+    const closed = wallsOn(id)
+    const covers = (at: number) => closed.find(([start, end]) => start <= at && end >= at)
+    const wall = covers(x)
+    if (wall) {
+      const [beside] = [wall[0] - shoulder, wall[1] + shoulder]
+        .filter((at) => at >= left && at <= right && !covers(at))
+        .sort((a, b) => Math.abs(a - x) - Math.abs(b - x))
+      if (beside === undefined) return
+      x = beside
+    }
+    for (const [start, end] of closed) {
+      if (end < x) left = Math.max(left, Math.min(x, end + shoulder))
+      else right = Math.min(right, Math.max(x, start - shoulder))
+    }
+    return [left, right]
+  }
+  return { clear, stretch }
+}
+
+/**
+ * Finds the shortest walk between two places over the seams, flights and links the player uses.
+ * People have keys, so what an end requires stops nobody unless `open` says so.
+ */
+export function wayfinder(map: CompiledWorld, open: (end: PlacedEntity) => boolean = () => true) {
+  const { clear } = footing(map)
   const exits = new Map<string, Exit[]>()
   function join(from: Place, { surface, x }: Place, way: Partial<Exit> = {}) {
     if (!exits.has(from.surface)) exits.set(from.surface, [])
@@ -63,7 +152,7 @@ export function wayfinder(map: CompiledWorld) {
     exits.get(from.surface)!.push(exit)
   }
   for (const entity of map.entities.values()) {
-    if (depthOf(entity) < 1) continue
+    if (depthOf(entity) < 1 || !open(entity)) continue
     for (const id of doorsFrom(map, entity.id))
       join(entity, map.entities.get(id)!, { through: true, length: doorway })
   }
@@ -75,8 +164,8 @@ export function wayfinder(map: CompiledWorld) {
     return { rise: { link, from, to, onto }, length: (Math.abs(to - from) * length) / pace[via] }
   }
   for (const { id, lower, upper, up, down } of flights.values()) {
-    if (up) join(lower, upper, ascent(id, 0, 1))
-    if (down) join(upper, lower, ascent(id, 1, 0))
+    if (up && open(lower)) join(lower, upper, ascent(id, 0, 1))
+    if (down && open(upper)) join(upper, lower, ascent(id, 1, 0))
   }
   // Someone already on a flight can go on or turn back.
   function leave(from: Place): Exit[] {
@@ -104,55 +193,6 @@ export function wayfinder(map: CompiledWorld) {
       join(start, end)
     }
   }
-
-  // The part of a surface between two heights that lies in water too deep to wade.
-  function deepOn(points: readonly (readonly number[])[], { left, right, top, bottom }: Bounds) {
-    const line = top + wading
-    const found: [number, number][] = []
-    for (let i = 1; i < points.length; i++) {
-      const [[x, y], [u, v]] = [points[i - 1], points[i]]
-      const at = (height: number) => x + ((height - y) / (v - y)) * (u - x)
-      let from = Math.max(left, x)
-      let to = Math.min(right, u)
-      if (y <= line && v > line) from = Math.max(from, at(line))
-      if (v <= line && y > line) to = Math.min(to, at(line))
-      if (from < to && Math.max(y, v) > line && Math.min(y, v) <= bottom) found.push([from, to])
-    }
-    return found
-  }
-
-  // The stretches of a surface that a solid block or deep water closes to someone on foot.
-  const walls = new Map<string, [number, number][]>()
-  function wallsOn(id: string) {
-    const known = walls.get(id)
-    if (known) return known
-    const surface = map.surfaces.get(id)!
-    const { points } = surface
-    const heights = points.map(([, y]) => y)
-    const found: [number, number][] = []
-    for (const { kind, bounds } of map.volumesIn(surface.region, {
-      left: points[0][0],
-      right: points.at(-1)![0],
-      top: Math.min(...heights) - heroSize.height,
-      bottom: Math.max(...heights),
-    })) {
-      if (kind === 'water') {
-        found.push(...deepOn(points, bounds))
-        continue
-      }
-      const left = Math.max(points[0][0], bounds.left)
-      const right = Math.min(points.at(-1)![0], bounds.right)
-      const inside = points.filter(([x]) => x > left && x < right).map(([, y]) => y)
-      const blocks = [heightAt(surface, left), heightAt(surface, right), ...inside].some(
-        (y) => bounds.top < y - 1 && bounds.bottom > y - heroSize.height,
-      )
-      if (blocks) found.push([left, right])
-    }
-    walls.set(id, found)
-    return found
-  }
-  const clear = (surface: string, a: number, b: number) =>
-    !wallsOn(surface).some(([left, right]) => left <= Math.max(a, b) && right >= Math.min(a, b))
 
   function trace(last: Step, to: Place) {
     const stretches: Stretch[] = []

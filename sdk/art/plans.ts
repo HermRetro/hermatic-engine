@@ -3,6 +3,7 @@ import { heightAt } from '../world/spatial.ts'
 import { spans } from '../world/traits.ts'
 import type { Bounds, CompiledWorld, Region, Room, Surface } from '../world/types.ts'
 import { climbsIn, wellOf, type Climb } from './flights.ts'
+import type { Earth } from './light.ts'
 
 /** The boards or slabs of a floor, and the beam or vault line under it. */
 export const floorDepth = 14
@@ -129,7 +130,9 @@ function draft(map: CompiledWorld, region: Region, room: Room): Plan {
   const fires = [...map.entities.values()].filter((e) => e.region === id && isHearth(e))
   const near = (x: number) =>
     fires.sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x)).find((e) => Math.abs(e.x - x) < 24)
-  const fire = room.chimney === undefined ? fires[0] : near(room.chimney)
+  // The smoke of a campfire in a cave finds its own way out.
+  const drawn = fires.find(({ kind }) => material !== 'cave' || kind !== 'campfire')
+  const fire = room.chimney === undefined ? drawn : near(room.chimney)
   const flue = room.chimney ?? fire?.x
   const over = fire?.kind === 'stove' && storeys.find(({ y }) => Math.abs(y - fire.y) <= 2)
   const top = Math.min(
@@ -228,4 +231,42 @@ export function isEarth(map: CompiledWorld, surface: Surface) {
   if (spans(surface)) return false
   const plan = planOf(map, map.regions.get(surface.region)!)
   return !(plan && isFloor(plan, surface))
+}
+
+/** Boards of a plain room over the earth. */
+const boards = 10
+
+/** The solid ground in and around an interior, from left to right, where its light ends. */
+export function earthUnder(map: CompiledWorld, region: Region, plan: Plan | null): Earth[] {
+  if (region.kind !== 'interior') return []
+  const { left, right } = plan?.view ?? region.bounds
+  const [from, to] = [Math.floor(left) - 1024, Math.ceil(right) + 1024]
+  const columns: Earth[] = []
+  const add = (x: number, next: number, top: number | undefined) => {
+    const last = columns.at(-1)
+    if (top === undefined || next <= x) return
+    if (last && last.right === x && last.top === top) last.right = next
+    else columns.push({ left: x, right: next, top })
+  }
+  if (plan) {
+    const { storeys, ground, material } = plan
+    // The floors that lie on the earth. Light falls through the others.
+    const laid = storeys.filter(({ y }, i) => !i || y + 6 > ground)
+    const edges = laid.flatMap((storey) => [storey.left - wallDepth, storey.right + wallDepth])
+    const cuts = [...new Set([from, ...edges, to])].sort((a, b) => a - b)
+    for (const [i, x] of cuts.slice(0, -1).entries()) {
+      const over = laid.filter((s) => s.left - wallDepth <= x && s.right + wallDepth > x)
+      const outside = material === 'ship' ? undefined : ground + 4
+      add(x, cuts[i + 1], over.length ? Math.max(...over.map(({ y }) => y)) + floorDepth : outside)
+    }
+    return columns
+  }
+  const grounds = map.surfacesIn(region.id, region.bounds).filter((surface) => !spans(surface))
+  for (let x = Math.floor(left); x < right; x += 4) {
+    const tops = grounds
+      .filter(({ points }) => x + 2 >= points[0][0] && x + 2 < points.at(-1)![0])
+      .map((surface) => Math.round(heightAt(surface, x + 2)))
+    add(x, x + 4, tops.length ? Math.min(...tops) + boards : undefined)
+  }
+  return columns
 }

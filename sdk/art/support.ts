@@ -57,7 +57,7 @@ const indices = new WeakMap<CompiledWorld, SupportIndex>()
 
 /** Sample raster columns on the anchor surface and its exact endpoint joins.
  * At a fork the first matching continuation in authored order wins. */
-export function groundFor(map: CompiledWorld, entity: PlacedEntity): Ground {
+export function groundFor(map: CompiledWorld, entity: Pick<PlacedEntity, 'surface'>): Ground {
   const origin = map.surfaces.get(entity.surface)!
   const index: SupportIndex = indices.get(map) ?? { samplers: new Map() }
   const cached = index.samplers.get(origin)

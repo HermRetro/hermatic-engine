@@ -4,7 +4,8 @@ import { createClimate } from '../../lib/ecology/index.js'
 import { ProjectError } from '../problem.mjs'
 import { createSimulation } from '../../lib/simulation/index.js'
 import { dayView } from '../cli/day.mjs'
-import { startOptions } from '../cli/validate.mjs'
+import { forecast, skyOf } from '../cli/forecast.mjs'
+import { analysisOptions, startOptions } from '../cli/validate.mjs'
 import { compileWorld } from '../project.mjs'
 import { bounded, document, projectName, settingsOf } from './contracts.mjs'
 
@@ -80,18 +81,42 @@ export function registerLiving(tool, store, { workspace, ...options } = {}) {
   )
   tool(
     'climate_forecast',
-    'Sample deterministic seasons, weather, wind, wetness, snow, ice and tide at given times. See engine_help ecology.',
+    'List every spell of rain and snow in the days ahead and when each comes next, exactly as the game has them. Add hours or exact times for the season, temperature, wind, wetness and snow cover. Give a seed instead to try a climate before a game has one. See engine_help ecology.',
     {
-      seed: z.int().min(0).max(4294967295),
-      seasonDays: z.int().min(1).max(3650).optional(),
+      name: projectName(workspace).optional(),
+      world: document.optional().describe('A candidate world to look ahead in, without saving.'),
+      seed: z
+        .int()
+        .min(0)
+        .max(4294967295)
+        .optional()
+        .describe('Sample the default climate of this seed. Needs times.'),
+      seasonDays: z.int().min(1).max(3650).optional().describe('Goes with seed.'),
+      day: z.int().min(0).max(1000000).default(0),
+      days: z.int().min(1).max(60).default(7),
+      hours: z.array(hour).min(1).max(24).optional().describe('Hours to list on each of the days.'),
       times: z
         .array(z.strictObject({ day: z.int().min(0).max(1000000), hour }))
         .min(1)
-        .max(256),
+        .max(256)
+        .optional(),
     },
-    ({ seed, seasonDays, times }) => {
-      const forecast = createClimate(seed, { seasonDays })
-      return { samples: times.map((time) => ({ ...time, ...forecast(time) })) }
+    async ({ name, world, seed, seasonDays, day, days, hours, times }) => {
+      if (seed !== undefined) {
+        if (!times) throw new ProjectError('List the times to sample for a seed')
+        const climate = createClimate(seed, { seasonDays })
+        return { samples: times.map((time) => ({ ...time, ...climate(time) })) }
+      }
+      if (seasonDays !== undefined)
+        throw new ProjectError('A game sets its own seasonDays. Give a seed to try another')
+      const { simulation, ecology } = await settings(name)
+      const map = compileWorld(world ? bounded(world) : (await store.read(name)).world)
+      const options = analysisOptions(map.world, { simulation, ecology })
+      const sky = times && skyOf(map, options)
+      return {
+        ...forecast(map, options, { day, days, hours }),
+        ...(times && { samples: times.map((at) => ({ ...at, ...sky(at.day, at.hour) })) }),
+      }
     },
   )
 }

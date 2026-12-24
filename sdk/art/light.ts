@@ -42,6 +42,31 @@ export function pulse(light: Light, time: number) {
   return 1 + (light.flicker ?? 1) * breath
 }
 
+/** Solid ground in some columns, from its top down. No light gets into it. */
+export interface Earth {
+  left: number
+  right: number
+  top: number
+}
+
+/** The parts of a square around a light that are not in the ground. */
+function clear(earth: readonly Earth[], left: number, top: number, size: number) {
+  const parts: { left: number; right: number; bottom: number }[] = []
+  let from = left
+  for (const solid of earth) {
+    if (solid.right <= from || solid.left >= left + size) continue
+    if (solid.left > from) parts.push({ left: from, right: solid.left, bottom: top + size })
+    from = Math.min(left + size, solid.right)
+    parts.push({
+      left: Math.max(left, solid.left),
+      right: from,
+      bottom: Math.min(top + size, solid.top),
+    })
+  }
+  if (from < left + size) parts.push({ left: from, right: left + size, bottom: top + size })
+  return parts.filter(({ bottom }) => bottom > top)
+}
+
 const shade = '#0b1030'
 // High quality breathes through three sizes as well as in brightness, which
 // bounds the tiles a light needs. The pool in the dark holds steady.
@@ -67,7 +92,7 @@ export class Lamplight {
   }
 
   /** Darken what is already drawn, clearing a stepped pool for each light. Empty pixels stay empty. */
-  shade(p: Pixels, lights: readonly Light[], darkness: number) {
+  shade(p: Pixels, lights: readonly Light[], darkness: number, earth: readonly Earth[] = []) {
     if (darkness <= 0) return
     const { ctx } = p
     const { width, height } = ctx.canvas
@@ -87,6 +112,8 @@ export class Lamplight {
       }
       layer.globalCompositeOperation = 'source-over'
       layer.globalAlpha = 1
+      for (const { left, right, top } of earth)
+        layer.fillRect(left - p.originX, top - p.originY, right - left, height)
       ctx.drawImage(layer.canvas, 0, 0)
     } else {
       ctx.fillStyle = shade
@@ -97,7 +124,14 @@ export class Lamplight {
   }
 
   /** Add each light's banded color and its embers. `amount` is 0 by day outdoors. */
-  glow(p: Pixels, lights: readonly Light[], amount: number, time: number, high: boolean) {
+  glow(
+    p: Pixels,
+    lights: readonly Light[],
+    amount: number,
+    time: number,
+    high: boolean,
+    earth: readonly Earth[] = [],
+  ) {
     if (amount <= 0) return
     const { ctx } = p
     for (const light of lights) {
@@ -115,9 +149,14 @@ export class Lamplight {
         const r = size(light.radius * scale * swell(breath, high))
         const tile = this.tile(p, color, r)
         ctx.globalAlpha = Math.min(1, alpha * level)
-        if (tile)
-          ctx.drawImage(tile, Math.round(light.x - p.originX) - r, Math.round(light.y - p.originY) - r)
-        else p.oval(color, light.x, light.y, r)
+        const [x, y] = [Math.round(light.x) - r, Math.round(light.y) - r]
+        if (!tile) p.oval(color, light.x, light.y, r)
+        else if (!earth.length) ctx.drawImage(tile, x - p.originX, y - p.originY)
+        else
+          for (const { left, right, bottom } of clear(earth, x, y, 2 * r)) {
+            const [w, h] = [right - left, bottom - y]
+            ctx.drawImage(tile, left - x, 0, w, h, left - p.originX, y - p.originY, w, h)
+          }
       }
       ctx.globalAlpha = amount
       embers(p, light, time, high)

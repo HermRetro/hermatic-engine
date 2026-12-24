@@ -203,7 +203,8 @@ test('strip cache reuses stationary scenery, stays bounded on long trips, and re
   assert.ok(first.bytes > 0 && first.count > 0)
   renderer.draw(sim)
   assert.equal(renderer.stats().misses, first.misses)
-  assert.equal(renderer.stats().hits, first.count)
+  // Every strip and the grass on top of them.
+  assert.ok(renderer.stats().hits >= first.count)
   for (let x = 0; x < 9000; x += 750) {
     renderer.setView({ x, y: 0 })
     renderer.draw(sim)

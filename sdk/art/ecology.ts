@@ -1,6 +1,12 @@
-import type { Animal, EcologyFrame, Plant, Track } from '../ecology/types.ts'
-import { heightAt, type Bounds, type CompiledWorld } from '../world/index.ts'
+import type { Animal, Disturbance, Plant, Track } from '../ecology/types.ts'
+import { heightAt, type Body, type Bounds, type CompiledWorld } from '../world/index.ts'
+import { limits } from '../simulation/disturbances.ts'
+import { natures, type Kin } from '../world/species.ts'
 import { poolsIn } from '../world/traits.ts'
+import type { ArtCache } from './cache.ts'
+import { creature, type CreaturePose } from './creatures.ts'
+import type { Ground } from './footing.ts'
+import type { Light } from './light.ts'
 import type { Palette } from './palette.ts'
 import { noise, Pixels } from './pixels.ts'
 
@@ -41,44 +47,97 @@ export function shrub(p: Pixels, c: Palette, { x, y, stage }: Plant) {
   p.sprite(bush, ink, x - 9, y - 11)
 }
 
-const sitting = [
-  '.......w.w.',
-  '.......w.w.',
-  '.......wwr.',
-  '..wwwwwwww.',
-  '.wwwwwwwkw.',
-  'wwwwwwwwww.',
-  '..sswssw...',
-]
-const grazing = [
-  '...........',
-  '...........',
-  '......ww...',
-  '..wwwwwwrw.',
-  '.wwwwwwwwww',
-  'wwwwwwwwwkw',
-  '..sswssw.ww',
-]
-const curled = [
-  '...........',
-  '...........',
-  '...........',
-  '...wwwww...',
-  '.wwwwwwwrw.',
-  'wwwwwwwwwww',
-  '.sswwwwwss.',
-]
 const heart = ['r.r', 'rrr', '.r.']
-const fur = { w: '#fff3ce', k: '#271d34', s: '#c9957c', r: '#f59379' }
 
-/** A small animal that hops, grazes, curls up asleep and warms to a friend. */
-export function critter(p: Pixels, { x, y, dir, activity, friendly }: Animal, time: number) {
-  const pose =
-    activity === 'rest' ? curled : activity === 'forage' || activity === 'drink' ? grazing : sitting
-  const hop = activity === 'walk' ? Math.max(0, Math.sin(time * 9) * 3) : 0
-  p.sprite(pose, fur, x - 5, y - 7 - hop, dir < 0)
-  if (activity === 'greet' && friendly)
-    p.sprite(heart, { r: '#ff6f7d' }, x - 1, y - 13 - Math.round(Math.sin(time * 4)))
+/** How long an animal keeps to one way of standing about, in ticks. */
+const spell = 420
+
+/** What an animal is drawn doing. Whatever is not here has a picture of its own name. */
+const poses: Partial<Record<Animal['activity'], CreaturePose>> = {
+  rest: 'sleep',
+  forage: 'eat',
+  approach: 'walk',
+  greet: 'idle',
+  alert: 'look',
+  fly: 'flap',
+  flee: 'run',
+}
+
+/** The picture of an animal now. One at ease looks about and sits down now and then. */
+function poseOf(
+  { activity, leap, flown }: Wanderer,
+  body: Body,
+  seed: number,
+  tick: number,
+): CreaturePose {
+  const { flies } = natures[body]
+  if (flown !== undefined) {
+    if (flown < 0.1) return 'takeoff'
+    if (flown > 0.85) return 'land'
+    // Broad wings carry a bird a while between beats.
+    return body !== 'songbird' && (tick + seed) % 240 > 110 ? 'glide' : 'flap'
+  }
+  if (flies && activity === 'flee') return 'takeoff'
+  if (leap) return 'run'
+  if (activity !== 'idle' && activity !== 'perch') return poses[activity] ?? (activity as CreaturePose)
+  const mood = noise(Math.floor((tick + seed) / spell), seed)
+  if (mood < 0.25) return 'look'
+  return activity === 'idle' && mood > 0.65 ? 'sit' : activity
+}
+
+/** What the art needs to know of an animal, wherever it comes from. */
+type Wanderer = Pick<
+  Animal,
+  'id' | 'surface' | 'species' | 'x' | 'y' | 'dir' | 'activity' | 'on' | 'leap'
+> &
+  Partial<Pick<Animal, 'friendly' | 'flown'>>
+
+/** Draw an animal where it is and return its open eyes. `kin` is its species, and `ground` what it stands on. */
+export function critter(
+  p: Pixels,
+  cache: ArtCache,
+  animal: Wanderer,
+  { body, size, palette }: Kin,
+  tick: number,
+  ground: Ground,
+) {
+  const { id, x, dir, activity, friendly } = animal
+  const seed = [...id].reduce((n, letter) => (n * 31 + letter.codePointAt(0)!) % 9973, 7)
+  const level = ground(Math.round(x)) ?? Math.round(animal.y)
+  const pose = poseOf(animal, body, seed, tick)
+  const carried = !animal.leap && !['fly', 'swim'].includes(activity) && animal.flown === undefined
+  const y = carried ? level : animal.y
+  const eyes = creature(
+    p,
+    { body, pose, x, y, dir, size, palette, seed },
+    tick,
+    carried ? ground : undefined,
+    cache,
+  )
+  if (activity === 'greet' && friendly) {
+    const top = Math.min(y - 12, ...eyes.map(([, eye]) => eye - 7))
+    p.sprite(heart, { r: '#ff6f7d' }, x - 1, top - Math.round(Math.sin(tick / 30)))
+  }
+  return eyes
+}
+
+const eyeshine: Partial<Record<Body, string>> = {
+  cat: '#c9f59a',
+  fox: '#c9f59a',
+  deer: '#ffe9a8',
+  owl: '#ffc65c',
+}
+
+/** Eyes that catch a lamp in the dark. */
+export function shine(
+  p: Pixels,
+  body: Body,
+  eyes: readonly (readonly [number, number])[],
+  lights: readonly Light[],
+) {
+  for (const [x, y] of eyes)
+    if (lights.some((light) => Math.hypot(light.x - x, light.y - y) < light.radius * 1.1))
+      p.rect(eyeshine[body] ?? '#fff3bb', x, y)
 }
 
 export function prints(p: Pixels, tracks: readonly Track[]) {
@@ -117,16 +176,33 @@ export function snowcap(
   }
 }
 
-export function snowfall(p: Pixels, frame: EcologyFrame, time: number, seed: number, high: boolean) {
-  const { width, height } = p.ctx.canvas
-  const { snowIntensity, wind } = frame.climate
-  const flakes = Math.round((high ? 110 : 30) * (0.35 + 0.65 * snowIntensity))
-  for (let i = 0; i < flakes; i++) {
-    const sway = Math.sin(time * 1.3 + i) * 4
-    const drift = time * (10 + wind * 34)
-    const x = (((noise(i, seed + 5) * width + drift + sway) % width) + width) % width
-    const y = (noise(i, seed + 77) * height + time * (22 + (i % 3) * 9)) % height
-    const size = i % 5 ? 1 : 2
-    p.rect(i % 3 ? '#f3f9ff' : '#d5e4f5', x, y, size, size)
+/**
+ * What a foot or a wing has just done to the ground and the air. `litter` has the colors of what lies
+ * loose at a place. Rings in water belong to the air's own.
+ */
+export function traces(
+  p: Pixels,
+  disturbances: readonly Disturbance[],
+  tick: number,
+  still: boolean,
+  litter: (x: number, y: number) => readonly string[] | undefined,
+) {
+  for (const { kind, x, y, tick: from, dir = 1 } of disturbances) {
+    const age = (tick - from) / limits[kind].ticks
+    if (age < 0 || age >= 1) continue
+    if (kind === 'print') {
+      p.ctx.globalAlpha = 0.6 * (1 - age)
+      p.rect('#2a2438', x - 1, y - 1, 3)
+      p.rect('#2a2438', x + dir * 2, y - 1)
+      p.ctx.globalAlpha = 1
+    } else if (kind === 'flush' && !still) {
+      const colors = litter(x, y)
+      if (!colors) continue
+      const fall = Math.min(1, age * 2.4)
+      for (let i = 0; i < 3; i++) {
+        const drift = Math.sin(fall * 9 + i * 2) * 4 * (1 - fall) + (i - 1) * 6
+        p.rect(colors[i % 2], x + drift, y - 1 - (1 - fall) * (9 + i * 3), 2)
+      }
+    }
   }
 }

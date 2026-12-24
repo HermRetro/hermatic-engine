@@ -49,14 +49,23 @@ export class Silhouette {
 
   /** Trace a painter that draws on the point (x, y). */
   constructor(x: number, y: number, paint: (p: Pixels) => void) {
-    this.cells = trace(2 * reach, tall, x - reach, y - tall, paint)
-    let left = -reach,
-      right = reach - 1
-    while (left < reach && !this.top(left)) left++
-    while (right > left && !this.top(right)) right--
-    this.span = left < reach ? [left, right] : [0, 0]
-    const painted = this.cells.indexOf(1)
-    this.height = painted < 0 ? 0 : tall - Math.floor(painted / (2 * reach))
+    const wide = 2 * reach
+    this.cells = trace(wide, tall, x - reach, y - tall, paint)
+    const { cells } = this
+    const painted = cells.indexOf(1)
+    this.height = painted < 0 ? 0 : tall - Math.floor(painted / wide)
+    // Search whole rows at a time. Asking for each empty column in turn is slow enough to drop frames.
+    let left = wide
+    let right = 0
+    for (let row = (tall - this.height) * wide; row < cells.length; row += wide) {
+      const first = cells.indexOf(1, row)
+      if (first < 0) break
+      if (first < row + wide) {
+        left = Math.min(left, first - row)
+        right = Math.max(right, cells.lastIndexOf(1, row + wide - 1) - row)
+      }
+    }
+    this.span = painted < 0 ? [0, 0] : [left - reach, right - reach]
   }
 
   /** Whether the art covers a column at a height above its base. Row 1 rests on the base. */

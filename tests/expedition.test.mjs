@@ -18,8 +18,8 @@ test('Analysis distinguishes static gate, content and link risks from input evid
   world.entities.push({ ...entity(world, 'pine'), id: 'copy-tree' })
   entity(world, 'tower').requires = ['never']
   entity(world, 'pier').when = 'day'
-  entity(world, 'rabbit').data.hermatic = {
-    dialogue: [{ label: 'Exchange', items: ['rare'], flags: ['lost'] }],
+  entity(world, 'daisies').data = {
+    hermatic: { dialogue: [{ label: 'Exchange', items: ['rare'], flags: ['lost'] }] },
   }
   world.surfaces.push({
     id: 'shelf',
@@ -126,6 +126,7 @@ test('Two independent pickups can be combined on a single route', () => {
 
 test('A real held jump and rest reach a night pickup across an isolated gap', () => {
   const world = structuredClone(starter)
+  delete world.ecology
   world.surfaces = [
     {
       id: 'shore',

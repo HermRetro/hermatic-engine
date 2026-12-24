@@ -1,3 +1,6 @@
+/** A number brought back into 0 up to a size, from either side. */
+export const wrap = (n: number, size: number) => ((n % size) + size) % size
+
 /** Integer-coordinate noise. Samples do not depend on camera or traversal order. */
 export function noise(x: number, seed: number) {
   let n = Math.imul(x, 0x1f1f1f1f) ^ seed

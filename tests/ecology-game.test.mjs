@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { projectOptions } from '../lib/authoring/index.js'
-import { createSimulation } from '../lib/simulation/index.js'
+import { createSimulation, HZ } from '../lib/simulation/index.js'
 import { compileWorld } from '../lib/world/index.js'
 import { runScenario } from '../tools/cli/scenario.mjs'
 import { ecology, meadow } from './support/meadow.mjs'
@@ -55,7 +55,14 @@ test('an ecology sets the weather and offers its habitats, fruit and animals as 
   assert.equal(bramble(), 'picked')
 
   const pip = () => sim.ecology.sample(view).fauna.find(({ id }) => id === 'pip')
+  // Running up to a hare puts it to flight. It comes back to whoever waits for it.
+  assert.equal(pip().activity, 'flee')
   walk(sim, pip().x)
+  // At the end of the land it can only stand and watch.
+  assert.deepEqual([pip().x, pip().activity], [0, 'alert'])
+  walk(sim, 170)
+  let waited = 0
+  while (sim.action()?.id !== 'pip' && waited++ < 60 * HZ) sim.step({})
   assert.deepEqual(sim.action(), { id: 'pip', label: 'Feed', locked: false, ecology: 'feed' })
   sim.step({ use: true })
   assert.equal(pip().friendly, true)
@@ -75,7 +82,12 @@ test('an ecology sets the weather and offers its habitats, fruit and animals as 
   )
   const copy = game()
   copy.load(save)
-  assert.deepEqual(copy.ecology.sample(view), sim.ecology.sample(view))
+  // Whoever the player had drawn from its plan is back on it.
+  const kept = ({ ecology }) => {
+    const { fauna, ...scene } = ecology.sample(view)
+    return { ...scene, friends: fauna.map(({ id, friendly }) => [id, friendly]) }
+  }
+  assert.deepEqual(kept(copy), kept(sim))
   // A save from before the game had an ecology leaves every habitat as authored.
   const { ecology: _, ...older } = save
   copy.load(older)

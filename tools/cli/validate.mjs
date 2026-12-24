@@ -1,8 +1,8 @@
 // One validation pass for a project: the world, its authored data and,
 // when the game has them, its story, ecology and art hooks.
 import { landmarkKinds } from '../../lib/art/index.js'
-import { createEcology } from '../../lib/ecology/index.js'
-import { projectOptions, validateRoutines } from '../../lib/authoring/index.js'
+import { createEcology, ecologyOf } from '../../lib/ecology/index.js'
+import { projectOptions, validateEcology, validateRoutines } from '../../lib/authoring/index.js'
 import { variantsOf } from '../../lib/authoring/kinds.js'
 import { createStory, validateStory } from '../../lib/story/index.js'
 import { statesOf } from '../../lib/world/traits.js'
@@ -67,9 +67,10 @@ const valueAt = (world, path) => path.match(/[^.[\]$]+/g).reduce((value, key) =>
 const weathers = ['clear', 'rain', 'snow']
 
 // The world alone cannot know which places a story or an ecology lets the player repair.
-function checkConditions(world, { story, ecology, simulation, art }, diagnostics) {
+function checkConditions(world, { story, simulation, art, ...hooks }, diagnostics) {
+  const ecology = ecologyOf(world, hooks.ecology)
   const aside =
-    art || ecology || simulation ? '' : ' If the game already has one, validate with --config.'
+    art || hooks.ecology || simulation ? '' : ' If the game already has one, validate with --config.'
   const checkSky = (when, at, outcome) => {
     if (when.season && !ecology)
       diagnostics.push(
@@ -233,17 +234,39 @@ function checkStory(world, hooks, diagnostics) {
   diagnostics.push(...validateRoutines(world, definition, simulation))
 }
 
+// An ecology from code goes through the checks of one in the world. What is wrong with a field shows
+// under the source it came from.
+function checkEcology(world, given, diagnostics) {
+  const seen = new Set(diagnostics.map(({ path, code }) => path + ' ' + code))
+  const whole = { ...world, ecology: ecologyOf(world, given) }
+  // Code may keep notes of its own beside the fields of an animal.
+  const shape = validateWorld(whole).filter(({ code }) => code !== 'unknown-field')
+  const found = shape.some(isError) ? shape : [...shape, ...validateEcology(whole)]
+  for (const issue of found) {
+    const { path, code } = issue
+    const field = path.match(/^\$\.ecology\.?(\w*)/)?.[1]
+    if (field === undefined || seen.has(path + ' ' + code)) continue
+    seen.add(path + ' ' + code)
+    const coded = !field || Object.hasOwn(given, field)
+    diagnostics.push(coded ? { ...issue, path: path.replace('$.ecology', 'ecology:$') } : issue)
+  }
+}
+
 /** Diagnostics for a world document and the game's optional `art`, `story`, `ecology` and `simulation`. */
 export function validateProject(world, hooks = {}) {
-  const { art, story, ecology } = hooks
+  const { art, story } = hooks
   const diagnostics = validateWorld(world)
   if (diagnostics.some(isError)) return diagnostics
   checkActors(world, art, diagnostics)
   if (story) checkStory(world, hooks, diagnostics)
   checkConditions(world, hooks, diagnostics)
-  if (ecology) {
+  if (hooks.ecology) {
+    checkEcology(world, hooks.ecology, diagnostics)
+    if (diagnostics.some(isError)) return diagnostics
+  }
+  if (world.ecology || hooks.ecology) {
     try {
-      createEcology(compileWorld(world), ecology)
+      createEcology(compileWorld(world), hooks.ecology)
     } catch (error) {
       diagnostics.push({
         path: 'ecology:$',

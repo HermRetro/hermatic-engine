@@ -1,7 +1,9 @@
 import * as project from '#project'
 import { backdrops, interiors, landmarkKinds, palettes } from '../../lib/art/index.js'
+import { ecologyOf } from '../../lib/ecology/index.js'
 import { pace } from '../../lib/world/flights.js'
 import { defaultRadius } from '../../lib/world/index.js'
+import { speciesOf } from '../../lib/world/species.js'
 import { setAuthored } from './author.js'
 import { button, element, find } from './ui.js'
 
@@ -85,6 +87,20 @@ function rename(world, table, id, next) {
     }
     for (const { data } of world.entities)
       if (data?.hermatic?.mount?.on === id) data.hermatic.mount.on = next
+    renameHome(world.ecology, id, next)
+  }
+}
+
+// Animals name the places they live, land and hide by entity.
+function renameHome({ habitats = [], fauna = [] } = {}, id, next) {
+  const moved = (place) => (place === id ? next : place)
+  for (const habitat of habitats) habitat.id = moved(habitat.id)
+  for (const animal of fauna) {
+    animal.home = moved(animal.home)
+    if (animal.burrow) animal.burrow = moved(animal.burrow)
+    if (animal.perches) animal.perches = animal.perches.map(moved)
+    for (const season of Object.keys(animal.migration ?? {}))
+      animal.migration[season] = moved(animal.migration[season])
   }
 }
 
@@ -215,6 +231,18 @@ export function inspect(world, selection, change, run, author) {
     field('Seed', 'seed', { type: 'number' })
     field('Spawn', 'spawn', { options: world.entities.map((e) => e.id) })
     field('Art by kind', 'art', { lines: 10, placeholder: '{"stall":{"recipe":{}}}' })
+    field('Species', 'species', {
+      lines: 5,
+      placeholder: '{"red-fox":{"body":"fox","size":1.1}}',
+    })
+    field('Ecology', 'ecology', {
+      lines: 12,
+      placeholder: '{"habitats":[{"id":"den"}],"fauna":[{"id":"rusty","species":"fox","home":"den"}]}',
+    })
+    if (project.ecology)
+      container.append(
+        element('p', 'Whatever the project’s own ecology sets takes the place of the same field here.'),
+      )
     restoreFocus()
     return
   }
@@ -254,6 +282,9 @@ export function inspect(world, selection, change, run, author) {
     if (world.spawn === id) field('Hero', 'hero', { authored: true, lines: 3 })
     const person = project.story?.characters?.find(({ actor }) => actor === id)
     if (person) container.append(dayOf(person))
+    const ecology = ecologyOf(world, project.ecology)
+    if (ecology?.habitats?.some((habitat) => habitat.id === id))
+      container.append(homeOf(world, ecology, id))
     const extra = element('details')
     extra.append(element('summary', 'Custom data'))
     field('JSON', 'data', { parent: extra, lines: 5 })
@@ -349,6 +380,30 @@ function dayOf({ id, name = id, home, schedule = [] }) {
   if (home !== undefined && schedule.every(({ when = {} }) => Object.keys(when).length))
     list.append(element('li', 'Otherwise · ' + home))
   section.append(list, element('p', 'Edit this in story.json and restart Studio.'))
+  return section
+}
+
+// Who lives in a habitat, and when they are up, to read beside the map.
+function homeOf(world, { fauna = [] }, id) {
+  const section = element('details')
+  section.className = 'day'
+  section.append(element('summary', 'Animals here'))
+  const list = element('ul')
+  for (const { id: name, species, home, nocturnal, migration = {} } of fauna) {
+    const { body, hours } = speciesOf(world, species)
+    // A cat keeps to its house all year.
+    const seasons = Object.keys(body === 'cat' ? {} : migration).filter(
+      (season) => migration[season] === id,
+    )
+    if (home !== id && !seasons.length) continue
+    const parts = [name, species === body ? species : species + ', a ' + body]
+    const [from, to] = nocturnal === undefined ? hours : nocturnal ? [18, 6] : [6, 18]
+    parts.push('up ' + clock(from) + '–' + clock(to))
+    if (home !== id) parts.push('in ' + seasons.join(' and '))
+    list.append(element('li', parts.join(' · ')))
+  }
+  if (!list.children.length) list.append(element('li', 'None yet'))
+  section.append(list, element('p', 'Edit this under Ecology in the project.'))
   return section
 }
 

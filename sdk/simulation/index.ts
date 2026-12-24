@@ -3,12 +3,13 @@ import { closed, resolver } from './actions.ts'
 import { population, readActors } from './actors.ts'
 import { climber } from './climbs.ts'
 import { snowLine, type ConditionContext } from './conditions.ts'
+import { disturbances } from './disturbances.ts'
 import { calendar } from './environment.ts'
 import { at, motion } from './motion.ts'
 import { readSave, terrainStamp, tuningStamp } from './save.ts'
 import { createRoutines, type Forecast } from './routines.ts'
 import { appearance } from './states.ts'
-import { createEcology } from '../ecology/index.ts'
+import { createEcology, ecologyOf } from '../ecology/index.ts'
 import { createStory } from '../story/index.ts'
 import type { StoryCommand } from '../story/types.ts'
 import type { ActorSave } from './actors.ts'
@@ -23,8 +24,14 @@ const tending = { restore: 'Restore', harvest: 'Pick', feed: 'Feed' }
 
 export function createSimulation(map: CompiledWorld, options: SimulationOptions = {}): Simulation {
   // A hidden habitat rests with everything that lives in it.
+  const living = ecologyOf(map.world, options.ecology)
   const ecology =
-    options.ecology && createEcology(map, options.ecology, (anchor) => look(anchor) !== null)
+    living &&
+    createEcology(map, living, {
+      look: (entity) => look(entity),
+      daySeconds: options.daySeconds,
+      weatherAt: (hours) => forecast(Math.round((hours / 24) * waitTicks(24))).weather,
+    })
   const { environment, setHour, update, waitTicks } = calendar(
     map.world.seed,
     options.daySeconds,
@@ -40,7 +47,7 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
   const inventory = new Set<string>()
   const pauses = new Map<string, number>()
   const restored = new Set<string>()
-  const habitats = new Set(options.ecology?.habitats?.map(({ id }) => id))
+  const habitats = new Set(living?.habitats?.map(({ id }) => id))
   const now: ConditionContext = {
     flags,
     items: inventory,
@@ -66,7 +73,7 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
     ? createRoutines(map, options.story, {
         period: waitTicks(24),
         seed: map.world.seed,
-        forecast: forecaster(),
+        forecast,
         appoint: (character, context) => story!.schedule(character, context),
         outlook: () => story!.outlook(),
       })
@@ -88,21 +95,31 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
     step: climb,
   } = climber(map, movement, look, (entity) => closed(entity, context))
 
+  const stirred = disturbances(map, () => {
+    const sky = ecology?.climate(environment)
+    return sky ? sky.snow > 0.1 || sky.wetness > 0.2 : environment.weather === 'snow'
+  })
+
   // The sky at any clock, from the same rules as the live one.
-  function forecaster(): Forecast {
-    const ahead = calendar(map.world.seed, options.daySeconds, options.climate ?? ecology?.climate)
-    return (clock) => {
-      ahead.update(clock)
-      const { hour, weather, night } = ahead.environment
-      const sky = ecology?.climate(ahead.environment)
-      return {
-        hour,
-        weather,
-        night,
-        season: sky?.season,
-        snow: sky ? sky.snow > snowLine : weather === 'snow',
-      }
+  let ahead: ReturnType<typeof calendar> | undefined
+  function forecast(clock: number): ReturnType<Forecast> {
+    ahead ??= calendar(map.world.seed, options.daySeconds, options.climate ?? ecology?.climate)
+    ahead.update(clock)
+    const { hour, weather, night } = ahead.environment
+    const sky = ecology?.climate(ahead.environment)
+    return {
+      hour,
+      weather,
+      night,
+      season: sky?.season,
+      snow: sky ? sky.snow > snowLine : weather === 'snow',
     }
+  }
+
+  // Time that passes at once leaves nobody running and no wet footprints.
+  function calm() {
+    ecology?.calm()
+    stirred.clear()
   }
 
   // Story flags and carried items count as simulation flags, so an entity can require them.
@@ -146,6 +163,9 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
     return residents(player.region, bounds, clock).filter(({ seat }) => seat?.on === id).length
   }
 
+  const peopleNear = (x: number) =>
+    nearby(player.region, x - 360, x + 360, tick, clock).filter(({ kind }) => kind === 'npc')
+
   function respawn() {
     Object.assign(player, at(map.entities.get(checkpoint)!))
     settle(player)
@@ -159,6 +179,7 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
     environment,
     story,
     ecology: ecology && { sample: (bounds, region) => ecology.sample(self, bounds, region) },
+    disturbances: stirred.found,
     action,
     climbs: () => (talking ? [] : climbs(player)),
     climbTo: (id) => (talking ? null : climbTo(player, id)),
@@ -190,6 +211,7 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
       const before = clock
       clock = setHour(hour)
       routines?.shift(before, clock, speaker)
+      calm()
       emit?.({ type: 'hour', tick, hour: environment.hour })
     },
     step(input) {
@@ -255,6 +277,17 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
       clock += wait + 1
       if (speaker && roams(speaker)) pauses.set(speaker, (pauses.get(speaker) ?? 0) + 1)
       routines?.advance(clock - wait - 1, clock, player, speaker, pauses)
+      if (wait || previousRegion !== player.region) calm()
+      if (event === 'splash')
+        stirred.add({ kind: 'ripple', x: player.x, y: map.volumes.get(player.water!)!.bounds.top, tick })
+      stirred.follow(player, tick)
+      ecology?.step({
+        tick,
+        clock,
+        player,
+        people: () => peopleNear(player.x),
+        disturb: stirred.add,
+      })
       if (event) emit?.({ type: event, tick })
       if (previousRegion !== player.region)
         emit?.({ type: 'region', tick, from: previousRegion, to: player.region })
@@ -318,6 +351,7 @@ export function createSimulation(map: CompiledWorld, options: SimulationOptions 
       for (const [id, ticks] of actors.pauses) pauses.set(id, ticks)
       speaker = talking ? actors.speaker : null
       routines?.load(actors.strays)
+      calm()
     },
   }
   return self

@@ -1,8 +1,8 @@
 import { chimney, entry, ink, porthole, wood } from './buildings.ts'
-import type { Palette } from './palette.ts'
+import type { Foliage } from './palette.ts'
 import { noise, type Pixels } from './pixels.ts'
 
-type Tree = (p: Pixels, c: Palette, x: number, y: number, seed: number) => void
+type Tree = (p: Pixels, c: Foliage, x: number, y: number, seed: number) => void
 
 function roots(p: Pixels, x: number, y: number) {
   p.line(ink, x - 10, y, x - 5, y - 8)
@@ -20,14 +20,42 @@ function stem(p: Pixels, x: number, y: number, height: number) {
   p.line(ink, x + 7, y, x + 3, y - 5)
 }
 
-/** A clump of leaves lit from the west, with broken highlights along its top. */
-function clump(p: Pixels, c: Palette, x: number, y: number, rx: number, ry: number, seed: number) {
-  p.oval(c.leaf, x, y, rx, ry)
-  p.oval(c.moss, x - rx * 0.2, y - ry * 0.4, rx * 0.88, ry * 0.66)
-  for (let k = 0; k < 12; k++) {
-    const a = x + (noise(k, seed) - 0.6) * rx * 1.8
-    const b = y + (noise(k, seed + 1) - 0.83) * ry * 1.2
-    p.rect(k % 4 ? c.grass : c.sunlit, a, b, 4, 2)
+/**
+ * Overlapping tufts of leaves in an oval, each dark below and broken by light along its top, the
+ * brightest to the west. In winter twigs show where most of them have come down.
+ */
+function clump(p: Pixels, c: Foliage, x: number, y: number, rx: number, ry: number, seed: number) {
+  const rows = Math.round(ry / 3)
+  if (!c.bare) p.oval(c.leaf, x, y + 1, rx * 0.85, ry * 0.8)
+  for (let j = 0; j <= rows; j++) {
+    const v = (2 * j) / rows - 1
+    if (c.bare && v > 0.5) break
+    const reach = (rx - 4) * Math.sqrt(1 - (v * 0.92) ** 2)
+    const count = Math.max(1, Math.round(reach / 3))
+    for (let i = 0; i <= count; i++) {
+      const own = seed + j * 31
+      const thin = c.bare && j > 0 && (v > 0 || i % count > 0)
+      const u = (2 * i) / count - 1
+      const dx = Math.round(u * reach + (noise(i, own) - 0.5) * 3)
+      const dy = Math.round(v * (ry - 3) + (noise(i, own + 1) - 0.5) * 2)
+      const r = (3 + noise(i, own + 2) * 2.4) * (thin ? 0.75 : 1)
+      if (c.bare) {
+        p.line(ink, x, y + ry * 0.7, x + dx, y + dy)
+        // The last leaves hold on, and snow lies, along the top.
+        if (thin && noise(i, own + 3) < 0.85) continue
+      }
+      p.oval(c.leaf, x + dx, y + dy + 1, r, r * 0.8)
+      p.oval(c.moss, x + dx - 1, y + dy - 1, r * 0.8, r * 0.45)
+      const lit = 0.75 - 0.4 * v - 0.35 * u
+      for (let k = 0; k < 4; k++)
+        if (noise(i * 4 + k, own + 4) < lit)
+          p.rect(
+            noise(i * 4 + k, own + 5) < lit - 0.75 ? c.sunlit : c.grass,
+            x + dx - r + k * r * 0.5,
+            y + dy - r * (k % 2 ? 0.8 : 0.4),
+            2,
+          )
+    }
   }
 }
 
@@ -68,7 +96,7 @@ const orchard: Tree = (p, c, x, y, seed) => {
   for (const [j, [dx, up, rx]] of limbs.entries()) {
     const cy = y - fork - up
     clump(p, c, x + dx, cy, rx, 9, seed + j * 12)
-    for (let k = 0; k < 3; k++) {
+    for (let k = 0; k < 3 && !c.bare; k++) {
       const fx = x + dx + Math.round((noise(k, seed + j + 40) - 0.5) * rx * 1.4)
       p.rect(ink, fx - 1, cy + 4 + (k % 2) * 3, 4, 4)
       p.rect('#ffa94f', fx, cy + 4 + (k % 2) * 3, 2, 3)
@@ -79,6 +107,7 @@ const orchard: Tree = (p, c, x, y, seed) => {
 
 // Ragged tiers, each lit along its west side and dark underneath.
 const pine: Tree = (p, c, x, y, seed) => {
+  c = { ...c, ...c.needles }
   const h = 88 + Math.round(noise(3, seed) * 26)
   stem(p, x, y, 18)
   const skirt = y - 11
@@ -95,31 +124,22 @@ const pine: Tree = (p, c, x, y, seed) => {
     if (tier > 4 && noise(j, seed + 4) < 0.6) p.rect(c.grass, x - west, row, 2 + tier / 4)
     if (tier === 9) p.rect(c.sunlit, x - west + 1, row - 1, 2)
     if (noise(j, seed + 5) < 0.4) p.rect(c.moss, x + east - 4, row, 3)
+    if (c.snowed && tier > 3 && tier < 9) {
+      p.rect(c.sunlit, x - west, row, 1 + west * (0.25 + noise(j, seed + 6) * 0.35))
+      p.rect(c.grass, x + east * 0.65, row, 1 + east * 0.35)
+    }
   }
 }
 
-// A slim flame of dense leaves.
+// A slim flame of leaves, tuft over tuft up a straight stem.
 const poplar: Tree = (p, c, x, y, seed) => {
   const h = 78 + Math.round(noise(4, seed) * 26)
   stem(p, x, y, 16)
-  for (let j = 0; j < h - 9; j++) {
-    const t = j / (h - 10)
-    const half = 13 * Math.sin(Math.PI * Math.min(0.93, 0.06 + t * 0.9) ** 0.8) + 1
-    const west = Math.round(half + noise(j >> 1, seed) * 2)
-    const east = Math.round(half + noise(j >> 1, seed + 1) * 2)
-    p.rect(c.leaf, x - west, y - h + j, west + east + 1)
-    p.rect(c.moss, x - west, y - h + j, west + east * 0.2)
+  p.rect(ink, x - 2, y - h + 12, 4, h - 24)
+  for (let up = 18, j = 0; up < h - 4; up += 8, j++) {
+    const rx = 6 + 9 * Math.sin(Math.PI * Math.min(1, up / h) ** 0.8)
+    clump(p, c, x + Math.round((noise(j, seed + 6) - 0.5) * 3), y - up, rx, 8, seed + j * 12)
   }
-  // Tufts turn up along the stem like the scales of a cone.
-  for (let j = 7; j < h - 16; j += 6)
-    for (let k = -2; k <= 2; k++) {
-      const t = j / (h - 10)
-      const at = k * 5 + ((j / 6) % 2 ? 2 : 0)
-      if (Math.abs(at) > 13 * Math.sin(Math.PI * (0.06 + t * 0.9) ** 0.8) - 1) continue
-      const lit = noise(k + j * 7, seed + 3)
-      p.rect(k < 1 ? c.grass : c.moss, x + at, y - h + j, 3, 1)
-      p.rect(k < 1 && lit > 0.7 ? c.sunlit : c.deep, x + at, y - h + j + (lit > 0.7 ? 0 : 3), 2)
-    }
 }
 
 // Bark in wavering strands, from the roots up into the leaves.
@@ -137,7 +157,7 @@ function bark(p: Pixels, x: number, y: number, height: number, halfAt: (up: numb
 }
 
 /** An old tree with a room in its trunk: a door between the roots, windows and a stovepipe. */
-export function hollow(p: Pixels, c: Palette, x: number, y: number, seed: number, lit: boolean) {
+export function hollow(p: Pixels, c: Foliage, x: number, y: number, seed: number, lit: boolean) {
   bark(p, x, y, 78, (up) => 25 + 12 * Math.exp(-up / 7) + Math.max(0, up - 58) * 0.4)
   for (const [dx, up] of [
     [-18, 45],
@@ -159,6 +179,32 @@ export function hollow(p: Pixels, c: Palette, x: number, y: number, seed: number
     [-3, 115, 25, 13],
   ].entries())
     clump(p, c, x + dx, y - up, rx, ry, seed + j * 12)
+}
+
+/** A dead trunk that broke off in a storm, with stubs of limbs and a level place on top. */
+export function snag(p: Pixels, x: number, y: number, seed: number) {
+  const h = 58 + Math.round(noise(6, seed) * 16)
+  const side = noise(7, seed) < 0.5 ? -1 : 1
+  roots(p, x, y)
+  // Each limb leaves the trunk level, turns up and ends in a break.
+  for (const [way, up, long] of [
+    [side, h - 24, 19],
+    [-side, h - 13, 12],
+    [-side, 27, 8],
+  ])
+    for (let i = 0; i < long + 4; i++) {
+      const rise = up + Math.round((i / long) ** 2 * long * 0.6)
+      const thick = Math.max(2, 5 - Math.floor(i / 5))
+      p.rect(ink, x + way * (i + 3), y - rise - 1, 1, thick + 2)
+      p.rect('#96584f', x + way * (i + 3), y - rise)
+      p.rect('#5a3344', x + way * (i + 3), y - rise + 1, 1, thick - 1)
+    }
+  bark(p, x, y, h, (up) => 5 + 4 * Math.exp(-up / 6))
+  // One splinter stands where the rest tore away.
+  for (let i = 0; i < 9; i++) p.rect(ink, x + side * 6 - 1, y - h - i, i < 5 ? 3 : 2)
+  p.rect('#96584f', x + side * 6, y - h - 6, 1, 7)
+  p.rect('#e0a06a', x - 4, y - h, 9)
+  p.oval(ink, x - side, y - h * 0.55, 2, 3)
 }
 
 /** Trees of one footing and about one height, so any of them can hold a lantern where another did. */

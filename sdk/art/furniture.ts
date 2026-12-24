@@ -631,15 +631,27 @@ export function painting(p: Pixels, x: number, y: number, subject: string) {
   }
 }
 
+/** Herbs hung head down: a tied neck, then loose stalks that part and end in leaves of any length. */
 export function bundle(p: Pixels, x: number, y: number, tall: number, k: number) {
-  p.rect('#b77a60', x - 1, y, 3, 3)
-  for (let j = -4; j <= 4; j++) {
-    const grain = noise(j + k * 9, 17)
-    const long = tall - Math.abs(j) + Math.round(grain * 5) - 2
-    p.rect(j % 2 ? '#3f8462' : '#2c6352', x + j, y + 2 + Math.abs(j) / 2, 1, long)
-    if (grain > 0.45) p.rect('#92bd53', x + j, y + 2 + long * grain, 1, 2)
-    if (grain > 0.7) p.rect('#5d9a5c', x + j - 1, y + 1 + long * 0.7, 3)
+  p.rect('#b77a60', x, y, 1, 4)
+  for (let i = -2; i <= 2; i++) {
+    const grain = noise(i + k * 9, 17)
+    const long = tall - 1 - Math.abs(i) + Math.round(grain * 4)
+    const lean = (up: number) =>
+      x + Math.round((i * 2.4 * up) / long + (up > long / 2 ? grain - 0.5 : 0))
+    for (let up = 0; up < long; up++) p.rect('#4b5a48', lean(up), y + 3 + up)
+    // Leaves stand off the stalk, one side and then the other, with gaps between.
+    for (let j = 2; j < long; j += 3) {
+      const side = (j + i) % 2 ? -1 : 1
+      const leaf = i % 2 ? '#54806a' : '#859d60'
+      p.rect('#2c4a48', lean(j) + (side < 0 ? -2 : 0), y + 4 + j, 3, 2)
+      p.rect(leaf, lean(j) + (side < 0 ? -2 : 0), y + 3 + j, 3, 2)
+      p.rect('#a9c06e', lean(j) + side, y + 3 + j)
+    }
+    if (grain > 0.4) p.rect(i % 2 ? '#e5795d' : '#dfb75e', lean(long), y + 2 + long, 2, 2)
   }
+  p.rect('#bf7161', x - 1, y + 3, 3, 2)
+  p.rect('#ffcc87', x - 1, y + 3)
 }
 
 const herbs: Piece = (p, x, y) => {

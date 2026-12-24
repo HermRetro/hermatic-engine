@@ -4,8 +4,9 @@ import { gzipSync } from 'node:zlib'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createSimulation, HZ } from '../../lib/simulation/index.js'
+import { habitatsIn, residentsOf, wildlife } from './wildlife.mjs'
 
-export function inspect(map, id) {
+export function inspect(map, id, options = {}) {
   const { world, regions, surfaces, entities, volumes } = map
   if (!id)
     return {
@@ -18,6 +19,7 @@ export function inspect(map, id) {
         links: world.links.length,
         volumes: volumes.size,
       },
+      ...living(wildlife(map, options)),
     }
   if (entities.has(id)) {
     const entity = entities.get(id)
@@ -29,13 +31,16 @@ export function inspect(map, id) {
       dependents: world.entities
         .filter((e) => e.requires?.some((flag) => flags.has(flag)))
         .map((e) => e.id),
+      ...living(residentsOf(map, options, new Set([id]))),
     }
   }
   if (surfaces.has(id))
     return { surface: surfaces.get(id), entities: world.entities.filter((e) => e.surface === id) }
   if (volumes.has(id)) return { volume: volumes.get(id) }
   const region = regions.get(id)
-  if (!region) throw new ProjectError('Unknown region, surface, volume or entity ' + id)
+  const animal = wildlife(map, options).find((animal) => animal.id === id)
+  if (animal && !region) return { animal }
+  if (!region) throw new ProjectError('Unknown region, surface, volume, entity or animal ' + id)
   const area = map.query(id, region.bounds)
   return {
     region,
@@ -43,15 +48,24 @@ export function inspect(map, id) {
     links: world.links.filter((link) =>
       [link.from, link.to].some((key) => entities.get(key).region === id),
     ),
+    ...living(residentsOf(map, options, habitatsIn(map, options, id))),
   }
 }
 
-export function nearby(map, region, { x, y, radius = '240' }) {
+// A world without animals reads as it always has.
+const living = (animals) => (animals.length ? { wildlife: animals } : {})
+
+export function nearby(map, region, { x, y, radius = '240' }, options = {}) {
   const size = Number(radius)
   if (!map.regions.has(region) || ![Number(x), Number(y), size].every(Number.isFinite) || size < 0)
     throw new ProjectError('Provide a known region, finite x and y and a nonnegative radius')
   const bounds = { left: +x - size, top: +y - size, right: +x + size, bottom: +y + size }
-  return { region, bounds, ...map.query(region, bounds) }
+  return {
+    region,
+    bounds,
+    ...map.query(region, bounds),
+    ...living(residentsOf(map, options, habitatsIn(map, options, region, bounds))),
+  }
 }
 
 export function measure(map, options, seconds = 30) {

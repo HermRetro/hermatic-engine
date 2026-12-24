@@ -3,14 +3,14 @@ import { indoors } from '../world/traits.ts'
 import type { Region } from '../world/types.ts'
 import { ink, strut, trim } from './buildings.ts'
 import { type ArtCache, TILE } from './cache.ts'
-import { Cavern, hides, type Bed } from './caverns.ts'
+import { Cavern, type Bed } from './caverns.ts'
 import { books, bundle, jar, plate } from './furniture.ts'
 import { cord } from './joinery.ts'
 import { lamplight, type Light } from './light.ts'
 import type { Glazing, Outlook } from './outlook.ts'
 import type { Palette } from './palette.ts'
 import { noise, type Pixels } from './pixels.ts'
-import type { Front } from './setting.ts'
+import { hides, type Front } from './setting.ts'
 import { wainscot } from './walls.ts'
 
 export type Interior = 'cabin' | 'cave'
@@ -56,13 +56,13 @@ export class Room {
   }
 
   /** Paint the wall in world-anchored tiles. */
-  paint(p: Pixels, strips: ArtCache, c: Palette, x: number, y: number, bed: Bed) {
+  paint(p: Pixels, strips: ArtCache, c: Palette, x: number, y: number, bed: Bed, lit = true) {
     const { floor } = this
     for (let top = Math.floor(y / TILE) * TILE; top < y + p.ctx.canvas.height; top += TILE)
-      strips.paint(p, 'room' + top, x, top - y, TILE, (b, left, right) =>
+      strips.paint(p, 'room' + (lit ? '' : '/dark') + top, x, top - y, TILE, (b, left, right) =>
         this.cavern
           ? this.cavern.paint(b, c, left, right, floor - top, (x) => (bed(x) ?? Infinity) - top)
-          : this.wall(b, left, right, floor - top),
+          : this.wall(b, left, right, floor - top, lit),
       )
   }
 
@@ -82,6 +82,16 @@ export class Room {
     return lights
   }
 
+  /** The panes that daylight comes in by, from the middle of the sill. */
+  panes(left: number, right: number) {
+    const found: { x: number; y: number; half: number; floor: number }[] = []
+    if (this.cavern) return found
+    for (let i = Math.ceil((left - 88) / bayWidth); i * bayWidth + 32 < right; i++)
+      if (this.bay(i) === 'window')
+        found.push({ x: i * bayWidth + 60, y: this.floor - 60, half: 24, floor: this.floor })
+    return found
+  }
+
   /** Glaze the windows with the hour and the land outside. Panes change every frame and stay out of the wall tiles. */
   windows(view: Glazing, left: number, right: number) {
     if (this.cavern) return
@@ -96,7 +106,7 @@ export class Room {
     }
   }
 
-  private wall(p: Pixels, left: number, right: number, floor: number) {
+  private wall(p: Pixels, left: number, right: number, floor: number, lit: boolean) {
     p.rect('#3a273d', left, 0, right - left, p.ctx.canvas.height)
     // Start at the last visible plank even in a room millions of pixels tall.
     const first = floor - 12 - Math.max(0, Math.ceil((floor - 12 - TILE) / 11)) * 11
@@ -134,9 +144,12 @@ export class Room {
       if (noise(i, this.seed + 8) < 0.4) garland(p, x + 22, floor - 135, i, this.seed)
       if (!this.post(i)) continue
       p.rect(ink, x - 6, floor - 99, 14, 21)
-      p.rect('#e57939', x - 5, floor - 97, 12, 17)
-      p.rect('#ffdf7e', x - 3, floor - 95, 8, 13)
-      p.rect('#fff5ce', x - 1, floor - 92, 4, 7)
+      const [frame, pane, flame] = lit
+        ? ['#e57939', '#ffdf7e', '#fff5ce']
+        : ['#7d4a47', '#45405c', '#5d5a78']
+      p.rect(frame, x - 5, floor - 97, 12, 17)
+      p.rect(pane, x - 3, floor - 95, 8, 13)
+      p.rect(flame, x - 1, floor - 92, 4, 7)
     }
     p.rect('#452639', left, floor - 152, right - left, 16)
     p.rect('#5c3445', left, floor - 150, right - left, 9)

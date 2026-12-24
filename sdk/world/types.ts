@@ -1,5 +1,6 @@
 import type { ArtRecipe } from '../atelier/types.ts'
 import type { PixelSprite } from '../authoring/build.ts'
+import type { EcologyOptions } from '../ecology/types.ts'
 import type { Use } from './furniture.ts'
 
 export interface World {
@@ -15,6 +16,27 @@ export interface World {
   volumes?: Volume[]
   /** Art for kinds the engine does not draw, or in place of its own. An entity's sprite still wins. */
   art?: Record<string, KindArt>
+  /** Animals of the world's own by name. The names of the bodies need no entry. */
+  species?: Record<string, Species>
+  /** Seasons, habitats, plants and animals. Options given to the game in code win. */
+  ecology?: EcologyOptions
+}
+
+export type Body = 'fox' | 'frog' | 'owl' | 'gull' | 'songbird' | 'hare' | 'deer' | 'cat'
+
+/** One kind of animal. Its body brings the art, the gait and the way it spends a day. */
+export interface Species {
+  body: Body
+  /** 0.75 to 1.5 of the usual size. */
+  size?: number
+  /** `#RRGGBB` for any of the colors of the body. */
+  palette?: Partial<Record<'coat' | 'shade' | 'light' | 'belly' | 'mark', string>>
+  /** When it is up. Start inclusive, end exclusive. A descending range crosses midnight. */
+  hours?: [number, number]
+  /** `shy` flees from a runner, `curious` comes closer to someone who stands still. */
+  temperament?: 'shy' | 'curious' | 'settled'
+  /** The sound it makes. Defaults to that of its body. */
+  call?: string
 }
 
 /** Pixels up to 96 by 96, from an atelier recipe or written out. */

@@ -59,12 +59,11 @@ test('Indexed drawing edits existing frames, follows the world palette and saves
   const sprite = { colors: { W: 'sunlit', 2: '#115577' }, frames: [['....', '.W..', '....']] }
   const { page, click, button, field, edit, save, world, read } = await studio(t, (doc) => {
     doc.entities[0].data = { hermatic: { palette: { sunlit: '#ff1122' } } }
-    doc.entities.find((e) => e.id === 'rabbit').data.hermatic = {
-      sprite,
-      light: { color: '#ffffcc', radius: 4 },
+    doc.entities.find((e) => e.id === 'daisies').data = {
+      hermatic: { sprite, light: { color: '#ffffcc', radius: 4 } },
     }
   })
-  await click('rabbit')
+  await click('daisies')
   await click('Pixel art')
   await click('Color W · sunlit')
   assert.equal(await field('Paint color').inputValue(), '#ff1122')
@@ -103,7 +102,7 @@ test('Indexed drawing edits existing frames, follows the world palette and saves
   await click('Redo')
   const saved = await save()
   const expected = structuredClone(world)
-  const edited = expected.entities.find((e) => e.id === 'rabbit').data.hermatic.sprite
+  const edited = expected.entities.find((e) => e.id === 'daisies').data.hermatic.sprite
   edited.frames = [
     ['WWWW', '.W.2', '....'],
     ['WWWW', '.W..', '....'],
@@ -111,7 +110,7 @@ test('Indexed drawing edits existing frames, follows the world palette and saves
   edited.ticks = 24
   assert.deepEqual(saved, expected)
   await page.reload()
-  await click('rabbit')
+  await click('daisies')
   await click('Pixel art')
   assert.equal(await field('Ticks per frame').inputValue(), '24')
   await click('Clear')

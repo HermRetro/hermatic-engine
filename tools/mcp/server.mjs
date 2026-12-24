@@ -34,10 +34,13 @@ async function runTool(id, run, args, options) {
       ((id.startsWith('game_') ||
         id.startsWith('native_') ||
         [
+          'climate_forecast',
           'story_edit',
           'story_rehearse',
           'world_analyze',
           'world_furnish',
+          'world_inspect',
+          'world_query',
           'world_shape',
           'world_validate',
         ].includes(id)) &&

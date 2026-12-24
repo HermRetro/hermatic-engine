@@ -28,6 +28,17 @@ export interface Front {
   bottom: number
 }
 
+/** Whether something at least this tall stands on a floor before some columns of its wall. */
+export const hides = (fronts: Front[], floor: number, left: number, right: number, tall: number) =>
+  fronts.some(
+    (front) =>
+      front.right >= left &&
+      front.left <= right &&
+      front.bottom > floor - 60 &&
+      front.bottom <= floor + 20 &&
+      front.top <= floor - tall,
+  )
+
 /** Where everything stands, worked out once for each look of an entity. */
 export class Setting {
   private plans = new WeakMap<PlacedEntity, Plan>()

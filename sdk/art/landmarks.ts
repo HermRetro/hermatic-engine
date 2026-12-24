@@ -39,7 +39,7 @@ import {
   table,
   tableShapes,
 } from './furniture.ts'
-import { hollow, trees, treeShapes } from './trees.ts'
+import { hollow, snag, trees, treeShapes } from './trees.ts'
 import { wildlife } from './actors.ts'
 import { person } from './people.ts'
 import { Mirrored, noise, Pixels } from './pixels.ts'
@@ -122,7 +122,7 @@ export const landmarkKinds = [
 export const landmarkVariants: Record<string, readonly string[]> = {
   house: houseShapes,
   door: houseShapes,
-  tree: [...treeShapes, 'hollow'],
+  tree: [...treeShapes, 'hollow', 'snag'],
   hearth: ['brick', 'stone'],
   bed: quiltNames,
   bunk: quiltNames,
@@ -424,6 +424,7 @@ export function landmark(
   placement?: Placement | null,
   variant = variantOf(entity, interior, seed),
   burning = entity.state?.lit !== false,
+  sway = 0,
 ) {
   const x = Math.round(entity.x)
   let y = placement?.level ?? Math.round(entity.y)
@@ -444,6 +445,19 @@ export function landmark(
     cache.stamp(p, id, x - half, y - height, 2 * half + 1, height + below + 1, (b) =>
       paint(b, half, height, c),
     )
+  }
+  // The wind moves a crown more the higher it is, and never the trunk.
+  const crown = (id: string, half: number, height: number, paint: Parameters<typeof stamp>[3]) => {
+    const lean = Math.max(-2, Math.min(2, Math.round(sway * 2)))
+    const image =
+      lean && cache?.sprite(p, id, 2 * half + 1, height + 1, (b) => paint(b, half, height, c))
+    if (!image) return stamp(id, half, height, paint)
+    const cuts = [0, Math.round(height * 0.3), Math.round(height * 0.56), height + 1]
+    for (const [i, shift] of [lean, Math.trunc(lean / 2), 0].entries()) {
+      const [from, tall] = [cuts[i], cuts[i + 1] - cuts[i]]
+      const [left, top] = [x - half + shift - p.originX, y - height + from - p.originY]
+      p.ctx.drawImage(image, 0, from, image.width, tall, left, top, image.width, tall)
+    }
   }
   switch (entity.kind) {
     case 'spawn':
@@ -474,15 +488,19 @@ export function landmark(
     case 'tree': {
       const growth = Math.floor(noise(x, seed) * 4)
       if (variant === 'hollow') {
-        stamp('hollow' + growth + suffix, 66, 146, (b, bx, by) =>
+        crown('hollow' + growth + suffix + c.grass, 66, 146, (b, bx, by) =>
           hollow(b, c, bx, by, seed + growth, lit),
         )
         if (burning) smoke(p, x, y, time, chimneys.hollow)
         break
       }
-      stamp('tree/' + variant + growth, 54, 120, (b, bx, by) =>
-        trees[variant!](b, c, bx, by, seed + growth),
-      )
+      // Dead wood is too stiff to sway.
+      if (variant === 'snag')
+        stamp('snag' + growth, 27, 84, (b, bx, by) => snag(b, bx, by, seed + growth))
+      else
+        crown('tree/' + variant + growth + c.grass, 54, 120, (b, bx, by) =>
+          trees[variant!](b, c, bx, by, seed + growth),
+        )
       break
     }
     case 'checkpoint':

@@ -18,7 +18,8 @@ Run `npm run library -- help` in the engine checkout. The [library guide](librar
 6. Run `npx hermatic benchmark --seconds 60` for CPU physics and `npx hermatic profile --low` for 180 browser frames with two simulation ticks and a canvas readback per frame. Add `--route route.json` to start profiling after a journey. Compare cold time, median, p95 and cache bytes on the same device. Headless timings do not measure display latency.
 7. Run `npx hermatic day` to read [where everyone is](#following-people) through the day, and capture a strip of hours with `--follow` for each of them.
 8. Run `npx hermatic analyze` and act on what floats, sinks or hangs from nothing, and on hours when nobody is about. Then look at close captures of the places it named.
-9. Run `npm run edit` for human adjustments, `npm test` to check the route, then `npm run build` to replace the local web export. The export reports raw and estimated gzip sizes. Use `npx hermatic export portable` for one HTML file, `npx hermatic export pwa` for an installable website or `npx hermatic export webview` for relative assets. No command publishes a game.
+9. Run `npx hermatic inspect` for the [animals of the world](#following-animals) and `npx hermatic forecast` for its weather, then capture an hour when they are about and one when it rains.
+10. Run `npm run edit` for human adjustments, `npm test` to check the route, then `npm run build` to replace the local web export. The export reports raw and estimated gzip sizes. Use `npx hermatic export portable` for one HTML file, `npx hermatic export pwa` for an installable website or `npx hermatic export webview` for relative assets. No command publishes a game.
 
 ## Route format
 
@@ -94,6 +95,63 @@ npx hermatic capture maren.png --hours 6,9,12,15,18,21 --follow maren
 - `via` lists the surfaces a walk crosses in order. `outOfSight` marks a moment in a doorway.
 - `--follow` keeps a person in the middle of every picture of a strip, in whichever region they are, and puts the place on its label. It takes a character or an entity ID, works for a single capture too, and does not go with a free camera.
 
+## Following animals
+
+`npx hermatic inspect` lists under `wildlife` every animal of the [ecology](ecology.md), and `inspect` with a region, a habitat or the animal itself lists only that part. `query` does so for the habitats within its square.
+
+```sh
+npx hermatic inspect hind
+npx hermatic capture hind.png --hours 5,9,14,19 --follow hind
+npx hermatic capture flush.png --hour 9 --startle hind
+```
+
+```json
+{
+  "animal": {
+    "id": "hind",
+    "species": "deer",
+    "body": "deer",
+    "temperament": "shy",
+    "call": "deer",
+    "home": "oak-glade",
+    "year": [
+      {
+        "season": "spring",
+        "habitat": "oak-glade",
+        "regions": ["grove"],
+        "seen": [[0, 24]],
+        "up": [[4, 20]],
+        "doing": ["forage", "idle", "walk"]
+      }
+    ]
+  }
+}
+```
+
+- `year` has one entry for each season. `seen` holds the hours it can be in view, as `[start, end)` ranges that may cross midnight, and `up` those it is awake. `regions` lists every region it shows itself in, such as a house and the step outside for a cat. The survey looks at three days of each season without a player to disturb anything.
+- `--follow` takes the ID of an animal as well as a person. The label adds what it is doing. While it hides in its burrow the view holds, and the label says it is out of sight.
+- `--startle` runs at an animal and backs off again. The sheet starts with a calm frame, then shows a burst from the moment it flees and two frames of its return. It takes 12 frames 12 ticks apart unless `--frames` (5–24) and `--every` say otherwise, and works with `--hour` and `--route`. If the animal is asleep, hidden or out of reach at that moment, the sheet starts at the next half hour when it can be startled, and `hour` of each cell tells which. Nothing is written for one that takes no fright all day.
+
+## Weather ahead
+
+`npx hermatic forecast` lists every spell of rain and snow over the next seven days, exactly as the game will have them, and when each comes `next`. Start later with `--day 21`, look further with `--days 14`, up to 60, and add `--hours 6,18` for the temperature, wind, wetness and snow cover at those hours of each day.
+
+```json
+{
+  "days": [
+    {
+      "day": 0,
+      "season": "spring",
+      "temperature": [5, 13],
+      "spells": [{ "weather": "rain", "from": 18, "to": 24, "strength": 0.66 }]
+    }
+  ],
+  "next": { "rain": { "day": 0, "hour": 18 }, "snow": { "day": 22, "hour": 0 } }
+}
+```
+
+`temperature` gives the cold and the warm end of the day in °C. A game without an ecology has no seasons, so it lists only the spells. Pass `--config` for a game with a climate of its own. To see a shower, use its hours with `capture --hour` after a route that waits for the day.
+
 ## Reading analyze
 
 `npx hermatic analyze` judges what a player would see. Every finding below has a `message` that names the object, where it is and the smallest change that fixes it. They are hints. None of them fails `validate --strict`. An entity with `states` is judged in every look it can take, and so is whatever holds its mount.
@@ -112,6 +170,10 @@ npx hermatic capture maren.png --hours 6,9,12,15,18,21 --follow maren
 | `crowd`                  | More people come to one spot at the same hours than fit beside each other, so they stand inside one another.                                                                                                                                                                  |
 | `never-met`              | A person is asleep, or somewhere the player cannot reach, at every hour.                                                                                                                                                                                                      |
 | `quest-hours`            | A step of a quest needs a person only at hours when they are asleep or out of reach. `quest`, `stage` and `command` name the step.                                                                                                                                            |
+| `habitat-without-cover`  | Animals on foot live on open ground, with no tree, rock, building or burrow to come from or hide behind. Flowers and bushes are enough for a hare. A cat has its house and a frog its water.                                                                                  |
+| `perch-out-of-reach`     | A bird is given a perch in a region where it never lives, or one more than 480 px from its habitat. It also names an owl or a songbird with no perches and nothing to land on within 220 px.                                                                                  |
+| `crowded-habitat`        | The animals on foot of one season need more ground than their habitat has, so they cannot keep apart.                                                                                                                                                                         |
+| `silent-region`          | Nothing lives in an outdoor region at any hour of the year.                                                                                                                                                                                                                   |
 | `ladder-first`           | More than half of the links are called ladders, and there are at least two. Join places with stairs, a door, steps or a slope. A ladder belongs in a treehouse, a ship, a mine, a barn loft or a silo, and links whose IDs, labels or regions name such a place do not count. |
 | `stairs-would-fit`       | A link climbed by `ladder` has the free floor for a flight of stairs at both ends. The message gives the places for the first and the top step.                                                                                                                               |
 | `furniture-overlap`      | Two pieces of furniture fill the same space. Seats may stand under a table or at a counter, and anything may stand on a rug.                                                                                                                                                  |
@@ -164,8 +226,8 @@ The purposes are `home`, `tavern`, `shop`, `workshop`, `kitchen`, `bedroom`, `st
 - Doors, stairs and the openings they come up through stay clear, with room to pass. So does everything you placed yourself, which also counts toward what the room needs.
 - Windows, shelves and pictures need a wall to hang on, so only a region with a [`room`](world.md#rooms) gets them. A cave gets none, and the floor of a cellar gets neither windows nor pictures. The fire goes under the room's `chimney` when it has one, and a floor with a hearth gets no stove as well.
 - `--density` is `sparse`, `lived-in` (the usual) or `full`. `--seed` picks one of many arrangements and defaults to the world's seed. The same settings always give the same room. `noRoomFor` lists what a floor was too short for, and `hint` says how much each takes and where the clear floor is with the rest in place.
-- The result is plain entities with IDs such as `boards/chair-2`, after the surface they stand on. Another run replaces the pieces of the earlier one and nothing else. A piece stays once the game uses it: when it has a label, a grant or a link, when it holds something of yours, or when the story names it. `removed` and `kept` list both.
-- `findings` lists what [`analyze`](#reading-analyze) would say about the room.
+- The result is plain entities with IDs such as `boards/chair-2`, after the surface they stand on. Another run replaces the pieces of the earlier one and nothing else. A piece stays once the game uses it: when it has a label, a grant or a link, when it holds something of yours, or when the story or the ecology names it, as the anchor of a habitat, a perch or a burrow. An ecology given in code counts with `--config`. `removed` and `kept` list both.
+- `findings` lists what [`analyze`](#reading-analyze) would say about the room, or only about the floor you named with `--surface`.
 
 Set the `room`, the floors and the stairs first, then furnish, then look at the building with [`capture --region ID --whole`](#a-working-loop-for-agents) and at each floor up close. Give each person's bed or chair to the [story](story.md#people-with-a-day) as the `spot` of a location, and they will use it.
 

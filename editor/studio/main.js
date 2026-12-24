@@ -2,6 +2,7 @@ import * as project from '#project'
 import { createSession } from '../session.js'
 import { checkRooms } from '../../tools/cli/expedition/rooms.mjs'
 import { checkSupports } from '../../tools/cli/expedition/supports.mjs'
+import { checkWildlife } from '../../tools/cli/expedition/wildlife.mjs'
 import { validateProject } from '../../tools/cli/validate.mjs'
 import { compileWorld, WorldValidationError } from '../../tools/project.mjs'
 import { problemsIn } from './options.js'
@@ -79,6 +80,7 @@ function diagnostics({ doc, map }) {
   }
   checkSupports(map, report)
   checkRooms(map, report)
+  checkWildlife(map, project.ecology, report)
   issues.hidden = !list.length
   issues.querySelector('summary').textContent =
     list.length === 1 ? '1 warning' : list.length + ' warnings'

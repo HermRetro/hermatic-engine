@@ -10,6 +10,7 @@ import { checkPeople } from './people.mjs'
 import { checkRooms } from './rooms.mjs'
 import { interactive, limit, sample } from './shared.mjs'
 import { checkSupports, reach } from './supports.mjs'
+import { checkWildlife } from './wildlife.mjs'
 
 function checkPlatforms(map, seams, report) {
   // A pier ends over water on purpose.
@@ -258,6 +259,7 @@ export function analyze(map, options = {}, { baseline, gap = 480, checks, art } 
   checkRooms(map, report)
   const { interactions, gaps } = checkContent(map, options, gap, report)
   checkDialogue(map, report)
+  checkWildlife(map, ecology, report)
   if (told) checkPeople(map, story, shut, report)
   return {
     model: 'Static estimates. Verify jumps, drops, time, choices and hooks in simulation.',

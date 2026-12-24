@@ -1,4 +1,5 @@
 import { clamp } from './math.js'
+import { voiceOf } from './sound/calls.js'
 import { cues, defaultScore, surfaces } from './sound/score.js'
 import { webOutput } from './sound/web.js'
 
@@ -6,6 +7,8 @@ export { defaultScore }
 
 const unit = (n) => (Number.isFinite(n) ? clamp(n, 0, 1) : 0)
 const levels = ['intensity', 'night', 'interior', 'rain', 'music', 'effects', 'ambience', 'volume']
+// The air left after a call before anything else may answer it.
+const hush = 0.5
 const waves = ['sine', 'triangle', 'square', 'sawtooth', 'noise']
 
 // A single scene owns the native output. The browser borrows an activated context.
@@ -35,7 +38,8 @@ export function createSoundscape({ context = undefined, bpm = 84, score = defaul
     tick = 0,
     untilNote = 0,
     untilMix = 0,
-    foot = 0
+    foot = 0,
+    quiet = 0
   let seed = 3871
   let disposed = false,
     started = false,
@@ -167,6 +171,7 @@ export function createSoundscape({ context = undefined, bpm = 84, score = defaul
     lastClock = now
     const delta = started ? Math.min(seconds, 0.1) : 0
     time += delta
+    quiet -= delta
     untilMix -= delta
     if (untilMix < 1e-8 || seconds === 0) {
       mix(delta > 0)
@@ -199,7 +204,7 @@ export function createSoundscape({ context = undefined, bpm = 84, score = defaul
     started = false
     lastClock = lastMix = undefined
     lastBedTime = 0
-    untilMix = untilNote = tick = time = foot = 0
+    untilMix = untilNote = tick = time = foot = quiet = 0
     seed = 3871
   }
 
@@ -231,6 +236,20 @@ export function createSoundscape({ context = undefined, bpm = 84, score = defaul
         place,
       )
       return emit({ wave: 'noise', duration, cutoff, gain, attack: 0.003 }, place)
+    },
+    call(animal, options) {
+      if (!ready() || quiet > 0) return false
+      const place = spatial({ range: 420, outside: true, ...options })
+      // It comes in on the next eighth. A score of the game's own keeps its own harmony, so stay on the first chord.
+      const known = score === defaultScore || !score
+      const notes = place && voiceOf(animal, known ? tick : 0, known ? eighth : Infinity)
+      if (!notes) return false
+      const ahead = Math.max(0, untilNote)
+      const heard = notes.filter((note) => emit(note, place, 'ambience', ahead))
+      if (!heard.length) return false
+      const { delay, duration } = notes.at(-1)
+      quiet = ahead + delay + duration + hush
+      return true
     },
     stop,
     dispose() {

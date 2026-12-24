@@ -58,6 +58,7 @@ The optional second argument takes `x`, `y`, `range` (240 pixels), `volume` (1) 
 - `step(surface, options)` layers an alternating impact with filtered noise. Surfaces are `grass`, `dirt`, `mud`, `ice`, `stone`, `wood`, `metal`, `sand`, `snow` and `water`. Unrecognized surfaces use dirt.
 - `play(cue, options)` accepts `pickup`, `jump`, `land`, `door`, `locked` or `talk`.
 - `note(tone, options)` plays a custom tone on the effects channel.
+- `call(animal, options)` plays the voice of an `owl`, `gull`, `songbird`, `frog`, `fox`, `deer`, `cat` or `hare` on the ambience channel. It counts as outside and carries 420 pixels unless the options say otherwise. The notes belong to the chord of the bar and come in on the next eighth, so an animal sings with the score instead of over it. With a score of your own, calls stay on one steady chord. A call that would sound over another one returns false, and so does a name without a voice.
 
 These calls return true when a command was submitted. Missing output, a suspended web context, a muted effect, an invalid tone or a source out of range returns false. The native bridge is one-way, so submission cannot confirm hardware playback.
 
@@ -86,6 +87,19 @@ The backdrop scales the wind: `peaks`, `ocean` and `dunes` blow harder, `woods` 
 | Outdoor ground with ecology wetness over 0.5     | `mud`    |
 | Other outdoor ground                             | `dirt`   |
 | Water                                            | `water`  |
+
+Animals of the [ecology](ecology.md) are heard at the place where they are, quieter with distance and to their own side. Every three seconds at most one of those within 420 pixels gets a chance, so calls are seldom and never on top of one another. An animal that is asleep, on its guard or running away is silent, and all of them are while somebody talks to the player.
+
+| Voice                 | When it is likely                                                  |
+| --------------------- | ------------------------------------------------------------------ |
+| `owl`                 | Whenever it is awake, which is at night                            |
+| `gull`                | By day, and less in rain                                           |
+| `songbird`            | Most of all in the first three hours it is up, and never in rain   |
+| `frog`                | In rain and while the ground is still wet, and now and then if not |
+| `fox`                 | A little after it gets up, then hardly ever                        |
+| `cat`, `deer`, `hare` | Hardly ever                                                        |
+
+A species sounds like its body unless its `call` names another voice. `"call": "none"` keeps it silent, and so does a name that is none of the eight, with a warning. Wings clap when a bird is put to flight.
 
 Jumps play `jump`. A splash plays a water step with a burst of spray on the way in. Bobbing back under within 1.2 seconds makes only the step. A prompt plays `locked`, `door` or `pickup`, and a conversation plays `talk` when it opens and on each reply. The shell starts sound with the press that starts the game and stops it on pause, when the page is hidden and with its sound switch. A browser may hold sound silent when a controller starts the game. The switch shows it as off, and one press turns it on. The native player stops it on pause, when the window loses focus and with M, which it remembers.
 

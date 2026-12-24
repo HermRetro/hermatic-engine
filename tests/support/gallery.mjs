@@ -212,7 +212,7 @@ const looks = [
   ['statue'],
   ['fence'],
 ]
-const trees = ['oak', 'orchard', 'pine', 'poplar'].map((variant) => ['tree', variant])
+const trees = ['oak', 'orchard', 'pine', 'poplar', 'snag'].map((variant) => ['tree', variant])
 const small = [
   ['mooring'],
   ['lantern'],

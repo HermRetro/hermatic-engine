@@ -44,3 +44,42 @@ test('Read-only creator tools deliver editable animated pixels, forecasts, quest
   assert.equal((await run('game_journey', { target: 'signal' })).found, true)
   assert.ok((await run('world_analyze')).interactions > 0)
 })
+
+test('Creator tools tell where animals live, when it rains and how one takes fright', async (t) => {
+  const client = new Client({ name: 'naturalist', version: '1' })
+  await client.connect(
+    new StdioClientTransport({
+      command: process.execPath,
+      args: [resolve('tools/cli/main.mjs'), 'mcp', '--project', 'tools/starter', '--read-only'],
+    }),
+  )
+  t.after(() => client.close())
+  const call = (name, args = {}) => client.callTool({ name, arguments: args })
+  async function run(name, args) {
+    const r = await call(name, args)
+    assert.ok(!r.isError, JSON.stringify(r.content))
+    return r.structuredContent ?? r.content[0]
+  }
+  const { animal } = await run('world_inspect', { id: 'rabbit' })
+  assert.deepEqual([animal.body, animal.home], ['hare', 'stony-bank'])
+  const { wildlife } = await run('world_query', { region: 'island', x: 590, y: 200, radius: 100 })
+  assert.deepEqual(
+    wildlife.map(({ id }) => id),
+    ['gull'],
+  )
+
+  // The game's own weather, and a candidate world's before it is saved.
+  const own = await run('climate_forecast', { days: 3, times: [{ day: 0, hour: 12 }] })
+  assert.equal(own.days.length, 3)
+  assert.ok(own.next.rain)
+  assert.equal(own.samples[0].season, 'spring')
+  const { world } = await run('project_open')
+  world.ecology.precipitation = { spring: 0, summer: 0, autumn: 0, winter: 0 }
+  assert.equal((await run('climate_forecast', { world, days: 3 })).next.rain, null)
+  assert.equal((await call('climate_forecast', { seed: 4 })).isError, true)
+
+  const image = await run('game_capture', { hour: 9, startle: 'rabbit', frames: 5, every: 6 })
+  assert.equal(image.mimeType, 'image/png')
+  const missing = await call('game_capture', { startle: 'griffin' })
+  assert.match(missing.content[0].text, /No animal \\?"griffin/)
+})

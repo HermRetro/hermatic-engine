@@ -8,6 +8,7 @@ import { Setting } from '../lib/art/setting.js'
 import { windowKinds } from '../lib/art/windows.js'
 import { furniture, turnOf } from '../lib/world/furniture.js'
 import { compileWorld } from '../lib/world/index.js'
+import { hall } from './support/hall.mjs'
 import { chamber, homestead, inn, showroom } from './support/interiors.mjs'
 import { host } from './support/raster.mjs'
 import { at, bright, cut, glow, height, inside, stage, width } from './support/stage.mjs'
@@ -326,6 +327,18 @@ test('A chimney smokes only over a fire, and not because somebody is up', (t) =>
   assert.ok(seen(12, true).equals(idle), 'A fire inside smokes like any house')
 })
 
+test('A campfire in a cave needs no chimney, and a hearth or a house does', () => {
+  const chimney = (material, kind) => {
+    const world = hall({ material })
+    world.entities.push({ id: 'fire', surface: 'floor', x: 200, kind })
+    const map = compileWorld(world)
+    return planOf(map, map.regions.get('hall')).chimney
+  }
+  assert.equal(chimney('cave', 'campfire'), undefined)
+  assert.equal(chimney('cave', 'hearth').x, 200)
+  assert.equal(chimney('timber', 'campfire').x, 200)
+})
+
 test('A beacon burns on while its keeper sleeps', (t) => {
   host(t)
   const lamp = [228, 84, 252, 100]
@@ -481,4 +494,48 @@ test('Whoever sits on a chair faces the way it is turned', (t) => {
     const anna = sim.actors(room, 'inside').find(({ id }) => id === 'anna')
     assert.deepEqual([anna.x, anna.activity, anna.dir], [x, 'sit', dir])
   }
+})
+
+/** A world with one of its things lit or put out whatever the hour. */
+function set(world, kind, lit) {
+  for (const entity of world.entities)
+    if (entity.kind === kind)
+      entity.data = {
+        hermatic: { ...entity.data?.hermatic, states: [{ when: {}, set: { lit } }] },
+      }
+  return world
+}
+
+test('Firelight ends at the ground, but falls through a floor into the cellar below it', (t) => {
+  host(t)
+  const [lit, out] = [true, false].map((on) => {
+    const shot = (world, ...view) =>
+      stage(set(world, 'hearth', on), { hour: 22, reducedMotion: true }).draw(inside(...view))
+    return { room: shot(chamber('timber')), house: shot(homestead(), 20, 80) }
+  })
+  const same = (view, box) => cut(lit[view], box).equals(cut(out[view], box))
+  assert.ok(!same('room', [150, 200, 230, 210]), 'The floor before the hearth is dark')
+  assert.ok(same('room', [0, 214, 480, 270]), 'Light shines into the ground')
+  assert.ok(!same('house', [210, 140, 290, 160]), 'No light falls into the cellar')
+  assert.ok(same('house', [0, 238, 480, 270]), 'Light shines into the ground under the cellar')
+})
+
+test('A lantern goes out when everyone in the house is asleep, unless it keeps hours of its own', (t) => {
+  host(t)
+  const around = (world) => {
+    const { x, y } = compileWorld(world).entities.get(
+      world.entities.find(({ kind, surface }) => kind === 'lantern' && surface !== 'street').id,
+    )
+    return [x + 20 - 12, y - 76, x + 20 + 12, y - 40]
+  }
+  const shine = (game, hour) => {
+    const { world, story } = game.world ? game : { world: game }
+    return glow(stage(world, { hour, story, reducedMotion: true }).draw(inside(-20, 0)), around(world))
+  }
+  assert.ok(shine(inn(), 3) < shine(inn(), 20) * 0.7, 'It burns over an empty room')
+  const { world, story } = inn()
+  const kept = { world: set(world, 'lantern', true), story }
+  assert.ok(shine(kept, 3) > shine(inn(), 3) * 1.4, 'Its own hours do not hold')
+  // Nobody lives here to put it out.
+  assert.ok(shine(chamber('timber'), 3) > shine(set(chamber('timber'), 'lantern', false), 3) * 1.4)
 })

@@ -1,4 +1,5 @@
 // Furnish a room as plain entities, so the world file needs no generator to load it.
+import { ecologyOf } from '../../lib/ecology/index.js'
 import { holderOf, statesOf } from '../../lib/world/traits.js'
 import { compileWorld } from '../project.mjs'
 import { ProjectError } from '../problem.mjs'
@@ -394,7 +395,8 @@ function clearings({ left, right, obstacles }) {
 const ours = new Set(['id', 'surface', 'x', 'kind', 'data'])
 
 // A piece of an earlier run belongs to the author once the game has come to depend on it.
-function adopted(world, story, e, mine) {
+function adopted(world, { story, ecology }, e, mine) {
+  const { habitats, fauna } = ecologyOf(world, ecology) ?? {}
   return (
     Object.keys(e).some((key) => !ours.has(key)) ||
     Object.keys(e.data ?? {}).some((key) => key !== 'hermatic') ||
@@ -403,6 +405,8 @@ function adopted(world, story, e, mine) {
     e.id === world.spawn ||
     world.links.some(({ from, to }) => from === e.id || to === e.id) ||
     world.entities.some((other) => holderOf(other) === e.id && !mine(other)) ||
+    habitats?.some(({ id }) => id === e.id) ||
+    fauna?.some((a) => a.burrow === e.id || a.perches?.includes(e.id)) ||
     !!story?.locations?.some(({ spot }) => spot?.entity === e.id) ||
     !!story?.characters?.some(({ actor }) => actor === e.id)
   )
@@ -410,7 +414,7 @@ function adopted(world, story, e, mine) {
 
 /** Furnish the storeys of one region, or only the one named by `surface`. Returns a report and the candidate world. */
 export function furnishWorld(world, id, options = {}) {
-  const { purpose = 'home', density = 'lived-in', surface, story } = options
+  const { purpose = 'home', density = 'lived-in', surface } = options
   const seed = Number(options.seed ?? world.seed)
   if (!purposes.includes(purpose)) throw new ProjectError('Expected a purpose of ' + purposes.join(', '))
   if (!densities.includes(density))
@@ -433,7 +437,7 @@ export function furnishWorld(world, id, options = {}) {
 
   const floors = new Set(chosen.map((s) => s.surface))
   const mine = ({ id, surface }) => floors.has(surface) && id.startsWith(surface + '/')
-  const removed = world.entities.filter((e) => mine(e) && !adopted(world, story, e, mine))
+  const removed = world.entities.filter((e) => mine(e) && !adopted(world, options, e, mine))
   const gone = new Set(removed)
   const rest = world.entities.filter((e) => !gone.has(e))
   const used = new Set(rest.map(({ id }) => id))
@@ -507,7 +511,9 @@ export function furnishWorld(world, id, options = {}) {
   const furnished = { ...world, entities: [...rest, ...entities] }
   const findings = []
   checkRooms(compileWorld(furnished), (code, details) => {
-    if (details.region === id) findings.push({ code, ...details })
+    // Asked for one floor, say nothing about the others.
+    const here = surface === undefined || !details.surface || floors.has(details.surface)
+    if (details.region === id && here) findings.push({ code, ...details })
   })
   return {
     report: {

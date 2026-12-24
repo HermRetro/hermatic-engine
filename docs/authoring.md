@@ -255,6 +255,29 @@ Give a game a [story](story.md) and an entity can offer its conversations, actio
 
 Use either `dialogue` lines or `story` commands on one entity. Without a story the entity is plain scenery. An ID the story does not define stops the game from starting, with the entity named in the error.
 
+## Animals
+
+A world lists its [species and its ecology](ecology.md) in JSON. `validateAuthored` reports the names in them that lead nowhere, under `$.species` and `$.ecology`:
+
+| Code                                 | What to correct                                                                                |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `species-hours`                      | `hours` start and end at the same hour.                                                        |
+| `unknown-species`                    | Nothing describes that name, so the animal is a hare. A warning, for games with their own art. |
+| `unknown-habitat`, `distant-habitat` | A habitat needs an entity of the same ID, on the path itself.                                  |
+| `unknown-home`                       | `home` or `migration` names a habitat that is not listed.                                      |
+| `duplicate-id`                       | Habitats, plants and animals share one set of IDs.                                             |
+| `shared-id`                          | A plant or an animal is called like an entity, so tools find only one of them. A warning.      |
+| `unknown-call`                       | No animal sounds like that `call`, so the species is silent. Use `none` on purpose. A warning. |
+| `plant-outside`                      | A plant stands beyond the radius of its habitat, or past the end of its ground.                |
+| `unknown-perch`, `unknown-burrow`    | Create that entity or correct its name.                                                        |
+| `unfit-perch`                        | Nothing can stand on that kind of entity. A warning.                                           |
+| `burrow-out-of-reach`                | An animal on foot never gets to its burrow. A warning.                                         |
+| `ignored-perches`, `ignored-burrow`  | That body has no use for it. A warning.                                                        |
+| `ignored-migration`                  | A cat with a house stays there all year. A warning.                                            |
+| `cat-outdoors`                       | The habitat of a cat is outdoors, so it lives in the open without a house. A warning.          |
+
+A body that does not exist is an error of `validateWorld`, `invalid-value`, which names it. A `wildlife` entity takes its species from `data.species`, by default `hare`.
+
 ## SDK
 
 ```ts

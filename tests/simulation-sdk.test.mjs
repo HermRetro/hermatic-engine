@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { compileWorld, heightAt } from '../lib/world/index.js'
 import { createSimulation, HZ } from '../lib/simulation/index.js'
+import { household } from './support/house.mjs'
 
 const bounds = { left: -100, top: -100, right: 400, bottom: 180 }
 const field = { id: 'field', kind: 'outdoor', name: 'Field', bounds }
@@ -251,13 +252,16 @@ test('weather, tides and roaming actors are deterministic even with different ca
   )
   assert.equal(a.action().locked, false)
   let rain = 0
+  let before = bird
   for (let t = 0; t < 4 * HZ; t++) {
     if (a.environment.weather === 'rain') rain++
     if (t === HZ) {
       assert.equal(a.environment.tide, 1)
       assert.equal(a.action().locked, true)
     }
-    a.actors(bounds)
+    const now = a.actors(bounds).find((e) => e.id === 'bird')
+    assert.ok(now.x === before.x || now.walking || before.walking, 'it moves only on its feet')
+    before = now
     a.step({})
     b.step({})
   }
@@ -953,5 +957,27 @@ test('a drained pool drops its swimmer and volumes stay inside their region', ()
       '$.volumes[2].bounds invalid-bounds',
       '$.volumes[3].region unknown-region',
     ],
+  )
+})
+
+test('What an end of the stairs requires stops the player and not the people who live there', () => {
+  const { map, story } = household((world) => {
+    for (const { via, from, to } of world.links)
+      if (via)
+        for (const entity of world.entities)
+          if (entity.id === from || entity.id === to)
+            Object.assign(entity, { requires: ['key'], when: 'rain' })
+  })
+  const sim = createSimulation(map, { story, hour: 19.9 })
+  const climbing = new Set()
+  for (let tick = 0; tick < 40 * HZ; tick++) {
+    sim.step({})
+    for (const { id, climb } of sim.actors({ left: 0, top: -80, right: 480, bottom: 260 }))
+      if (climb) climbing.add(id)
+  }
+  assert.deepEqual([...climbing].sort(), ['ann', 'bo', 'cy'])
+  assert.deepEqual(
+    sim.climbs().map(({ input, locked }) => [input, locked]),
+    [['up', true]],
   )
 })

@@ -34,9 +34,13 @@ export interface SoundState {
   [field: string]: unknown
 }
 
-export type Score = (tick: number, state: Readonly<SoundState>, eighth: number) => unknown
+/** The state is everything the game has passed to update, its own fields included. */
+export type Score<State = any> = (tick: number, state: State, eighth: number) => unknown
 
 export type Cue = 'pickup' | 'jump' | 'land' | 'door' | 'locked' | 'talk'
+
+/** The animals with a voice. */
+export type Call = 'fox' | 'frog' | 'owl' | 'gull' | 'songbird' | 'hare' | 'deer' | 'cat'
 
 export type Surface =
   'grass' | 'dirt' | 'mud' | 'ice' | 'stone' | 'wood' | 'metal' | 'sand' | 'snow' | 'water'
@@ -46,11 +50,13 @@ export interface Soundscape {
   note(tone: Tone, options?: Place): boolean
   play(cue: Cue, options?: Place): boolean
   step(surface?: Surface, options?: Place): boolean
+  /** Sound an animal from its place, on the chord and the beat of the score. Declined while another is heard. */
+  call(animal: Call, options?: Place): boolean
   stop(): void
   dispose(): void
 }
 
-export const defaultScore: Score
+export const defaultScore: Score<Readonly<SoundState>>
 
 export function createSoundscape(options?: {
   context?: AudioContext

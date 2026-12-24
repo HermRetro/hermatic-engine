@@ -57,8 +57,9 @@ export interface Prospect {
   cache: ArtCache
   setting: Setting
   shades: Record<Layer, Shade>
-  /** The palette before the hour changes it. */
+  /** The palette before the hour changes it, and the leaves of the season over it. */
   palette: Palette
+  leaves: Palette
   foam: string
   /** Ambient seconds, for smoke. */
   time: number
@@ -193,10 +194,29 @@ export function drawDistant(view: Prospect, entity: PlacedEntity, holder?: Place
         Math.round(entity.y) - rows.length,
         entity.dir === -1,
       )
-    } else landmark(brush, palette, entity, 0, false, seed, undefined, null, setting.variant(entity))
+    } else
+      landmark(
+        brush,
+        entity.kind === 'tree' ? view.leaves : palette,
+        entity,
+        0,
+        false,
+        seed,
+        undefined,
+        null,
+        setting.variant(entity),
+      )
   }
   const { lit, variant } = entity.state ?? {}
-  const id = ['far', entity.id, variant, lit, shade.tone, view.shades.shore.tone].join('/')
+  const id = [
+    'far',
+    view.leaves.grass,
+    entity.id,
+    variant,
+    lit,
+    shade.tone,
+    view.shades.shore.tone,
+  ].join('/')
   const height = above + (holder ? 8 : open ? base + 8 : room)
   const tile = cache.tile(p, id, 2 * reach + 1, height, (canvas: Canvas) =>
     paint(canvas.getContext('2d') as Pixels['ctx'], reach, above),

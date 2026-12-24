@@ -4,7 +4,7 @@ import { lstatSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { compileWorld } from '../project.mjs'
-import { startOptions } from '../cli/validate.mjs'
+import { analysisOptions, startOptions } from '../cli/validate.mjs'
 import { createSimulation } from '../../lib/simulation/index.js'
 import { inspect, nearby, measure, payload } from '../cli/report.mjs'
 import { explore } from '../cli/explore.mjs'
@@ -31,6 +31,11 @@ export function registerRuntime(tool, store, options) {
     const { world } = await store.read(name)
     return compileWorld(world)
   }
+  // Where animals live needs no story, and no trusted code when the world holds its own ecology.
+  async function life(name, world) {
+    const { simulation, ecology } = await settings(name)
+    return analysisOptions(world, { simulation, ecology })
+  }
   async function replay(args) {
     const { simulation: hooks, story, ecology, config } = await settings(args.name)
     const map = args.world ? compileWorld(bounded(args.world)) : await load(args.name)
@@ -40,7 +45,7 @@ export function registerRuntime(tool, store, options) {
       : { sim: createSimulation(map, simulation), events: [] }
     if (args.hour !== undefined) sim.setHour(args.hour)
     for (let i = 0; i < (args.ticks ?? 0); i++) sim.step({})
-    return { sim, events, config, story }
+    return { sim, events, config, story, ecology }
   }
   async function simulate(args) {
     const { sim, events } = await replay(args)
@@ -48,16 +53,16 @@ export function registerRuntime(tool, store, options) {
   }
   tool(
     'world_inspect',
-    'Summarize the world or inspect a region, surface or entity by ID with its dependencies.',
+    'Summarize the world or inspect a region, surface, entity or animal by ID with its dependencies. Lists the animals that live there in each season, the hours they can be seen and what they do.',
     { name, id: z.string().optional() },
     async (args) => {
       const { world, revision } = await store.read(args.name)
-      return { revision, ...inspect(compileWorld(world), args.id) }
+      return { revision, ...inspect(compileWorld(world), args.id, await life(args.name, world)) }
     },
   )
   tool(
     'world_query',
-    'Find actors and surfaces within a square around world coordinates.',
+    'Find actors, surfaces and the animals of the habitats within a square around world coordinates.',
     {
       name,
       region: z.string(),
@@ -65,7 +70,10 @@ export function registerRuntime(tool, store, options) {
       y: z.number(),
       radius: z.number().nonnegative().optional(),
     },
-    async (args) => nearby(await load(args.name), args.region, args),
+    async (args) => {
+      const map = await load(args.name)
+      return nearby(map, args.region, args, await life(args.name, map.world))
+    },
   )
   tool(
     'game_explore',
@@ -91,7 +99,7 @@ export function registerRuntime(tool, store, options) {
   )
   tool(
     'game_capture',
-    'Render a PNG after an optional route. For a free camera supply top-left x and y. Panorama draws 1920 world pixels. Set whole to show all of a region up to 1920 × 1080, such as every floor of a house. List hours for a labelled grid of the same view at each hour, or set frames and every for a labelled sheet of frames that many ticks apart. Set follow to a character or entity ID to keep that person in view as they go about their day.',
+    'Render a PNG after an optional route. For a free camera supply top-left x and y. Panorama draws 1920 world pixels. Set whole to show all of a region up to 1920 × 1080, such as every floor of a house. List hours for a labelled grid of the same view at each hour, or set frames and every for a labelled sheet of frames that many ticks apart. Set follow to a character, entity or animal ID to keep them in view as they go about their day. Set startle to an animal ID to run at it and see it leave and come back.',
     {
       ...preview,
       ...graphics,
@@ -109,15 +117,22 @@ export function registerRuntime(tool, store, options) {
         .string()
         .min(1)
         .optional()
-        .describe('Keep this person in view in every cell, in whichever region they are.'),
+        .describe('Keep this person or animal in view in every cell, in whichever region they are.'),
+      startle: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          'Show this animal calm, taking fright and coming back, in 12 frames unless frames says otherwise.',
+        ),
       every: z.int().min(1).max(7200).optional().describe('Ticks between frames at 120 Hz. Default 30.'),
     },
     async (args) => {
       const { renderFrame, renderStrip, stripOf } = await import('../cli/capture.mjs')
       const strip = stripOf(args)
-      const { sim, config, story } = await replay(args)
-      if (!strip) return { png: await renderFrame(sim, { ...args, config, story }) }
-      const { png } = await renderStrip(sim, { ...args, ...strip, config, story })
+      const { sim, ...hooks } = await replay(args)
+      if (!strip) return { png: await renderFrame(sim, { ...args, ...hooks }) }
+      const { png } = await renderStrip(sim, { ...args, ...strip, ...hooks })
       return { png }
     },
   )

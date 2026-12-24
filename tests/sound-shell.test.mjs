@@ -11,6 +11,8 @@ import { basin } from './support/gallery.mjs'
 import { ecology, meadow } from './support/meadow.mjs'
 
 const starter = JSON.parse(await readFile(new URL('../tools/starter/world.json', import.meta.url)))
+// Rain and snow change the ground of a world with seasons, as the meadow shows.
+const { ecology: _, ...dry } = starter
 // Texture cutoffs of each footstep material, from the soundscape's surface table.
 const textures = { 1800: 'wood', 5100: 'stone', 1400: 'dirt', 950: 'snow', 4400: 'water' }
 
@@ -122,11 +124,11 @@ test('footsteps follow the ground: deck, stone, earth, rooms, caves, snow and wa
     return groundAt(Object.create(sim, { player: { value: { ...sim.player, region, ground, water } } }))
   }
   const room = (backdrop) => ({
-    ...starter,
+    ...dry,
     regions: starter.regions.map((r) => (r.kind === 'interior' ? { ...r, backdrop } : r)),
   })
-  assert.equal(at(starter, 'shore'), 'dirt')
-  assert.equal(at(starter, 'shore', 'island', 'pool'), 'water')
+  assert.equal(at(dry, 'shore'), 'dirt')
+  assert.equal(at(dry, 'shore', 'island', 'pool'), 'water')
   assert.equal(at(room('cabin'), 'floor', 'loft'), 'wood')
   assert.equal(at(room('cave'), 'floor', 'loft'), 'stone')
   assert.equal(at(boardwalk().world, 'deck'), 'wood')
@@ -242,7 +244,7 @@ test('the native standard player reaches the audio bridge and pausing stops it',
   const canvas = new PixelCanvas()
   canvas.width = 480
   canvas.height = 270
-  const game = standard(starter, {})({ canvas })
+  const game = standard(dry, {})({ canvas })
   const idle = {}
   const frame = (held = idle, press = idle) => {
     game.step(held, press)

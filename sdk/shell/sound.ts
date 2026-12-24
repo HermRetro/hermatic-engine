@@ -8,6 +8,7 @@ import { speed } from '../../engine/physics/collision.js'
 import { HZ, type Action, type Simulation, type SimulationEvent } from '../simulation/index.ts'
 import { flightsOf, walked as walks } from '../world/flights.ts'
 import type { Region } from '../world/types.ts'
+import { chorus } from './calls.ts'
 
 export type { Material }
 
@@ -92,11 +93,12 @@ export interface Soundtrack {
 
 /**
  * Drive the adaptive soundscape from a simulation: hour, weather, wind, walls,
- * nearby water, running and footsteps. Pass a running context on the web, or
+ * nearby water, animals, running and footsteps. Pass a running context on the web, or
  * omit it to use the native audio bridge.
  */
 export function soundtrack(sim: Simulation, context?: AudioContext): Soundtrack {
   const sound = createSoundscape({ context, bpm: 84 })
+  const listen = chorus(sim, sound)
   let last: { tick: number; region: string; x: number; y: number } | undefined
   let walked = 0
   let intensity = 0
@@ -129,6 +131,8 @@ export function soundtrack(sim: Simulation, context?: AudioContext): Soundtrack 
       ambience: 0.53,
       effects: 0.8,
     })
+
+    listen()
 
     // Count real travel. A region change, a load or a door crossing is no stride.
     const dx = last ? player.x - last.x : 0

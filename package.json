@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "scripts": {
     "release": "node scripts/release/engine.mjs",
     "build": "tsc --noEmit && npm run build:sdk",

@@ -148,8 +148,13 @@ test('A piece the game has come to use stays through another run', () => {
   const table = report.entities.find(({ kind }) => kind === 'table').id
   world.entities.find(({ id }) => id === table).label = 'Read the map'
   const story = { locations: [{ id: 'sleep', spot: { entity: bed } }] }
+  const shelf = report.entities.find(({ kind }) => kind === 'chest' || kind === 'cupboard').id
+  world.ecology = {
+    habitats: [{ id: table }],
+    fauna: [{ id: 'mouser', species: 'owl', home: table, perches: [shelf] }],
+  }
   const again = furnishWorld(world, 'hall', { seed: 7, story })
-  assert.deepEqual(again.report.kept.sort(), [bed, table].sort())
+  assert.deepEqual(again.report.kept.sort(), [bed, shelf, table].sort())
   assert.equal(again.world.entities.filter(({ kind }) => kind === 'bed').length, 1)
   assert.deepEqual(again.report.findings, [])
 })

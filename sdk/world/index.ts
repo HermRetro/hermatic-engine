@@ -8,6 +8,7 @@ import type { CompiledWorld, Diagnostic, World } from './types.ts'
 export type * from './types.ts'
 export { buildWorld } from './build.ts'
 export { defaultRadius, heightAt } from './spatial.ts'
+export { bodies, natures, speciesOf, type Kin } from './species.ts'
 export { flightsOf, pointOn, type Flight } from './flights.ts'
 export {
   furnishing,

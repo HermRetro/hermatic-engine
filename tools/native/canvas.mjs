@@ -185,16 +185,23 @@ class PixelContext {
     const clip = s.clip
     // The sprite and terrain painters submit whole-pixel runs by the
     // thousands. Skip edge rounding and intersection for runs fully inside.
-    if (s.a === 1 && s.d === 1 && w > 0 && h > 0 && !clip.rows && typeof s.rgba === 'number') {
+    if (s.a === 1 && s.d === 1 && w > 0 && h > 0) {
       const left = x + s.e
       const top = y + s.f
-      const aligned = (left | 0) === left && (top | 0) === top && (w | 0) === w && (h | 0) === h
+      const right = left + w
+      const bottom = top + h
+      // A tile of a building is painted from the whole of it, so most runs miss the tile.
+      if (left >= clip.right || top >= clip.bottom || right <= clip.left || bottom <= clip.top) return
+      const aligned =
+        (left | 0) === left && (top | 0) === top && (right | 0) === right && (bottom | 0) === bottom
       if (
         aligned &&
+        !clip.rows &&
+        typeof s.rgba === 'number' &&
         left >= clip.left &&
         top >= clip.top &&
-        left + w <= clip.right &&
-        top + h <= clip.bottom
+        right <= clip.right &&
+        bottom <= clip.bottom
       ) {
         const rgba = opacity(s.rgba, s.alpha)
         if (rgba & 255 || s.mode === 1 || s.mode === 5)

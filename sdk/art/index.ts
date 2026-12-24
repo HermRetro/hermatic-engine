@@ -1,19 +1,21 @@
 import { passageLayer, type Passage } from './transition.ts'
 export type { TransitionStyle, TransitionFrame, Passage } from './transition.ts'
 import type { Action, Simulation } from '../simulation/index.ts'
+import { drift, foliage, grass, litterAt, sunbeam, swayAt, windOf, type Scene } from './ambient.ts'
 import type { Animal, EcologyFrame, Plant } from '../ecology/types.ts'
-import type { Bounds, Climbing, CompiledWorld, PlacedEntity, Region } from '../world/index.ts'
+import type { Body, Bounds, Climbing, CompiledWorld, PlacedEntity, Region } from '../world/index.ts'
 import type { HeroArt } from '../authoring/build.ts'
 import { snowLine } from '../simulation/conditions.ts'
 import { defaultRadius, heightAt } from '../world/spatial.ts'
+import { speciesOf } from '../world/species.ts'
 import { doorsFrom, endsFlight, flightsOf, walked } from '../world/flights.ts'
 import { furnishing, isHearth, offers, type Use } from '../world/furniture.ts'
-import { authored, depthOf, holderOf, indoors, poolsIn, spans } from '../world/traits.ts'
+import { authored, depthOf, holderOf, indoors, poolsIn, spans, statesOf } from '../world/traits.ts'
 import { ArtCache, Overlay, type Canvas } from './cache.ts'
 import { figure, hero, heroOutline } from './actors.ts'
 import { panes as openings, stallFront, stallTop } from './buildings.ts'
 import { drawDistant, inDepth, shoreline, type Prospect } from './distance.ts'
-import { critter, prints, shrub, snowcap, snowfall } from './ecology.ts'
+import { critter, prints, shine, shrub, snowcap, traces } from './ecology.ts'
 import { Gallery, heroOf } from './kinds.ts'
 import { car, climbsIn, drawClimbs, footOn, type Climb } from './flights.ts'
 import { hands, hasDial } from './furniture.ts'
@@ -22,12 +24,21 @@ import { mountOf } from './mounts.ts'
 import { outline } from './outline.ts'
 import { bearingOf, lanternLimit, People, type Bearing, type Surroundings } from './people.ts'
 import { bubbleFor, drawBubble } from './bubble.ts'
-import { household, type Household } from './occupancy.ts'
+import { household, householdAround, type Household } from './occupancy.ts'
 import { Undercroft } from './pillars.ts'
-import { planOf, rangeOf } from './plans.ts'
+import { earthUnder, planOf, rangeOf } from './plans.ts'
 import { Setting } from './setting.ts'
 import { beside, chasmMist, pool, tidalWater } from './water.ts'
-import { candle, crystal, Lamplight, lightLimit, lightRadius, reachOf, type Light } from './light.ts'
+import {
+  candle,
+  crystal,
+  Lamplight,
+  lightLimit,
+  lightRadius,
+  reachOf,
+  type Earth,
+  type Light,
+} from './light.ts'
 import { overrides, paletteFor, type Palette } from './palette.ts'
 import { noise, Pixels } from './pixels.ts'
 import { Horizon, undergrowth, vista, waters, type Backdrop } from './scenery.ts'
@@ -37,7 +48,7 @@ import { Shell } from './shells.ts'
 import { airOf, Heavens, hex, hourPalette } from './sky.ts'
 import { terrain } from './terrain.ts'
 import type { Placement } from './placement.ts'
-import { daylight, glaze, isWindow, skylight } from './windows.ts'
+import { daylight, glaze, isWindow, paneOf, skylight } from './windows.ts'
 import { groundFor, type Indoors } from './support.ts'
 
 export * from './footing.ts'
@@ -47,6 +58,8 @@ export { groundFor, footprint, bearings, inspectSupport, type Indoors } from './
 export { rangeOf } from './plans.ts'
 export * from './looks.ts'
 export { hero, villager, wildlife } from './actors.ts'
+export { ambientBudget, type AmbientKind } from './ambient.ts'
+export { creature, creaturePoses, type Creature, type CreaturePose } from './creatures.ts'
 export { landmark, landmarkKinds, landmarkVariants, marker } from './landmarks.ts'
 export { createAudio, type Cue, type CueOptions } from './audio.ts'
 export { palettes, type Palette } from './palette.ts'
@@ -72,6 +85,8 @@ export interface ArtFrame {
   quality: Quality
   /** Ambient seconds. Held at zero for reduced motion. */
   time: number
+  /** The wind everything leans in, from -1 to 1. Positive blows right. */
+  wind: number
   /** The season, ground cover, plants, animals and tracks in view, when the game has an ecology. */
   ecology?: EcologyFrame
   /** Add a light in world pixels. It cuts through the night and glows in its color. */
@@ -104,7 +119,7 @@ export interface RendererOptions {
   entityLights?: Record<string, Artist>
   /** Draw the plants of an ecology by species, in place of the built-in shrub. */
   flora?: Record<string, (frame: ArtFrame, plant: Plant) => void>
-  /** Draw the animals of an ecology by species, in place of the built-in hare. */
+  /** Draw the animals of an ecology by species, in place of the built-in creature. */
   fauna?: Record<string, (frame: ArtFrame, animal: Animal) => void>
   hero?: (frame: ArtFrame) => void
   background?: (frame: ArtFrame) => void
@@ -114,6 +129,12 @@ export interface RendererOptions {
 function clamp(n: number, min = 0, max = 1) {
   return Math.max(min, Math.min(max, n))
 }
+
+/** Lands whose ground looks the same in every season. */
+const hardy: ReadonlySet<string | undefined> = new Set(['desert', 'alpine'])
+/** Trees that shed no leaves. */
+const bare: ReadonlySet<string | undefined> = new Set(['pine', 'snag'])
+const lanternKinds: ReadonlySet<string> = new Set(['lamp', 'lantern'])
 
 // The lights a built-in kind gives off, standing on its base.
 function glows(
@@ -244,6 +265,7 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
   let walls: Room | undefined
   let shell: Shell | undefined
   let outlook: Outlook | undefined
+  let earth: Earth[] = []
   const paintOf = (actor: PlacedEntity) => entityArtists.get(actor.id) ?? artists.get(actor.kind)
   const lamplight = new Lamplight(cache)
   const heavens = new Heavens()
@@ -317,6 +339,7 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
       if (plan)
         shell = new Shell(plan, seedOf(region, seed), setting.fronted(id, true), region.room?.wallpaper)
       else if (outlook) walls = new Room(region, seed, setting.fronted(id), outlook)
+      earth = earthUnder(map, region, plan)
     }
     const range = rangeOf(map, region, { width, height })
     const { left, top, right } = range
@@ -383,6 +406,7 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
         light.y - reach < y + height
       )
     }
+    const wind = windOf(life?.climate, wet)
     const frame: ArtFrame = {
       pixels: world,
       sim,
@@ -391,6 +415,7 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
       palette,
       quality,
       time,
+      wind,
       ecology: life,
       light(light) {
         light = { ...light, radius: Math.min(lightRadius, light.radius) }
@@ -411,14 +436,46 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
           right: right - x,
         })
     }
+    const leaves = foliage(palette, life?.climate)
+    // Sand, and grass that grows under snow, look the same all year.
+    const sward = hardy.has(region.theme) ? palette : leaves
+    const scene: Scene = {
+      map,
+      region,
+      view: seen,
+      environment,
+      climate: life?.climate,
+      time,
+      seed,
+      high,
+      pools,
+      lamps: [],
+      windows: [],
+      crowns: [],
+      mouths: [],
+      disturbances: sim.disturbances,
+      passer: id === player.region && !reduced ? player : undefined,
+    }
     // Whatever wets the land lies under the night with it, so it keeps the day's colors.
     const daylit = air.night ? hourPalette(palette, { ...air, night: 0 }) : tint
     // A house shows from outside whether anyone is up in it.
     const homes = new Map<string, Household | undefined>()
+    const known = (key: string, find: () => Household | undefined) => {
+      if (!homes.has(key)) homes.set(key, find())
+      return homes.get(key)
+    }
+    // The people of a building put out its lanterns when the last of them goes to bed.
+    const around = () => known('', () => householdAround(sim, id))
     const homeOf = (actor: PlacedEntity) => {
-      if (interior || actor.state?.lit !== undefined || !doorsFrom(map, actor.id).length) return
-      if (!homes.has(actor.id)) homes.set(actor.id, household(sim, actor))
-      return homes.get(actor.id)
+      if (interior ? !lanternKinds.has(actor.kind) : !doorsFrom(map, actor.id).length) return
+      if (actor.state?.lit !== undefined) return
+      if (!interior) return known(actor.id, () => household(sim, actor))
+      // A lantern that burns by hours of its own keeps to them.
+      return statesOf(actor)?.some(({ set }) => set.lit !== undefined) ? undefined : around()
+    }
+    const crownOf = (actor: PlacedEntity) => {
+      const { span, height } = setting.shape(actor)
+      return { x: Math.round(actor.x), span, height, ground: groundFor(map, actor) }
     }
     const seenFrom = (actor: PlacedEntity) => {
       const home = homeOf(actor)
@@ -607,8 +664,10 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
         weather(p, time, seed, high)
         p.ctx.globalAlpha = 1
       }
-      if (life && life.climate.snowIntensity > 0) snowfall(p, life, time, seed, high)
+      drift(over, cache, tint, scene, 'snow')
     }
+    // The open eyes of animals, which a light can catch once the dark has fallen on them.
+    const eyed: [Body, ReturnType<typeof critter>][] = []
     const glass = { p: world, cache, heavens, horizon, environment, storm }
     if (shell) {
       const { ground } = shell.plan
@@ -627,9 +686,12 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
     } else if (walls) {
       const room = walls
       const ground = (at: number) => undercroft.floor(at, room.floor - 60)
-      room.paint(p, cache, palette, x, y, ground)
+      const lit = around()?.lit ?? true
+      room.paint(p, cache, palette, x, y, ground, lit)
       room.windows(glass, x, x + width)
-      for (const lamp of room.lamps(x, x + width, ground)) frame.light(lamp)
+      if (lit || interior === 'cave')
+        for (const lamp of room.lamps(x, x + width, ground)) frame.light(lamp)
+      scene.windows.push(...room.panes(x, x + width))
     } else {
       const shades = horizon.shades(palette, air.night)
       const level = Math.round(height * 0.56 - (water === 'open' ? (tide - 0.5) * 12 : 0))
@@ -639,6 +701,7 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
         setting,
         shades,
         palette,
+        leaves,
         foam: tint.foam,
         time,
         horizon: level,
@@ -670,7 +733,8 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
       flood(p, tint)
     }
     if (options.background) isolated(front, () => options.background!(frame))
-    terrain(front, cache, map, region, undercroft, palette, seed, x, y, high)
+    drift(world, cache, palette, scene, 'mist')
+    terrain(front, cache, map, region, undercroft, sward, seed, x, y, high, sward === palette)
     // Posts that go down past the waterline stand in the water, not before it.
     if (!interior)
       for (const { x: middle, half, top: from, bottom: foot } of undercroft.within(
@@ -699,12 +763,17 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
           else glaze({ ...glass, outlook: outlook!, open, time }, actor.kind, at, level)
         })
         frame.light(daylight(actor.kind, at, level, environment, storm))
+        if (open || !shell) scene.windows.push(paneOf(actor.kind, at, level, Math.round(actor.y)))
       }
     isolated(front, () => {
       if (life) {
         if (!interior && life.climate.snow > snowLine)
           snowcap(world, map, id, seen, life.climate.snow, seed)
         prints(world, life.tracks)
+      }
+      traces(world, sim.disturbances, sim.tick, reduced, (x, y) => litterAt(scene, sward, x, y))
+      grass(world, cache, sward, scene)
+      if (life) {
         for (const plant of life.flora) {
           const paint = options.flora?.[plant.species]
           if (paint) isolated(front, () => paint(frame, plant))
@@ -720,16 +789,35 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
         if (others) others.push(actor)
         else held.set(id, [actor])
       }
+      const roam = (animal: Parameters<typeof critter>[2]) => {
+        const kin = speciesOf(map.world, animal.species)
+        const ground = animal.on === undefined ? groundFor(map, animal) : () => animal.y
+        const eyes = critter(world, cache, animal, kin, ticks, ground)
+        eyed.push([kin.body, eyes])
+        const { dir } = animal
+        if (!interior)
+          scene.mouths.push(...eyes.slice(0, 1).map(([x, y]) => ({ x: x + dir * 4, y: y + 2, dir })))
+      }
       const show = (actor: PlacedEntity) => {
         const paint = paintOf(actor)
         const plan = setting.place(actor, present)
         if (paint) isolated(front, () => paint(frame, actor, plan))
-        else if (gallery.picture(actor)) gallery.draw(world, cache, palette, actor, ticks, plan)
+        else if (actor.kind === 'wildlife' && own(actor) && !mountOf(actor)) {
+          const { species } = actor.data ?? {}
+          roam({
+            ...actor,
+            dir: actor.dir ?? 1,
+            species: typeof species === 'string' ? species : 'hare',
+            activity: actor.walking ? 'walk' : 'idle',
+          })
+        } else if (gallery.picture(actor)) gallery.draw(world, cache, palette, actor, ticks, plan)
         else if (!hiddenEnd(actor)) {
           const home = homeOf(actor)
+          const crowned = actor.kind === 'tree' && !bare.has(setting.variant(actor))
+          if (crowned) scene.crowns.push(crownOf(actor))
           landmark(
             world,
-            palette,
+            actor.kind === 'tree' ? leaves : palette,
             seenFrom(actor),
             time,
             interior,
@@ -738,6 +826,7 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
             plan,
             setting.variant(actor),
             home?.smoke,
+            high ? swayAt(actor.x, time, wind) : 0,
           )
           const { kind } = actor
           if (hasDial(kind))
@@ -770,6 +859,12 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
         if (isPerson(actor)) {
           const { bearing, around } = seeing(actor)
           people.draw(world, palette, bearing, around, time)
+          if (actor.activity !== 'sleep')
+            scene.mouths.push({
+              x: bearing.x + bearing.dir * 5,
+              y: people.crown(bearing) + 9,
+              dir: bearing.dir,
+            })
           const { behind } = around
           if (behind && own(behind)) {
             if (behind.kind === 'stall') stallFront(world, Math.round(behind.x), levelOf(behind))
@@ -803,21 +898,39 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
         const plan = setting.place(actor, present)
         const glow = entityLights.get(actor.id)
         if (glow) isolated(front, () => glow(frame, actor, plan))
-        else for (const light of shining(actor, plan)) frame.light(light)
+        else
+          for (const light of shining(actor, plan)) {
+            frame.light(light)
+            if (!interior && lanternKinds.has(actor.kind)) scene.lamps.push(light)
+          }
       }
       for (const animal of life?.fauna ?? []) {
         const paint = options.fauna?.[animal.species]
-        if (paint) isolated(front, () => paint(frame, animal))
-        else critter(world, animal, time)
+        if (paint) {
+          isolated(front, () => paint(frame, animal))
+          continue
+        }
+        roam(animal)
       }
       if (id === player.region) {
         if (options.hero) isolated(front, () => options.hero!(frame))
         else figureOut(world)
+        if (!player.water)
+          scene.mouths.unshift({ x: player.x + player.dir * 6, y: player.y - 14, dir: player.dir })
       }
+      for (const pane of scene.windows)
+        if (high) sunbeam(world, pane, environment.hour, (1 - 2 * darkness) * (1 - storm))
+      drift(world, cache, tint, scene, 'dust', 'leaves', 'moths', 'pollen', 'breath')
       for (const volume of pools) pool(world, map, volume, seen, time, daylit)
+      drift(world, cache, tint, scene, 'fish', 'rings')
       if (high && !interior && y + height >= bottom - 36) {
-        cache.paint(front, 'plants', Math.round(x * 1.25), bottom - y - 40, 40, (b, l, r) =>
-          undergrowth(b, palette, l, r, seed),
+        cache.paint(
+          front,
+          'plants/' + sward.grass,
+          Math.round(x * 1.25),
+          bottom - y - 40,
+          40,
+          (b, l, r) => undergrowth(b, sward, l, r, seed),
         )
       }
       if (options.foreground) isolated(front, () => options.foreground!(frame))
@@ -832,11 +945,18 @@ export function createRenderer(canvas: Canvas, options: RendererOptions = {}) {
       }
       lights.push(...lanterns)
       // Everything drawn so far, the hero included, waits in the dark for a light.
-      lamplight.shade(world, lights, interior ? (shell ? 0.1 : 0.2) + 0.3 * darkness : darkness * 0.68)
+      lamplight.shade(
+        world,
+        lights,
+        interior ? (shell ? 0.1 : 0.2) + 0.3 * darkness : darkness * 0.68,
+        earth,
+      )
     })
     isolated(p, () => {
       if (layer) p.ctx.drawImage(layer.canvas, 0, 0)
-      lamplight.glow(over, lights, interior ? 0.7 + 0.3 * darkness : darkness, time, high)
+      lamplight.glow(over, lights, interior ? 0.7 + 0.3 * darkness : darkness, time, high, earth)
+      drift(over, cache, tint, scene, 'fireflies')
+      if (darkness > 0.4) for (const [body, eyes] of eyed) shine(over, body, eyes, lights)
       if (!interior) fallingWeather(wet)
       // The line around the hero stays bright, so the dark never swallows her.
       const line = person?.outline ?? heroOutline

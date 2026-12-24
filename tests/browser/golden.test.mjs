@@ -17,6 +17,9 @@ import { basin, gallery, parade, showcase } from '../support/gallery.mjs'
 import { house, until } from '../support/house.mjs'
 import { chamber, hill, homestead, inn, showroom } from '../support/interiors.mjs'
 import * as living from '../support/meadow.mjs'
+import { bestiary } from '../support/bestiary.mjs'
+import * as tib from '../support/parlor.mjs'
+import * as wild from '../support/wildlife.mjs'
 import { market, parade as people, setOff } from '../support/people.mjs'
 import { village } from '../support/waterside.mjs'
 import { comparePixels, decodePng } from '../support/png.mjs'
@@ -32,12 +35,25 @@ const game = ({ id, world, story }) => ({
   settings: { story },
   story,
 })
-const meadow = fileURLToPath(new URL('../support/meadow.mjs', import.meta.url))
+const support = (name) => fileURLToPath(new URL('../support/' + name + '.mjs', import.meta.url))
+const meadow = support('meadow')
 const seasons = (days) => Array.from({ length: days }, () => ({ rest: 24 }))
 
 function rainy(sim) {
-  for (let hour = 0; hour < 24 && sim.environment.weather !== 'rain'; hour += 0.25) sim.setHour(hour)
-  assert.equal(sim.environment.weather, 'rain')
+  for (let day = 0; day < 40; day++) {
+    for (let hour = 9; hour < 16; hour += 0.25) {
+      sim.setHour(hour)
+      if (sim.environment.weather === 'rain') return
+    }
+    sim.step({ waitHours: 24 })
+  }
+  assert.fail('No rain fell by day')
+}
+
+// A dry hour, so nothing falls in front of a sheet.
+function dry(sim) {
+  for (let hour = 9; hour < 16 && sim.environment.weather !== 'clear'; hour += 0.25) sim.setHour(hour)
+  assert.equal(sim.environment.weather, 'clear')
 }
 
 // The first rain to fall in the dark, a few days on.
@@ -77,6 +93,28 @@ const halfway = (via) => ({
   y: 0,
   hour: 18,
   prepare: (sim) => until(sim, { up: true }, () => sim.player.climb?.at > 0.5),
+})
+
+// Half a sheet of every creature in every pose.
+const sheet = (region) => ({
+  world: bestiary(),
+  config: support('bestiary'),
+  region,
+  x: 0,
+  y: 0,
+  panorama: true,
+  prepare: dry,
+})
+// A wood with animals, at an hour of the first day of a season from spring on.
+const glade = (season, hour, view) => ({
+  world: wild.glade(),
+  settings: wild,
+  config: support('wildlife'),
+  steps: seasons(season),
+  hour,
+  region: 'vale',
+  y: 20,
+  ...view,
 })
 
 const first = game({ world: starter, story: nell })
@@ -165,6 +203,7 @@ const scenes = {
   // The same tavern full of guests and with everyone asleep upstairs.
   'inn-evening': { ...game(inn()), hour: 20 },
   'inn-asleep': { ...game(inn()), hour: 3 },
+  'inn-inside-asleep': { ...game(inn()), region: 'inside', x: -20, y: 0, hour: 3 },
   'inn-inside': { ...game(inn()), region: 'inside', x: -20, y: 0, hour: 20 },
   'meadow-spring': { world: living.meadow(), settings: living, config: meadow, hour: 16 },
   'meadow-summer': {
@@ -188,6 +227,25 @@ const scenes = {
     steps: seasons(3),
     hour: 9,
   },
+  'creatures-beasts': sheet('beasts'),
+  'creatures-birds': sheet('birds'),
+  'creatures-beasts-slope': sheet('beasts-slope'),
+  'creatures-birds-slope': sheet('birds-slope'),
+  'cat-hearth': {
+    world: tib.parlor(),
+    settings: tib,
+    config: support('parlor'),
+    region: 'inside',
+    x: -40,
+    y: 0,
+    hour: 21.5,
+  },
+  'glade-day': glade(1, 9, { x: 0, panorama: true }),
+  'glade-mist': glade(1, 6, { x: 0, panorama: true }),
+  'glade-moths': glade(1, 21.5, { x: 20 }),
+  'glade-fireflies': glade(1, 21.5, { x: 0, panorama: true }),
+  'glade-autumn': glade(2, 10, { x: 0, panorama: true }),
+  'glade-winter': glade(3, 9, { x: 0, panorama: true }),
 }
 
 for (const [name, { world, steps, hour, prepare, settings, ...view }] of Object.entries(scenes)) {

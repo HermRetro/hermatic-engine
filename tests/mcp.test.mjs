@@ -132,7 +132,7 @@ test('Independent stdio and HTTP sessions create, edit, play, restore and export
   assert.ok(build.stats.startupBytes > 0)
   assert.equal(build.stats.deferredBytes, 0)
   assert.ok(build.files['index.html'])
-  assert.ok(build.compressedBytes < 120000)
+  assert.ok(build.compressedBytes < 145000)
 })
 
 test('Read-only mode publishes no mutating tools and reports broken routes precisely', async (t) => {

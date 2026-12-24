@@ -44,29 +44,29 @@ The exported `backdrops` and `interiors` list these names. The `palette` option 
 - In an `interior` region set the main floor near 70 pixels above the bottom. A cave hangs its roof 150 pixels above that floor. Rain stays outdoors.
 - Keep every region at least as wide as the widest view, 480 pixels in the default player. A narrower region shows scenery past its bounds.
 
-| Entity kind                                         | Default drawing                                                                                                                                                                                     |
-| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `spawn`, `habitat`                                  | Invisible. A habitat anchors an [ecology](ecology.md)                                                                                                                                               |
-| `pickup`, `crystal`, unknown kinds                  | Gemstone in a ring of stones. The `coin` variant bobs                                                                                                                                               |
-| `tower`, `beacon`                                   | Striped lighthouse with pennant, about 165 pixels tall                                                                                                                                              |
-| `door`, `house`                                     | One of three houses outside, an arched door inside                                                                                                                                                  |
-| `tavern`                                            | Two storeys, a long roof and a hanging sign                                                                                                                                                         |
-| `stall`, `mooring`                                  | Market stall with an awning, mooring post with a rope                                                                                                                                               |
-| `lantern`                                           | Small lantern, made to be mounted                                                                                                                                                                   |
-| `entrance`                                          | Way into a hillside, a cellar or a stair                                                                                                                                                            |
-| `npc`, `wildlife`                                   | [Person](#people) and rabbit, respectively                                                                                                                                                          |
-| `checkpoint`, `flag`                                | Waving pennant                                                                                                                                                                                      |
-| `portal`, `sign`, `lamp`, `chest`, `boat`, `bridge` | Landmark or prop                                                                                                                                                                                    |
-| `tree`                                              | `oak`, `orchard`, `pine` and `poplar`. The theme and the place of the tree pick one by default. `hollow` has a door and windows, and a tree whose link leads into a `tree` room is hollow by itself |
-| `cactus`, `mushroom`                                | Saguaro and a pair of toadstools                                                                                                                                                                    |
-| `windmill`                                          | Stone mill with turning sails, about 90 pixels tall                                                                                                                                                 |
-| `well`, `ruin`, `statue`, `tent`                    | Roofed well, broken colonnade, robed figure, camp tent                                                                                                                                              |
-| `campfire`                                          | Flickering fire that throws embers and lights the dark                                                                                                                                              |
-| `barrel`, `fence`                                   | Small props for yards and docks                                                                                                                                                                     |
-| `bed`, `bench`                                      | A made bed, and a bench for two or three                                                                                                                                                            |
-| `hearth`                                            | Brick fireplace with a clock on its mantel                                                                                                                                                          |
-| `table`, `plant`                                    | A table laid for a meal, and a bush in a clay pot                                                                                                                                                   |
-| [Furniture](#rooms-and-furniture) and windows       | Everything else a room holds                                                                                                                                                                        |
+| Entity kind                                         | Default drawing                                                                                                                                                                                                                                                |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `spawn`, `habitat`                                  | Invisible. A habitat anchors an [ecology](ecology.md)                                                                                                                                                                                                          |
+| `pickup`, `crystal`, unknown kinds                  | Gemstone in a ring of stones. The `coin` variant bobs                                                                                                                                                                                                          |
+| `tower`, `beacon`                                   | Striped lighthouse with pennant, about 165 pixels tall                                                                                                                                                                                                         |
+| `door`, `house`                                     | One of three houses outside, an arched door inside                                                                                                                                                                                                             |
+| `tavern`                                            | Two storeys, a long roof and a hanging sign                                                                                                                                                                                                                    |
+| `stall`, `mooring`                                  | Market stall with an awning, mooring post with a rope                                                                                                                                                                                                          |
+| `lantern`                                           | Small lantern, made to be mounted                                                                                                                                                                                                                              |
+| `entrance`                                          | Way into a hillside, a cellar or a stair                                                                                                                                                                                                                       |
+| `npc`, `wildlife`                                   | [Person](#people), and [animal](#animals) of `data.species` or a hare                                                                                                                                                                                          |
+| `checkpoint`, `flag`                                | Waving pennant                                                                                                                                                                                                                                                 |
+| `portal`, `sign`, `lamp`, `chest`, `boat`, `bridge` | Landmark or prop                                                                                                                                                                                                                                               |
+| `tree`                                              | `oak`, `orchard`, `pine` and `poplar`. The theme and the place of the tree pick one by default. `hollow` has a door and windows, and a tree whose link leads into a `tree` room is hollow by itself. `snag` is a dead, broken trunk, where an owl likes to sit |
+| `cactus`, `mushroom`                                | Saguaro and a pair of toadstools                                                                                                                                                                                                                               |
+| `windmill`                                          | Stone mill with turning sails, about 90 pixels tall                                                                                                                                                                                                            |
+| `well`, `ruin`, `statue`, `tent`                    | Roofed well, broken colonnade, robed figure, camp tent                                                                                                                                                                                                         |
+| `campfire`                                          | Flickering fire that throws embers and lights the dark                                                                                                                                                                                                         |
+| `barrel`, `fence`                                   | Small props for yards and docks                                                                                                                                                                                                                                |
+| `bed`, `bench`                                      | A made bed, and a bench for two or three                                                                                                                                                                                                                       |
+| `hearth`                                            | Brick fireplace with a clock on its mantel                                                                                                                                                                                                                     |
+| `table`, `plant`                                    | A table laid for a meal, and a bush in a clay pot                                                                                                                                                                                                              |
+| [Furniture](#rooms-and-furniture) and windows       | Everything else a room holds                                                                                                                                                                                                                                   |
 
 Use `entrance` or `door` for a way in that a person built. The violet `portal` is for magic.
 
@@ -166,7 +166,7 @@ Give an interior region a [`room`](world.md#rooms) and it is drawn as a building
 - With `cellar` the lowest storey lies in the earth behind rough stone.
 - The chimney rises from the `hearth` or `stove` nearest to `chimney`, or from the first one in the room when the field is left out. It passes through every floor on the way and smokes while the fire burns.
 - `wallpaper` covers the wall of a `timber` or `plaster` room over its panelling.
-- In a `cave` the rock comes forward behind doors, shelves and the fire, whose chimney is laid dry up to the vault.
+- In a `cave` the rock comes forward behind doors, shelves and the fire. The chimney of a hearth or stove is laid dry up to the vault, and a campfire burns in the open without one.
 - Posts stand about every 96 pixels and step aside for doors, windows, stairs and tall furniture.
 
 A link climbed [`via`](world.md#stairs-ladders-and-lifts) stairs, steps, a ladder, a rope, a vine or a lift is drawn from floor to floor. The opening over it is cut out of the boards and trimmed. Stairs run in front of the windows and pictures on the wall behind them. Out of doors, `steps` are built of stone from each tread down to the ground, on a slope too.
@@ -240,7 +240,7 @@ const renderer = createRenderer(canvas, {
 })
 ```
 
-All hooks draw in world pixels with positive y pointing down. Each receives an `ArtFrame` with `pixels`, `sim`, `region`, `camera`, `palette`, `quality`, `time` and `light`. Treat simulation and camera data as read-only. Use `time` for ambient animation. It tracks simulation seconds and stays at zero in reduced motion. For gameplay timing, use `sim.tick`.
+All hooks draw in world pixels with positive y pointing down. Each receives an `ArtFrame` with `pixels`, `sim`, `region`, `camera`, `palette`, `quality`, `time`, `wind` and `light`. Treat simulation and camera data as read-only. Use `time` for ambient animation. It tracks simulation seconds and stays at zero in reduced motion. For gameplay timing, use `sim.tick`. `wind` runs from -1 to 1, positive to the right, and bends the grass and the falling leaves of the same frame.
 
 1. `background(frame)` draws over the sky or room, behind terrain.
 2. `entityArtists[id](frame, entity)` takes priority over `artists[kind](frame, entity)`. The selected function replaces that entity's art and its default light. The renderer queries nearby actors with 70 pixels of horizontal overscan and 170 pixels of vertical space above their feet, or more where a mount raises its art higher. Entities further out still add their built-in, authored or `entityLights` light, so a glow never pops into view. An artist that calls `frame.light` itself only runs once its entity is this close, so give a wide light to `entityLights` instead.
@@ -250,7 +250,7 @@ All hooks draw in world pixels with positive y pointing down. Each receives an `
 
 Everything the hooks draw outdoors sits under the night, so a figure is dark until it steps into light. The hero carries a small one that clears the dark without a glow. After dark the land, actors, hero and hooks share a transparent layer of their own, which keeps the night off the sky and open water. A hook that reads pixels back or uses a blend mode there sees that layer, not the sky.
 
-For a variation on a built-in, import `landmark`, `hero`, `marker`, `villager` or `wildlife` from the art module. For instance, a custom keeper can call `villager(frame.pixels, entity.x, entity.y, frame.time, entity.dir)` before drawing an accessory. For data-only projects, see [authored sprites and lighting](authoring.md).
+For a variation on a built-in, import `landmark`, `hero`, `marker`, `villager`, `wildlife` or [`creature`](#animals) from the art module. For instance, a custom keeper can call `villager(frame.pixels, entity.x, entity.y, frame.time, entity.dir)` before drawing an accessory. For data-only projects, see [authored sprites and lighting](authoring.md).
 
 Use `pixels.rect(color, x, y, width, height)`, `line(color, x, y, endX, endY)`, `oval(color, x, y, rx, ry)`. The raw `pixels.ctx` uses canvas coordinates. Subtract `camera.x` and `camera.y` from world positions before calling it directly. Pass `true` as the last argument to `sprite(rows, colors, x, y, flip)` to mirror horizontally. `frameAt(frames, tick, ticksPerFrame, false)` holds the last frame. `noise(integer, seed)` returns a repeatable sample in [0, 1).
 
@@ -269,11 +269,13 @@ Each frame keeps one list of lights. Lamps, towers, beacons, the windows of hous
 
 At night the renderer lays a navy layer over the land with a steady, stepped hole for every light, then draws banded glows in each light's color. Dusk and dawn also wash the land in the color low in the sky. Lights breathe at two frequencies offset by their position, as in World 4-04, and hold still under reduced motion. Outdoors the glows appear from dusk. Indoors lamps always glow and the room stays dim. A frame holds up to `lightLimit` lights in view and ignores one whose place or size is not a number. Low quality draws one glow band per light at a steady size, breathing in brightness only, and at most four embers.
 
+Indoors light stops at solid ground, a few pixels under the floor that lies on it. It still falls through an upper floor and into a cellar below. A lamp or lantern in a building where people live goes out when the last of them is asleep and no fire burns. One whose `states` set `lit` keeps those hours instead, and a building without people leaves its lanterns alone.
+
 The sky is eight flat bands joined by a checkered dither, six pixels deep outdoors and two in a window. Their colors follow the hour, tinted toward the region's `sky` and `haze` so each theme keeps its hue. A large sun crosses by day and a moon by night, each with a lower half in a second color and lines of cloud across it. Stars come out at dusk, twinkle and a few flare into crosses. Open water carries a broken reflection in the color of whichever is up. Rain and falling snow close the sky over in grey and hide the sun. A wet night stays navy, with a dimmed moon and fewer stars. Mist, open water, the tide line and cabin windows take the same hour colors, so a window shows dusk at dusk and stars at night. Distant ridges and forests turn plum and then navy in eight steps as night falls. A climate that holds `night` on or off holds the whole sky with it. `skyColors(palette, { hour, night, storm })` returns the eight band colors as RGB numbers for custom art.
 
 ## Seasons and wildlife
 
-A game with an [ecology](ecology.md) is drawn with it. Settled snow lies along every surface outdoors, patchy when thin, and snow falls with the wind. Each plant is a shrub that blossoms, carries berries, stands bare of fruit, drops its leaves for winter or wilts in a degraded habitat. Each animal is a hare that hops, grazes, curls up to sleep and shows a heart to a friend. Footprints fade in snow and mud. The prompt marker points at whatever the action would tend.
+A game with an [ecology](ecology.md) is drawn with it. Settled snow lies along every surface outdoors, patchy when thin, and snow falls with the wind. Each plant is a shrub that blossoms, carries berries, stands bare of fruit, drops its leaves for winter or wilts in a degraded habitat. Trees turn red in autumn. In winter their crowns thin out to twigs with a few leaves, without fruit, and carry the snow that lies. Pines stay green all year. The grass goes dry in autumn and pale in winter, and flowers open in spring and summer only. The ground of `desert` and `alpine` keeps its color. Each animal is drawn from its [body](#animals) and shows a heart to a friend. Footprints fade in snow and mud. The prompt marker points at whatever the action would tend.
 
 Draw a species your own way with `flora` and `fauna`, keyed by the species name. Each receives the frame and the plant or animal sampled for it.
 
@@ -292,6 +294,58 @@ const art = {
 ```
 
 `frame.ecology` holds the sampled season, climate, habitats, plants, animals and tracks for `background` and `foreground` hooks, for example to tint a pond that has frozen.
+
+### Animals
+
+There is art for eight bodies: `fox`, `frog`, `owl`, `gull`, `songbird`, `hare`, `deer` and `cat`. The [species](ecology.md) of an animal picks its body, `size` and `palette`, and its activity picks the pose. Animals stand on the ground under each foot, so they lean with a slope, and birds close their claws on the top of whatever holds them. Cats, foxes, deer and owls show bright eyes in the dark where a lamp reaches them.
+
+A map can hold a single animal without an ecology. Give an entity the kind `wildlife` and name its species in `data`.
+
+```json
+{ "id": "vixen", "kind": "wildlife", "surface": "path", "x": 220, "data": { "species": "fox" } }
+```
+
+Draw one yourself with `creature(pixels, options, tick, ground)`. It returns the places of its open eyes.
+
+```js
+import { creature } from '@hermretro/hermatic-engine/art'
+
+const art = {
+  foreground: ({ pixels, sim }) =>
+    creature(
+      pixels,
+      { body: 'fox', pose: 'sit', x: 220, y: 180, palette: { coat: '#c9d6e2' } },
+      sim.tick,
+    ),
+}
+```
+
+- `pose` is one of `creaturePoses`: `idle`, `walk`, `run`, `sit`, `rest`, `sleep`, `eat`, `drink`, `look`, `perch`, `swim`, and for birds `takeoff`, `flap`, `glide` and `land`.
+- An animal of the ecology takes its pose from what it is doing. A bird in the air leaves with `takeoff`, beats and glides along its flight, and comes down with `land`. It is drawn at the height the simulation gives.
+- `y` is the ground under its feet, or the water it swims on. `ground` gives the ground at each `x` on a slope, or undefined where there is none.
+- `dir` is 1 or -1, `size` runs from 0.75 to 1.5, and `seed` keeps two of a kind from breathing together.
+- `palette` can change `coat`, `shade`, `light`, `belly` and `mark`.
+- Steps follow `x`, so an animal that moves plants its feet and one that stands still never marches.
+
+### Life in the air
+
+Small things move in the air and the water. Each comes from something in the world, so a scene gets them by having the source.
+
+| Kind        | Where it comes from                                                                                                                   |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `moths`     | Lit lamps outdoors, on dry nights outside winter                                                                                      |
+| `fireflies` | Grass on dry summer nights                                                                                                            |
+| `leaves`    | Trees in autumn. They fall to the ground below the tree and lie there                                                                 |
+| `mist`      | Hollows and water in a `forest` or before `woods`, from 4:00 to 8:30. Its long soft wisps lie behind the ground and what stands on it |
+| `dust`      | Daylight through a window                                                                                                             |
+| `pollen`    | Grass on dry days in spring and summer                                                                                                |
+| `breath`    | People and animals outdoors in freezing air                                                                                           |
+| `snow`      | Falling snow                                                                                                                          |
+| `fish`      | Pools deep enough to hide them, until they freeze                                                                                     |
+| `rings`     | Pools, from fish, rain, swimmers and divers                                                                                           |
+| `grass`     | Bare ground outdoors. Tufts lean in the wind and part for whoever runs by                                                             |
+
+A game without an ecology has the season its theme looks like: autumn in `dusk`, winter in `alpine` and summer elsewhere. Its wind picks up with the rain. `ambientBudget` holds the most of each kind that a view of 480 by 270 pixels shows at `high` and `low` quality. A larger view gets more by its area, so a wide capture snows as thickly as the game. What a foot or a take-off throws up takes the color of that place: grass or sand, snow, or the foam of the water. Reduced motion holds all of it still.
 
 ## Camera and performance
 

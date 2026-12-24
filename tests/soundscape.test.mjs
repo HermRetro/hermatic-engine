@@ -240,3 +240,92 @@ test('Web Audio borrows a running context, limits voices and releases the graph'
   assert.equal(sources.at(-1).startTime, 1.5)
   music.dispose()
 })
+
+const voices = ['owl', 'gull', 'songbird', 'frog', 'fox', 'deer', 'cat', 'hare']
+
+test('Every animal calls in tune with the bar, softly and in a voice of its own', (t) => {
+  const { sound, messages } = native(t)
+  sound.update(0)
+  const heard = new Set()
+  // The chord of each bar, as the score itself plays it. Pitch classes count from C.
+  const pitch = (hz) => ((Math.round(12 * Math.log2(hz / 440)) % 12) + 21) % 12
+  for (const [i, animal] of voices.entries()) {
+    for (let t = 0; t < 40 + i * 7; t++) sound.update(0.1)
+    messages.length = 0
+    assert.equal(sound.call(animal), true, animal)
+    assert.ok(messages.length >= 1 && messages.every(({ bus }) => bus === 'ambience'), animal)
+    for (const { hz, gain } of messages) {
+      const cents = 1200 * Math.log2(hz / 440)
+      assert.ok(Math.abs(cents - Math.round(cents / 100) * 100) < 1, animal + ' sings a true note')
+      assert.ok(gain <= 0.08, animal + ' is soft')
+    }
+    const scale = new Set(
+      Array.from({ length: 64 }, (_, tick) => defaultScore(tick, { intensity: 1, night: 0 }, 0.35))
+        .flat()
+        .filter(({ wave }) => wave !== 'noise')
+        .map(({ hz }) => pitch(hz)),
+    )
+    assert.ok(
+      messages.every(({ hz }) => scale.has(pitch(hz))),
+      animal + ' keeps to the key',
+    )
+    heard.add(JSON.stringify(messages.map(({ wave, hz, duration }) => [wave, hz, duration])))
+  }
+  assert.equal(heard.size, voices.length)
+  assert.equal(sound.call('dragon'), false)
+  assert.equal(sound.call('constructor'), false)
+})
+
+test('Calls come in on the beat and never on top of one another', (t) => {
+  let milliseconds = 0
+  globalThis.__now = () => milliseconds
+  t.after(() => delete globalThis.__now)
+  const { sound, messages } = native(t)
+  const spans = []
+  const eighth = 30 / 84
+  sound.update(0)
+  for (let frame = 1; frame < 60 * 30; frame++) {
+    milliseconds = (frame * 1000) / 60
+    sound.update(1 / 60)
+    messages.length = 0
+    if (!sound.call(voices[frame % voices.length])) continue
+    const now = milliseconds / 1000
+    const [first] = messages
+    const beat = (now + first.delay) / eighth
+    assert.ok(Math.abs(beat - Math.round(beat)) < 0.06, 'enters on an eighth')
+    spans.push([now + first.delay, now + Math.max(...messages.map((m) => m.delay + m.duration))])
+  }
+  assert.ok(spans.length > 8)
+  for (const [i, [from]] of spans.slice(1).entries()) assert.ok(from >= spans[i][1] + 0.4)
+})
+
+test('A call fades with distance, pans to its side and is muffled indoors', (t) => {
+  const from = (place, state = {}) => {
+    const { sound, messages } = native(t)
+    sound.update(0, { x: 0, y: 0, ...state })
+    messages.length = 0
+    return { sent: sound.call('owl', place), first: messages[0] }
+  }
+  const here = from({ x: 0, y: 0 }).first
+  const right = from({ x: 200, y: 0 }).first
+  const left = from({ x: -200, y: 0 }).first
+  assert.equal(here.pan, 0)
+  assert.ok(right.pan > 0.3 && left.pan === -right.pan)
+  assert.ok(right.gain < here.gain && right.gain > 0)
+  assert.equal(from({ x: 600, y: 0 }).sent, false)
+  const inside = from({ x: 200, y: 0 }, { interior: true }).first
+  assert.ok(inside.cutoff < right.cutoff && inside.gain < right.gain)
+})
+
+test('A score of its own hears calls on one steady chord', (t) => {
+  const { sound, messages } = native(t, { score: () => [] })
+  sound.update(0)
+  const sung = [0, 1].map(() => {
+    messages.length = 0
+    assert.equal(sound.call('owl'), true)
+    const notes = messages.filter(({ type }) => type === 'note').map(({ hz }) => hz)
+    for (let i = 0; i < 90; i++) sound.update(0.1)
+    return notes
+  })
+  assert.deepEqual(sung[0], sung[1])
+})

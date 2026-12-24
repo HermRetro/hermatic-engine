@@ -133,7 +133,8 @@ test(`exported starter supports keyboard travel and touch offline (${engine})`, 
   assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Continue')
   await page.keyboard.press('Enter')
   await page.clock.runFor(32)
-  assert.equal(await action.isVisible(), false)
+  // The rabbit by the stones may be near enough to feed. The tower is out of reach.
+  assert.notEqual(await prompt.textContent(), 'Enter')
   await page.keyboard.down('ArrowRight')
   await page.clock.runFor(512)
   await page.keyboard.up('ArrowRight')
@@ -555,6 +556,8 @@ test(`the shell offers and saves an ecology's care (${engine})`, async (t) => {
     `import { mount } from '@hermretro/hermatic-engine/shell'
 import world from './world.json'
 
+// This game lists habitats of its own, with none for the animals of the starter.
+delete world.ecology
 world.entities.find((entity) => entity.id === 'daisies').kind = 'habitat'
 mount(document.querySelector('main'), world, {
   start: false,

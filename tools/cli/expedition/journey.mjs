@@ -23,7 +23,10 @@ function roundTrip(map, options, sim) {
   const after = copy.save()
   const changed = Object.keys(saved).filter((key) => !isDeepStrictEqual(saved[key], after[key]))
   if (!isDeepStrictEqual(sim.environment, copy.environment)) changed.push('environment')
-  if (!isDeepStrictEqual(sim.action(), copy.action())) changed.push('action')
+  // A reload puts every animal back where the hour has it, so who is there to be fed can differ.
+  const prompts = [sim.action(), copy.action()]
+  if (!prompts.some((prompt) => prompt?.ecology === 'feed') && !isDeepStrictEqual(...prompts))
+    changed.push('action')
   return changed
 }
 

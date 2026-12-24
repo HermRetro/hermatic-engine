@@ -241,7 +241,7 @@ test('Placement templates author a conversation, reward, gate and wildlife witho
     await page.getByRole('radio', { name }).check()
   }
   await page.goto(url)
-  await button('rabbit').click()
+  await button('stones').click()
   await choose('Guide')
   await field('First meeting').fill('A spark opens the way.')
   await field('Next meeting').fill('Welcome back!')

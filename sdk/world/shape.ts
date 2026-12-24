@@ -8,6 +8,7 @@ interface Rule {
   enum?: unknown[]
   type?: string
   properties?: Record<string, Rule>
+  additionalProperties?: boolean | Rule
   required?: string[]
   items?: Rule
   minItems?: number
@@ -46,11 +47,21 @@ export function matchesSchema(input: unknown, errors: Diagnostic[]): input is Wo
       report(errors, { severity: 'error', code, message, path: at })
     }
     if (rule.enum) {
-      if (!rule.enum.includes(value)) fail('Expected ' + rule.enum.join(' or '))
+      if (!rule.enum.includes(value))
+        fail(
+          'Expected ' + rule.enum.join(' or ') + (typeof value === 'string' ? `, not "${value}"` : ''),
+        )
     } else if (rule.type === 'object') {
       if (!record(value)) return fail('Expected a JSON object')
+      const each = rule.additionalProperties
       if (!rule.properties) {
         if (!json(value)) fail('Expected acyclic JSON data with at most 64 levels of nesting')
+        // The pictures of a kind are left to the authoring checks, which know what a recipe holds.
+        else if (typeof each === 'object' && !each.properties)
+          for (const [key, item] of Object.entries(value)) {
+            if (truncated(errors)) return
+            visit(each, item, path + '.' + key)
+          }
         return
       }
       for (const key of rule.required ?? []) {
@@ -88,6 +99,7 @@ export function matchesSchema(input: unknown, errors: Diagnostic[]): input is Wo
       }
     } else if (rule.type === 'string' && rule.pattern) {
       if (typeof value !== 'string' || !value.trim()) fail('Expected a non-blank string')
+      else if (rule === definitions.color && !new RegExp(rule.pattern).test(value)) fail('Use #RRGGBB.')
       else if (rule === schema.properties.id && !new RegExp(rule.pattern).test(value))
         fail(
           'Start with a lowercase letter. Use lowercase letters, digits and hyphens.',

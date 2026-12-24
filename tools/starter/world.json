@@ -9,14 +9,28 @@
       "name": "Wren Island",
       "kind": "outdoor",
       "theme": "coast",
-      "bounds": { "left": 0, "top": -120, "right": 840, "bottom": 270 }
+      "bounds": {
+        "left": 0,
+        "top": -120,
+        "right": 840,
+        "bottom": 270
+      }
     },
     {
       "id": "loft",
       "name": "Keeper’s Loft",
       "kind": "interior",
-      "bounds": { "left": 0, "top": -120, "right": 480, "bottom": 270 },
-      "room": { "material": "stone", "roof": "dome", "chimney": 92 }
+      "bounds": {
+        "left": 0,
+        "top": -120,
+        "right": 480,
+        "bottom": 270
+      },
+      "room": {
+        "material": "stone",
+        "roof": "dome",
+        "chimney": 92
+      }
     }
   ],
   "surfaces": [
@@ -53,9 +67,24 @@
     }
   ],
   "entities": [
-    { "id": "arrival", "surface": "shore", "x": 152, "kind": "spawn" },
-    { "id": "pine", "surface": "shore", "x": 60, "kind": "tree" },
-    { "id": "daisies", "surface": "shore", "x": 115, "kind": "flower" },
+    {
+      "id": "arrival",
+      "surface": "shore",
+      "x": 152,
+      "kind": "spawn"
+    },
+    {
+      "id": "pine",
+      "surface": "shore",
+      "x": 60,
+      "kind": "tree"
+    },
+    {
+      "id": "daisies",
+      "surface": "shore",
+      "x": 115,
+      "kind": "flower"
+    },
     {
       "id": "key",
       "surface": "shore",
@@ -64,7 +93,12 @@
       "grants": ["lens"],
       "label": "Take lens"
     },
-    { "id": "stones", "surface": "shore", "x": 292, "kind": "rock" },
+    {
+      "id": "stones",
+      "surface": "shore",
+      "x": 292,
+      "kind": "rock"
+    },
     {
       "id": "tower",
       "surface": "shore",
@@ -72,23 +106,60 @@
       "kind": "tower",
       "label": "Enter",
       "requires": ["lens"],
-      "data": { "hermatic": { "states": [{ "when": { "without": ["lit"] }, "set": { "lit": false } }] } }
+      "data": {
+        "hermatic": {
+          "states": [
+            {
+              "when": {
+                "without": ["lit"]
+              },
+              "set": {
+                "lit": false
+              }
+            }
+          ]
+        }
+      }
     },
     {
       "id": "cottage",
       "surface": "shore",
       "x": 510,
       "kind": "house",
-      "data": { "hermatic": { "states": [{ "when": {}, "set": { "variant": "barn" } }] } }
+      "data": {
+        "hermatic": {
+          "states": [
+            {
+              "when": {},
+              "set": {
+                "variant": "barn"
+              }
+            }
+          ]
+        }
+      }
     },
     {
       "id": "porch",
       "surface": "shore",
       "x": 548,
       "kind": "lantern",
-      "data": { "hermatic": { "mount": { "as": "hang", "lift": 15, "on": "cottage" } } }
+      "data": {
+        "hermatic": {
+          "mount": {
+            "as": "hang",
+            "lift": 15,
+            "on": "cottage"
+          }
+        }
+      }
     },
-    { "id": "pier", "surface": "shore", "x": 690, "kind": "boat" },
+    {
+      "id": "pier",
+      "surface": "shore",
+      "x": 690,
+      "kind": "boat"
+    },
     {
       "id": "nell",
       "surface": "shore",
@@ -109,16 +180,37 @@
             }
           },
           "story": [
-            { "type": "talk", "id": "morning" },
-            { "type": "talk", "id": "evening" }
+            {
+              "type": "talk",
+              "id": "morning"
+            },
+            {
+              "type": "talk",
+              "id": "evening"
+            }
           ]
         }
       }
     },
-    { "id": "rabbit", "surface": "shore", "x": 455, "kind": "wildlife", "data": { "roam": 50 } },
-    { "id": "stairs", "surface": "floor", "x": 164, "kind": "door", "label": "Leave" },
-    { "id": "stair-foot", "surface": "floor", "x": 400, "kind": "spawn" },
-    { "id": "stair-head", "surface": "lamp-room", "x": 318, "kind": "spawn" },
+    {
+      "id": "stairs",
+      "surface": "floor",
+      "x": 164,
+      "kind": "door",
+      "label": "Leave"
+    },
+    {
+      "id": "stair-foot",
+      "surface": "floor",
+      "x": 400,
+      "kind": "spawn"
+    },
+    {
+      "id": "stair-head",
+      "surface": "lamp-room",
+      "x": 318,
+      "kind": "spawn"
+    },
     {
       "id": "signal",
       "surface": "lamp-room",
@@ -128,58 +220,256 @@
       "grants": ["lit"],
       "data": {
         "hermatic": {
-          "states": [{ "when": { "without": ["lit"] }, "set": { "lit": false } }],
-          "mount": { "as": "hang", "lift": 48 }
+          "states": [
+            {
+              "when": {
+                "without": ["lit"]
+              },
+              "set": {
+                "lit": false
+              }
+            }
+          ],
+          "mount": {
+            "as": "hang",
+            "lift": 48
+          }
         }
       }
     },
-    { "id": "chest", "surface": "lamp-room", "x": 192, "kind": "chest" },
-    { "id": "oil", "surface": "lamp-room", "x": 398, "kind": "barrel" },
-    { "id": "cot", "surface": "lamp-room", "x": 142, "kind": "bed" },
+    {
+      "id": "chest",
+      "surface": "lamp-room",
+      "x": 192,
+      "kind": "chest"
+    },
+    {
+      "id": "oil",
+      "surface": "lamp-room",
+      "x": 398,
+      "kind": "barrel"
+    },
+    {
+      "id": "cot",
+      "surface": "lamp-room",
+      "x": 142,
+      "kind": "bed"
+    },
     {
       "id": "west-window",
       "surface": "lamp-room",
       "x": 192,
       "kind": "tall-window",
-      "data": { "hermatic": { "mount": { "as": "wall", "lift": 22 } } }
+      "data": {
+        "hermatic": {
+          "mount": {
+            "as": "wall",
+            "lift": 22
+          }
+        }
+      }
     },
     {
       "id": "east-window",
       "surface": "lamp-room",
       "x": 284,
       "kind": "tall-window",
-      "data": { "hermatic": { "mount": { "as": "wall", "lift": 22 } } }
+      "data": {
+        "hermatic": {
+          "mount": {
+            "as": "wall",
+            "lift": 22
+          }
+        }
+      }
     },
-    { "id": "floor/rug-1", "surface": "floor", "x": 92, "kind": "rug" },
+    {
+      "id": "floor/rug-1",
+      "surface": "floor",
+      "x": 92,
+      "kind": "rug"
+    },
     {
       "id": "floor/window-1",
       "surface": "floor",
       "x": 233,
       "kind": "window",
-      "data": { "hermatic": { "mount": { "as": "wall", "lift": 30 } } }
+      "data": {
+        "hermatic": {
+          "mount": {
+            "as": "wall",
+            "lift": 30
+          }
+        }
+      }
     },
-    { "id": "floor/hearth-1", "surface": "floor", "x": 92, "kind": "hearth" },
-    { "id": "floor/chair-1", "surface": "floor", "x": 207, "kind": "chair" },
-    { "id": "floor/table-1", "surface": "floor", "x": 243, "kind": "table" },
-    { "id": "floor/chair-2", "surface": "floor", "x": 279, "kind": "chair" },
+    {
+      "id": "floor/hearth-1",
+      "surface": "floor",
+      "x": 92,
+      "kind": "hearth"
+    },
+    {
+      "id": "floor/chair-1",
+      "surface": "floor",
+      "x": 207,
+      "kind": "chair"
+    },
+    {
+      "id": "floor/table-1",
+      "surface": "floor",
+      "x": 243,
+      "kind": "table"
+    },
+    {
+      "id": "floor/chair-2",
+      "surface": "floor",
+      "x": 279,
+      "kind": "chair"
+    },
     {
       "id": "floor/lantern-1",
       "surface": "floor",
       "x": 261,
       "kind": "lantern",
-      "data": { "hermatic": { "mount": { "as": "hang", "lift": 60 } } }
+      "data": {
+        "hermatic": {
+          "mount": {
+            "as": "hang",
+            "lift": 60
+          }
+        }
+      }
+    },
+    {
+      "id": "meadow",
+      "surface": "shore",
+      "x": 100,
+      "kind": "habitat",
+      "radius": 70
+    },
+    {
+      "id": "stony-bank",
+      "surface": "shore",
+      "x": 318,
+      "kind": "habitat",
+      "radius": 40
+    },
+    {
+      "id": "strand",
+      "surface": "shore",
+      "x": 590,
+      "kind": "habitat",
+      "radius": 40
+    },
+    {
+      "id": "fireside",
+      "surface": "floor",
+      "x": 130,
+      "kind": "habitat",
+      "radius": 70
     }
   ],
   "links": [
-    { "id": "entrance", "from": "tower", "to": "stairs", "bidirectional": true },
-    { "id": "flight", "from": "stair-foot", "to": "stair-head", "bidirectional": true, "via": "stairs" }
+    {
+      "id": "entrance",
+      "from": "tower",
+      "to": "stairs",
+      "bidirectional": true
+    },
+    {
+      "id": "flight",
+      "from": "stair-foot",
+      "to": "stair-head",
+      "bidirectional": true,
+      "via": "stairs"
+    }
   ],
   "volumes": [
     {
       "id": "bay",
       "region": "island",
       "kind": "water",
-      "bounds": { "left": 600, "top": 204, "right": 840, "bottom": 270 }
+      "bounds": {
+        "left": 600,
+        "top": 204,
+        "right": 840,
+        "bottom": 270
+      }
     }
-  ]
+  ],
+  "species": {
+    "linnet": {
+      "body": "songbird",
+      "palette": {
+        "coat": "#a5795a",
+        "shade": "#6b4a45",
+        "light": "#c79a72",
+        "mark": "#c04f4a"
+      }
+    },
+    "house-cat": {
+      "body": "cat",
+      "palette": {
+        "coat": "#8c8794",
+        "shade": "#5b586f",
+        "light": "#b3aeb8",
+        "belly": "#f1ece2",
+        "mark": "#5b586f"
+      }
+    }
+  },
+  "ecology": {
+    "temperatures": {
+      "spring": 12,
+      "winter": -3
+    },
+    "habitats": [
+      {
+        "id": "meadow",
+        "flora": [
+          {
+            "id": "bramble",
+            "species": "bramble",
+            "x": 84,
+            "fruit": "autumn"
+          }
+        ]
+      },
+      {
+        "id": "stony-bank"
+      },
+      {
+        "id": "strand"
+      },
+      {
+        "id": "fireside"
+      }
+    ],
+    "fauna": [
+      {
+        "id": "linnet",
+        "species": "linnet",
+        "home": "meadow",
+        "perches": ["pine"]
+      },
+      {
+        "id": "rabbit",
+        "species": "hare",
+        "home": "stony-bank",
+        "burrow": "stones"
+      },
+      {
+        "id": "gull",
+        "species": "gull",
+        "home": "strand",
+        "perches": ["cottage", "pier"]
+      },
+      {
+        "id": "button",
+        "species": "house-cat",
+        "home": "fireside"
+      }
+    ]
+  }
 }

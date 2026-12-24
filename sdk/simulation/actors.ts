@@ -3,13 +3,24 @@ import { defaultRadius, heightAt } from '../world/spatial.ts'
 import type { Bounds, CompiledWorld, PlacedEntity } from '../world/types.ts'
 import { mix } from './environment.ts'
 import { readClimb } from './save.ts'
+import { footing } from './routes.ts'
 import type { Routines, Stray } from './routines.ts'
 import { HZ, type Player } from './types.ts'
 
-function patrol(map: CompiledWorld, entity: PlacedEntity, roam: number) {
+// A patrol that starts on dry, open ground stays there.
+function patrol(
+  map: CompiledWorld,
+  { clear, stretch }: ReturnType<typeof footing>,
+  entity: PlacedEntity,
+  roam: number,
+) {
   const surface = map.surfaces.get(entity.surface)!
-  const left = Math.max(surface.points[0][0], entity.x - roam)
-  const right = Math.min(surface.points.at(-1)![0], entity.x + roam)
+  const ends = [
+    Math.max(surface.points[0][0], entity.x - roam),
+    Math.min(surface.points.at(-1)![0], entity.x + roam),
+  ] as const
+  const open = clear(surface.id, entity.x, entity.x) && stretch(surface.id, entity.x, ...ends)
+  const [left, right] = open || ends
   let phase = map.world.seed
   for (const char of entity.id) phase = mix(phase, char.codePointAt(0)!)
   const speed = entity.kind === 'wildlife' ? 44 : 17
@@ -37,7 +48,7 @@ function patrol(map: CompiledWorld, entity: PlacedEntity, roam: number) {
     const dir = t < half ? 1 : -1
     const distance = (right - left) * Math.min(1, (t % half) / travel)
     const x = dir === 1 ? left + distance : right - distance
-    const walking = shown.kind === 'npc' && t % half < travel
+    const walking = t % half < travel
     return { ...shown, dir, x, y: heightAt(surface, x), ...(walking && { walking }) }
   }
   return { sample, vertical }
@@ -133,6 +144,7 @@ export function population(
   const movers = new Map<string, (tick: number, shown: PlacedEntity) => PlacedEntity>()
   const scenery = new Map<string, PlacedEntity[]>()
   const reach = new Map<string, { x: number; y: number }>()
+  const ground = footing(map)
   for (const entity of map.entities.values()) {
     if (depthOf(entity) < 1) {
       if (!scenery.has(entity.region)) scenery.set(entity.region, [])
@@ -144,7 +156,7 @@ export function population(
     const roam = entity.data?.roam
     if (typeof roam !== 'number' || !(roam > 0)) continue
     const distance = Math.min(128, roam)
-    const { sample, vertical } = patrol(map, entity, distance)
+    const { sample, vertical } = patrol(map, ground, entity, distance)
     movers.set(entity.id, sample)
     const margin = reach.get(entity.region) ?? { x: 0, y: 0 }
     margin.x = Math.max(margin.x, distance)

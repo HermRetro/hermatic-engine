@@ -2,6 +2,7 @@ import type { Simulation } from '../simulation/index.ts'
 import type { HeroArt, HeroPose } from '../authoring/build.ts'
 import { heroSprite } from '../authoring/kinds.ts'
 import { flightsOf, walked } from '../world/flights.ts'
+import { creature } from './creatures.ts'
 import { footOn } from './flights.ts'
 import { inksOf } from './kinds.ts'
 import type { Palette } from './palette.ts'
@@ -185,21 +186,7 @@ export function villager(p: Pixels, x: number, y: number, time: number, dir = -1
   p.rect('#fbb663', x - 5, y - 20, 10, 2)
 }
 
-const rabbit = [
-  '.......w.w.',
-  '.......w.w.',
-  '.......wwr.',
-  '..wwwwwwww.',
-  '.wwwwwwwkw.',
-  'wwwwwwwwww.',
-  '..sswssw...',
-]
+/** A hare at ease, for a picture of a place rather than the place itself. */
 export function wildlife(p: Pixels, x: number, y: number, time: number, dir = 1) {
-  p.sprite(
-    rabbit,
-    { w: '#fff3ce', k: '#271d34', s: '#c9957c', r: '#f59379' },
-    x - 5,
-    y - 7 - Math.max(0, Math.sin(time * 5) * 3),
-    dir < 0,
-  )
+  creature(p, { body: 'hare', pose: 'idle', x, y, dir: dir < 0 ? -1 : 1 }, Math.round(time * 120))
 }

@@ -232,6 +232,12 @@ export function skylight(p: Pixels, x: number, { ceiling, depth, edge }: Roofing
   }
 }
 
+/** Where the light of a window comes in, down to the floor under it. Glass in a roof lights the loft. */
+export function paneOf(kind: string, x: number, level: number, floor: number) {
+  const { half, tall, sill } = panes[kind]
+  return { x, y: level - sill - Math.round(tall / 3), half, floor }
+}
+
 /** Daylight or moonlight that falls in, weaker through cloud. */
 export function daylight(
   kind: string,

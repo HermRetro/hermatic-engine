@@ -10,10 +10,12 @@ import type { Diagnostic, Entity, KindArt, World } from '../world/types.ts'
 import { daylight, implies, impossible } from './conditions.ts'
 import { buildAuthoredOptions, type PixelSprite } from './build.ts'
 import { variantsOf } from './kinds.ts'
+import { validateEcology, validateSpecies } from './species.ts'
 
 export * from './build.ts'
 export * from './kinds.ts'
 export { validateRoutines } from './routines.ts'
+export { validateEcology } from './species.ts'
 
 function object(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)
@@ -422,6 +424,7 @@ export function validateAuthored(world: World): Diagnostic[] {
   }
 
   if (world.art) kindArt(world.art)
+  for (const issue of validateSpecies(world)) report(errors, issue)
 
   for (const [i, { room }] of (world.regions ?? []).entries()) {
     if (room?.wallpaper === undefined) continue
@@ -496,6 +499,9 @@ export function validateAuthored(world: World): Diagnostic[] {
       break
     }
   }
+  // Where birds can stand depends on the art, so that has to be sound first.
+  if (world.ecology && !errors.some(({ severity }) => severity === 'error'))
+    for (const issue of validateEcology(world)) report(errors, issue)
   return errors
 }
 

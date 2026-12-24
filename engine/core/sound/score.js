@@ -1,8 +1,13 @@
+/** The root of the bar an eighth note falls in, as a MIDI pitch, and the semitones up to its third. */
+export const chordAt = (step) => [
+  [50, 46, 53, 48, 50, 46, 43, 45][(step >> 3) & 7],
+  [3, 4, 4, 4, 3, 4, 3, 4][(step >> 3) & 7],
+]
+
 // Eight bars. Bass and sustained fifths carry the harmony even at rest.
 // The answering voice moves up an octave at night. Motion opens the arpeggio.
 export function defaultScore(step, { intensity, night }, eighth) {
-  const root = [50, 46, 53, 48, 50, 46, 43, 45][(step >> 3) & 7]
-  const minor = [3, 4, 4, 4, 3, 4, 3, 4][(step >> 3) & 7]
+  const [root, minor] = chordAt(step)
   const beat = step % 8
   const hz = (interval) => 440 * 2 ** ((root + interval - 69) / 12)
   const notes = []

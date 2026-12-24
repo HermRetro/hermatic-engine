@@ -86,7 +86,7 @@ test('Starter art is idempotent and can be applied with a revision-checked world
   const sprite = readAsset(library, 'firefly.json').data
   const operations = [
     [world.spawn, palette],
-    ['rabbit', sprite],
+    ['nell', sprite],
   ].map(([id, art]) => {
     const { data } = world.entities.find((entity) => entity.id === id)
     return {
@@ -100,10 +100,11 @@ test('Starter art is idempotent and can be applied with a revision-checked world
   assert.equal(store.open().revision, revision)
   const saved = store.apply(undefined, { revision, operations })
   assert.deepEqual(saved.world, preview.world)
-  assert.equal(saved.world.entities.find((entity) => entity.id === 'rabbit').data.roam, 50)
+  const { hermatic } = saved.world.entities.find((entity) => entity.id === 'nell').data
+  assert.equal(hermatic.look.body, 'slim')
   const { art } = authoredOptions(saved.world)
   assert.deepEqual(art.palette, palette.palette)
-  assert.deepEqual(art.entityArtists.rabbit.footingFrames, sprite.sprite.frames)
+  assert.deepEqual(art.entityArtists.nell.footingFrames, sprite.sprite.frames)
 })
 
 test('Seed and share never replace an existing asset or its digest', (t) => {

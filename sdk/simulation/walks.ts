@@ -149,6 +149,7 @@ export function setOff(
     end,
     job,
     weather,
+    pace: stride = pace,
   }: {
     depart: number
     start: Place
@@ -156,6 +157,8 @@ export function setOff(
     end: Place & { dir?: 1 | -1 }
     job?: Job
     weather: Weather
+    /** Pixels a second, for someone other than a person. */
+    pace?: number
   },
 ): Walk {
   const { stretches, tasks } = errand(map, route, end, job)
@@ -165,7 +168,7 @@ export function setOff(
   let clock = depart
   for (let walked = 0; walked < length;) {
     const { wet, until } = weather(clock)
-    const speed = (wet ? hurry : pace) / HZ
+    const speed = (wet ? hurry : stride) / HZ
     beats.push({ clock, walked, speed })
     walked += (until - clock) * speed
     clock = until

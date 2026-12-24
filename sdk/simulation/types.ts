@@ -2,7 +2,13 @@ import type { Movement } from '../../engine/physics/collision.js'
 export type { Movement } from '../../engine/physics/collision.js'
 import type { Bounds, Climbing, CompiledWorld, Link, PlacedEntity } from '../world/types.ts'
 import type { Story, StoryCommand, StoryDefinition, StorySave } from '../story/types.ts'
-import type { EcologyAction, EcologyFrame, EcologyOptions, EcologySave } from '../ecology/types.ts'
+import type {
+  Disturbance,
+  EcologyAction,
+  EcologyFrame,
+  EcologyOptions,
+  EcologySave,
+} from '../ecology/types.ts'
 import type { ActorSave } from './actors.ts'
 
 export const HZ = 120
@@ -173,6 +179,11 @@ export interface Simulation {
     /** The season, ground cover, plants, animals and tracks within world bounds. */
     sample(bounds: Bounds, region?: string): EcologyFrame
   }
+  /**
+   * Animals put to flight, footprints and rings on the water in the player's region, the oldest
+   * first. It is small, fades on its own and is not part of a save.
+   */
+  readonly disturbances: readonly Disturbance[]
   actors(bounds: Bounds, region?: string): PlacedEntity[]
   /** Entities with a mount `depth` below 1 that a view with these sides shows in the distance. */
   scenery(bounds: Bounds, region?: string): PlacedEntity[]

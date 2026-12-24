@@ -374,6 +374,8 @@ test('an authored bonfire flickers and throws embers, and its fields are validat
 
 const fires = (count, light) => {
   const map = world({ lamp: 2300 })
+  // Nothing grows on stone, so the only tiles are those of the fires.
+  map.surfaces[0].style = 'stone'
   for (let i = 0; i < count; i++)
     map.entities.push({
       id: 'fire-' + i,

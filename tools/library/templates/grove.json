@@ -15,14 +15,28 @@
         "kind": "outdoor",
         "theme": "forest",
         "backdrop": "woods",
-        "bounds": { "left": 0, "top": -60, "right": 980, "bottom": 270 }
+        "bounds": {
+          "left": 0,
+          "top": -60,
+          "right": 980,
+          "bottom": 270
+        }
       },
       {
         "id": "kitchen",
         "name": "The Keeper’s Kitchen",
         "kind": "interior",
-        "bounds": { "left": 0, "top": -120, "right": 524, "bottom": 270 },
-        "room": { "material": "timber", "roof": "gable", "chimney": 140 }
+        "bounds": {
+          "left": 0,
+          "top": -120,
+          "right": 524,
+          "bottom": 270
+        },
+        "room": {
+          "material": "timber",
+          "roof": "gable",
+          "chimney": 140
+        }
       }
     ],
     "surfaces": [
@@ -99,21 +113,45 @@
       }
     ],
     "entities": [
-      { "id": "path", "surface": "clearing", "x": 155, "kind": "spawn" },
+      {
+        "id": "path",
+        "surface": "clearing",
+        "x": 155,
+        "kind": "spawn"
+      },
       {
         "id": "cottage",
         "surface": "clearing",
         "x": 76,
         "kind": "house",
         "label": "Go in",
-        "data": { "hermatic": { "states": [{ "when": {}, "set": { "variant": "cottage" } }] } }
+        "data": {
+          "hermatic": {
+            "states": [
+              {
+                "when": {},
+                "set": {
+                  "variant": "cottage"
+                }
+              }
+            ]
+          }
+        }
       },
       {
         "id": "porch",
         "surface": "clearing",
         "x": 114,
         "kind": "lantern",
-        "data": { "hermatic": { "mount": { "as": "hang", "lift": 15, "on": "cottage" } } }
+        "data": {
+          "hermatic": {
+            "mount": {
+              "as": "hang",
+              "lift": 15,
+              "on": "cottage"
+            }
+          }
+        }
       },
       {
         "id": "keeper",
@@ -135,10 +173,22 @@
               }
             },
             "story": [
-              { "type": "talk", "id": "ask" },
-              { "type": "talk", "id": "past-brook" },
-              { "type": "talk", "id": "return" },
-              { "type": "talk", "id": "bright" }
+              {
+                "type": "talk",
+                "id": "ask"
+              },
+              {
+                "type": "talk",
+                "id": "past-brook"
+              },
+              {
+                "type": "talk",
+                "id": "return"
+              },
+              {
+                "type": "talk",
+                "id": "bright"
+              }
             ]
           }
         }
@@ -163,11 +213,21 @@
                 "accent": "#f6e3a1"
               }
             },
-            "story": [{ "type": "talk", "id": "bram" }]
+            "story": [
+              {
+                "type": "talk",
+                "id": "bram"
+              }
+            ]
           }
         }
       },
-      { "id": "alder", "surface": "clearing", "x": 320, "kind": "tree" },
+      {
+        "id": "alder",
+        "surface": "clearing",
+        "x": 320,
+        "kind": "tree"
+      },
       {
         "id": "lantern",
         "surface": "clearing",
@@ -175,14 +235,42 @@
         "kind": "lantern",
         "data": {
           "hermatic": {
-            "mount": { "as": "hang", "lift": 22, "on": "alder" },
-            "states": [{ "when": { "without": ["lantern-lit"] }, "set": { "lit": false } }]
+            "mount": {
+              "as": "hang",
+              "lift": 22,
+              "on": "alder"
+            },
+            "states": [
+              {
+                "when": {
+                  "without": ["lantern-lit"]
+                },
+                "set": {
+                  "lit": false
+                }
+              }
+            ]
           }
         }
       },
-      { "id": "stump", "surface": "clearing", "x": 385, "kind": "mushroom" },
-      { "id": "clover", "surface": "bank", "x": 606, "kind": "flower" },
-      { "id": "fir", "surface": "bank", "x": 660, "kind": "tree" },
+      {
+        "id": "stump",
+        "surface": "clearing",
+        "x": 385,
+        "kind": "mushroom"
+      },
+      {
+        "id": "clover",
+        "surface": "bank",
+        "x": 606,
+        "kind": "flower"
+      },
+      {
+        "id": "fir",
+        "surface": "bank",
+        "x": 660,
+        "kind": "tree"
+      },
       {
         "id": "firefly",
         "surface": "bank",
@@ -190,9 +278,17 @@
         "kind": "pickup",
         "data": {
           "hermatic": {
-            "light": { "color": "#f7ff70", "radius": 23, "height": 17 },
+            "light": {
+              "color": "#f7ff70",
+              "radius": 23,
+              "height": 17
+            },
             "sprite": {
-              "colors": { "w": "#fffbdf", "s": "#f7ff70", "k": "deep" },
+              "colors": {
+                "w": "#fffbdf",
+                "s": "#f7ff70",
+                "k": "deep"
+              },
               "ticks": 20,
               "frames": [
                 [
@@ -239,81 +335,269 @@
                 ]
               ]
             },
-            "story": [{ "type": "action", "id": "catch" }],
-            "states": [{ "when": { "flags": ["lantern-lit"] }, "set": { "hidden": true } }]
+            "story": [
+              {
+                "type": "action",
+                "id": "catch"
+              }
+            ],
+            "states": [
+              {
+                "when": {
+                  "flags": ["lantern-lit"]
+                },
+                "set": {
+                  "hidden": true
+                }
+              }
+            ]
           }
         }
       },
-      { "id": "hare", "surface": "bank", "x": 826, "kind": "wildlife", "data": { "roam": 45 } },
-      { "id": "oak", "surface": "bank", "x": 920, "kind": "tree" },
-      { "id": "door", "surface": "flagstones", "x": 60, "kind": "door", "label": "Go out" },
-      { "id": "loft-foot", "surface": "flagstones", "x": 472, "kind": "spawn" },
-      { "id": "loft-head", "surface": "sleeping-loft", "x": 390, "kind": "spawn" },
-      { "id": "kitchen-fire", "surface": "flagstones", "x": 140, "kind": "hearth" },
-      { "id": "oona-bed", "surface": "sleeping-loft", "x": 76, "kind": "bed" },
-      { "id": "bram-bed", "surface": "sleeping-loft", "x": 196, "kind": "bed" },
+      {
+        "id": "oak",
+        "surface": "bank",
+        "x": 920,
+        "kind": "tree"
+      },
+      {
+        "id": "door",
+        "surface": "flagstones",
+        "x": 60,
+        "kind": "door",
+        "label": "Go out"
+      },
+      {
+        "id": "loft-foot",
+        "surface": "flagstones",
+        "x": 472,
+        "kind": "spawn"
+      },
+      {
+        "id": "loft-head",
+        "surface": "sleeping-loft",
+        "x": 390,
+        "kind": "spawn"
+      },
+      {
+        "id": "kitchen-fire",
+        "surface": "flagstones",
+        "x": 140,
+        "kind": "hearth"
+      },
+      {
+        "id": "oona-bed",
+        "surface": "sleeping-loft",
+        "x": 76,
+        "kind": "bed"
+      },
+      {
+        "id": "bram-bed",
+        "surface": "sleeping-loft",
+        "x": 196,
+        "kind": "bed"
+      },
       {
         "id": "flagstones/window-1",
         "surface": "flagstones",
         "x": 239,
         "kind": "window",
-        "data": { "hermatic": { "mount": { "as": "wall", "lift": 31 } } }
+        "data": {
+          "hermatic": {
+            "mount": {
+              "as": "wall",
+              "lift": 31
+            }
+          }
+        }
       },
-      { "id": "flagstones/cupboard-1", "surface": "flagstones", "x": 199, "kind": "cupboard" },
-      { "id": "flagstones/sink-1", "surface": "flagstones", "x": 239, "kind": "sink" },
-      { "id": "flagstones/chair-1", "surface": "flagstones", "x": 278, "kind": "chair" },
-      { "id": "flagstones/table-1", "surface": "flagstones", "x": 314, "kind": "table" },
-      { "id": "flagstones/chair-2", "surface": "flagstones", "x": 350, "kind": "chair" },
+      {
+        "id": "flagstones/cupboard-1",
+        "surface": "flagstones",
+        "x": 199,
+        "kind": "cupboard"
+      },
+      {
+        "id": "flagstones/sink-1",
+        "surface": "flagstones",
+        "x": 239,
+        "kind": "sink"
+      },
+      {
+        "id": "flagstones/chair-1",
+        "surface": "flagstones",
+        "x": 278,
+        "kind": "chair"
+      },
+      {
+        "id": "flagstones/table-1",
+        "surface": "flagstones",
+        "x": 314,
+        "kind": "table"
+      },
+      {
+        "id": "flagstones/chair-2",
+        "surface": "flagstones",
+        "x": 350,
+        "kind": "chair"
+      },
       {
         "id": "flagstones/lantern-1",
         "surface": "flagstones",
         "x": 314,
         "kind": "lantern",
-        "data": { "hermatic": { "mount": { "as": "hang", "lift": 60 } } }
+        "data": {
+          "hermatic": {
+            "mount": {
+              "as": "hang",
+              "lift": 60
+            }
+          }
+        }
       },
       {
         "id": "flagstones/hanging-herbs-1",
         "surface": "flagstones",
         "x": 50,
         "kind": "hanging-herbs",
-        "data": { "hermatic": { "mount": { "as": "hang", "lift": 58 } } }
+        "data": {
+          "hermatic": {
+            "mount": {
+              "as": "hang",
+              "lift": 58
+            }
+          }
+        }
       },
       {
         "id": "flagstones/hanging-herbs-2",
         "surface": "flagstones",
         "x": 278,
         "kind": "hanging-herbs",
-        "data": { "hermatic": { "mount": { "as": "hang", "lift": 58 } } }
+        "data": {
+          "hermatic": {
+            "mount": {
+              "as": "hang",
+              "lift": 58
+            }
+          }
+        }
       },
       {
         "id": "sleeping-loft/mirror-1",
         "surface": "sleeping-loft",
         "x": 279,
         "kind": "mirror",
-        "data": { "hermatic": { "mount": { "as": "wall", "lift": 40 } } }
+        "data": {
+          "hermatic": {
+            "mount": {
+              "as": "wall",
+              "lift": 40
+            }
+          }
+        }
       },
-      { "id": "sleeping-loft/plant-1", "surface": "sleeping-loft", "x": 37, "kind": "plant" },
-      { "id": "sleeping-loft/wardrobe-1", "surface": "sleeping-loft", "x": 245, "kind": "wardrobe" },
-      { "id": "sleeping-loft/chest-1", "surface": "sleeping-loft", "x": 279, "kind": "chest" },
-      { "id": "sleeping-loft/bookcase-1", "surface": "sleeping-loft", "x": 321, "kind": "bookcase" },
-      { "id": "sleeping-loft/chair-1", "surface": "sleeping-loft", "x": 352, "kind": "chair" },
+      {
+        "id": "sleeping-loft/plant-1",
+        "surface": "sleeping-loft",
+        "x": 37,
+        "kind": "plant"
+      },
+      {
+        "id": "sleeping-loft/wardrobe-1",
+        "surface": "sleeping-loft",
+        "x": 245,
+        "kind": "wardrobe"
+      },
+      {
+        "id": "sleeping-loft/chest-1",
+        "surface": "sleeping-loft",
+        "x": 279,
+        "kind": "chest"
+      },
+      {
+        "id": "sleeping-loft/bookcase-1",
+        "surface": "sleeping-loft",
+        "x": 321,
+        "kind": "bookcase"
+      },
+      {
+        "id": "sleeping-loft/chair-1",
+        "surface": "sleeping-loft",
+        "x": 352,
+        "kind": "chair"
+      },
       {
         "id": "sleeping-loft/lantern-1",
         "surface": "sleeping-loft",
         "x": 95,
         "kind": "lantern",
-        "data": { "hermatic": { "mount": { "as": "hang", "lift": 60 } } }
+        "data": {
+          "hermatic": {
+            "mount": {
+              "as": "hang",
+              "lift": 60
+            }
+          }
+        }
       },
       {
         "id": "sleeping-loft/lantern-2",
         "surface": "sleeping-loft",
         "x": 351,
         "kind": "lantern",
-        "data": { "hermatic": { "mount": { "as": "hang", "lift": 60 } } }
+        "data": {
+          "hermatic": {
+            "mount": {
+              "as": "hang",
+              "lift": 60
+            }
+          }
+        }
+      },
+      {
+        "id": "alder-shade",
+        "surface": "clearing",
+        "x": 320,
+        "kind": "habitat",
+        "radius": 80
+      },
+      {
+        "id": "brookside",
+        "surface": "brook",
+        "x": 500,
+        "kind": "habitat",
+        "radius": 60
+      },
+      {
+        "id": "fern-bank",
+        "surface": "bank",
+        "x": 690,
+        "kind": "habitat",
+        "radius": 90
+      },
+      {
+        "id": "oak-glade",
+        "surface": "bank",
+        "x": 860,
+        "kind": "habitat",
+        "radius": 90
+      },
+      {
+        "id": "stove-corner",
+        "surface": "flagstones",
+        "x": 140,
+        "kind": "habitat",
+        "radius": 90
       }
     ],
     "links": [
-      { "id": "cottage-door", "from": "cottage", "to": "door", "bidirectional": true },
+      {
+        "id": "cottage-door",
+        "from": "cottage",
+        "to": "door",
+        "bidirectional": true
+      },
       {
         "id": "loft-stairs",
         "from": "loft-foot",
@@ -327,9 +611,120 @@
         "id": "stream",
         "region": "grove",
         "kind": "water",
-        "bounds": { "left": 440, "top": 212, "right": 562, "bottom": 236 }
+        "bounds": {
+          "left": 440,
+          "top": 212,
+          "right": 562,
+          "bottom": 236
+        }
       }
-    ]
+    ],
+    "species": {
+      "wren": {
+        "body": "songbird",
+        "size": 0.85,
+        "palette": {
+          "coat": "#9a6a48",
+          "shade": "#5f4038",
+          "light": "#c08d5e",
+          "belly": "#ead0a4",
+          "mark": "#8a5a40"
+        }
+      },
+      "black-cat": {
+        "body": "cat",
+        "palette": {
+          "coat": "#4b4a63",
+          "shade": "#302f49",
+          "light": "#6c6b86",
+          "belly": "#6c6b86",
+          "mark": "#302f49"
+        }
+      }
+    },
+    "ecology": {
+      "temperatures": {
+        "spring": 13,
+        "winter": -5
+      },
+      "habitats": [
+        {
+          "id": "alder-shade"
+        },
+        {
+          "id": "brookside"
+        },
+        {
+          "id": "fern-bank",
+          "flora": [
+            {
+              "id": "fern-bramble",
+              "species": "bramble",
+              "x": 700,
+              "fruit": "autumn"
+            }
+          ]
+        },
+        {
+          "id": "oak-glade",
+          "flora": [
+            {
+              "id": "sloe",
+              "species": "bramble",
+              "x": 852,
+              "fruit": "autumn"
+            }
+          ]
+        },
+        {
+          "id": "stove-corner"
+        }
+      ],
+      "fauna": [
+        {
+          "id": "wren",
+          "species": "wren",
+          "home": "alder-shade",
+          "perches": ["alder", "cottage"]
+        },
+        {
+          "id": "croak",
+          "species": "frog",
+          "home": "brookside"
+        },
+        {
+          "id": "russet",
+          "species": "fox",
+          "home": "fern-bank",
+          "burrow": "fir"
+        },
+        {
+          "id": "hare",
+          "species": "hare",
+          "home": "oak-glade",
+          "burrow": "oak"
+        },
+        {
+          "id": "hind",
+          "species": "deer",
+          "home": "oak-glade",
+          "migration": {
+            "winter": "fern-bank"
+          }
+        },
+        {
+          "id": "hush",
+          "species": "owl",
+          "home": "oak-glade",
+          "perches": ["oak", "fir"]
+        },
+        {
+          "id": "soot",
+          "species": "black-cat",
+          "home": "stove-corner"
+        }
+      ]
+    }
   },
   "story": {
     "id": "fern-hollow",
@@ -343,34 +738,83 @@
         "home": "cot",
         "schedule": [
           {
-            "when": { "quests": { "lantern": "return" } },
+            "when": {
+              "quests": {
+                "lantern": "return"
+              }
+            },
             "location": "doorstep",
             "activity": "stand"
           },
           {
-            "when": { "hours": [5, 12] },
+            "when": {
+              "hours": [5, 12]
+            },
             "location": "path",
             "activity": "sweep",
-            "affects": { "entities": ["porch"], "set": { "lit": false } }
+            "affects": {
+              "entities": ["porch"],
+              "set": {
+                "lit": false
+              }
+            }
           },
-          { "when": { "hours": [12, 14] }, "location": "stove", "activity": "cook" },
-          { "when": { "hours": [14, 18] }, "location": "clover", "activity": "tend" },
           {
-            "when": { "hours": [18, 21] },
+            "when": {
+              "hours": [12, 14]
+            },
+            "location": "stove",
+            "activity": "cook"
+          },
+          {
+            "when": {
+              "hours": [14, 18]
+            },
+            "location": "clover",
+            "activity": "tend"
+          },
+          {
+            "when": {
+              "hours": [18, 21]
+            },
             "location": "doorstep",
             "activity": "read",
-            "affects": { "entities": ["porch"], "set": { "lit": true } }
+            "affects": {
+              "entities": ["porch"],
+              "set": {
+                "lit": true
+              }
+            }
           },
-          { "location": "cot", "activity": "sleep" }
+          {
+            "location": "cot",
+            "activity": "sleep"
+          }
         ],
         "barks": [
-          { "text": "Leaves again. The wood is never tidy.", "when": { "hours": [6, 12] } },
-          { "text": "Grow, little ones.", "when": { "hours": [15, 18] } },
+          {
+            "text": "Leaves again. The wood is never tidy.",
+            "when": {
+              "hours": [6, 12]
+            }
+          },
+          {
+            "text": "Grow, little ones.",
+            "when": {
+              "hours": [15, 18]
+            }
+          },
           {
             "text": "Look at it shine up there.",
-            "when": { "flags": ["lantern-lit"], "hours": [18, 21] }
+            "when": {
+              "flags": ["lantern-lit"],
+              "hours": [18, 21]
+            }
           },
-          { "text": "Wash your hands, Bram.", "with": "bram" }
+          {
+            "text": "Wash your hands, Bram.",
+            "with": "bram"
+          }
         ]
       },
       {
@@ -379,36 +823,135 @@
         "actor": "bram",
         "home": "bunk",
         "schedule": [
-          { "when": { "hours": [6, 12] }, "location": "woodpile", "activity": "chop" },
-          { "when": { "hours": [12, 13] }, "location": "table", "activity": "sit" },
-          { "when": { "hours": [13, 17] }, "location": "bridge", "activity": "fish" },
-          { "when": { "hours": [17, 20] }, "location": "oak", "activity": "play-music" },
-          { "location": "bunk", "activity": "sleep" }
+          {
+            "when": {
+              "hours": [6, 12]
+            },
+            "location": "woodpile",
+            "activity": "chop"
+          },
+          {
+            "when": {
+              "hours": [12, 13]
+            },
+            "location": "table",
+            "activity": "sit"
+          },
+          {
+            "when": {
+              "hours": [13, 17]
+            },
+            "location": "bridge",
+            "activity": "fish"
+          },
+          {
+            "when": {
+              "hours": [17, 20]
+            },
+            "location": "oak",
+            "activity": "play-music"
+          },
+          {
+            "location": "bunk",
+            "activity": "sleep"
+          }
         ],
         "barks": [
-          { "text": "Shh. You will scare the big one.", "when": { "hours": [13, 17] } },
-          { "text": "The hare is watching us.", "when": { "hours": [17, 20] } }
+          {
+            "text": "Shh. You will scare the big one.",
+            "when": {
+              "hours": [13, 17]
+            }
+          },
+          {
+            "text": "The hare is watching us.",
+            "when": {
+              "hours": [17, 20]
+            }
+          }
         ]
       }
     ],
     "locations": [
-      { "id": "path", "spot": { "surface": "clearing", "x": 235 } },
-      { "id": "doorstep", "spot": { "surface": "clearing", "x": 128 } },
-      { "id": "woodpile", "spot": { "surface": "clearing", "x": 356 } },
-      { "id": "bridge", "spot": { "surface": "bridge", "x": 500 } },
-      { "id": "clover", "spot": { "surface": "bank", "x": 618 } },
-      { "id": "oak", "spot": { "surface": "bank", "x": 884 } },
-      { "id": "stove", "spot": { "entity": "kitchen-fire" } },
-      { "id": "cot", "spot": { "entity": "oona-bed" } },
-      { "id": "bunk", "spot": { "entity": "bram-bed" } },
-      { "id": "table", "spot": { "entity": "flagstones/chair-1" } }
+      {
+        "id": "path",
+        "spot": {
+          "surface": "clearing",
+          "x": 235
+        }
+      },
+      {
+        "id": "doorstep",
+        "spot": {
+          "surface": "clearing",
+          "x": 128
+        }
+      },
+      {
+        "id": "woodpile",
+        "spot": {
+          "surface": "clearing",
+          "x": 356
+        }
+      },
+      {
+        "id": "bridge",
+        "spot": {
+          "surface": "bridge",
+          "x": 500
+        }
+      },
+      {
+        "id": "clover",
+        "spot": {
+          "surface": "bank",
+          "x": 618
+        }
+      },
+      {
+        "id": "oak",
+        "spot": {
+          "surface": "bank",
+          "x": 884
+        }
+      },
+      {
+        "id": "stove",
+        "spot": {
+          "entity": "kitchen-fire"
+        }
+      },
+      {
+        "id": "cot",
+        "spot": {
+          "entity": "oona-bed"
+        }
+      },
+      {
+        "id": "bunk",
+        "spot": {
+          "entity": "bram-bed"
+        }
+      },
+      {
+        "id": "table",
+        "spot": {
+          "entity": "flagstones/chair-1"
+        }
+      }
     ],
     "quests": [
       {
         "id": "lantern",
         "steps": [
-          { "id": "catch", "label": "Catch a firefly past the brook" },
-          { "id": "return", "label": "Bring the firefly to Oona" }
+          {
+            "id": "catch",
+            "label": "Catch a firefly past the brook"
+          },
+          {
+            "id": "return",
+            "label": "Bring the firefly to Oona"
+          }
         ]
       }
     ],
@@ -416,7 +959,11 @@
       {
         "id": "ask",
         "label": "Talk to Oona",
-        "when": { "quests": { "lantern": "inactive" } },
+        "when": {
+          "quests": {
+            "lantern": "inactive"
+          }
+        },
         "nodes": [
           {
             "id": "dark",
@@ -426,11 +973,18 @@
               {
                 "id": "borrow",
                 "label": "Lend me a jar.",
-                "advance": { "lantern": "inactive" },
-                "give": { "jar": 1 },
+                "advance": {
+                  "lantern": "inactive"
+                },
+                "give": {
+                  "jar": 1
+                },
                 "next": "jar"
               },
-              { "id": "later", "label": "Another time." }
+              {
+                "id": "later",
+                "label": "Another time."
+              }
             ]
           },
           {
@@ -443,7 +997,11 @@
       {
         "id": "past-brook",
         "label": "Talk to Oona",
-        "when": { "quests": { "lantern": "catch" } },
+        "when": {
+          "quests": {
+            "lantern": "catch"
+          }
+        },
         "nodes": [
           {
             "id": "where",
@@ -455,7 +1013,11 @@
       {
         "id": "return",
         "label": "Fill the lantern",
-        "when": { "quests": { "lantern": "return" } },
+        "when": {
+          "quests": {
+            "lantern": "return"
+          }
+        },
         "nodes": [
           {
             "id": "found",
@@ -465,13 +1027,23 @@
               {
                 "id": "fill",
                 "label": "Let it light the path.",
-                "advance": { "lantern": "return" },
-                "consume": { "jar": 1, "firefly": 1 },
+                "advance": {
+                  "lantern": "return"
+                },
+                "consume": {
+                  "jar": 1,
+                  "firefly": 1
+                },
                 "set": ["lantern-lit"],
-                "relationships": { "oona": 1 },
+                "relationships": {
+                  "oona": 1
+                },
                 "next": "bright"
               },
-              { "id": "keep", "label": "One moment more." }
+              {
+                "id": "keep",
+                "label": "One moment more."
+              }
             ]
           },
           {
@@ -484,7 +1056,9 @@
       {
         "id": "bright",
         "label": "Talk to Oona",
-        "when": { "flags": ["lantern-lit"] },
+        "when": {
+          "flags": ["lantern-lit"]
+        },
         "nodes": [
           {
             "id": "thanks",
@@ -509,28 +1083,68 @@
       {
         "id": "catch",
         "label": "Catch firefly",
-        "when": { "items": { "jar": 1 } },
-        "advance": { "lantern": "catch" },
-        "give": { "firefly": 1 }
+        "when": {
+          "items": {
+            "jar": 1
+          }
+        },
+        "advance": {
+          "lantern": "catch"
+        },
+        "give": {
+          "firefly": 1
+        }
       }
     ]
   },
   "route": [
-    { "walk": "firefly" },
-    { "locked": "firefly" },
-    { "walk": "keeper" },
-    { "use": "keeper" },
-    { "choose": "borrow" },
-    { "leave": true },
-    { "has": "jar" },
-    { "walk": "firefly" },
-    { "use": "firefly" },
-    { "reload": true },
-    { "has": "firefly" },
-    { "walk": "keeper" },
-    { "use": "keeper" },
-    { "choose": "fill" },
-    { "leave": true },
-    { "has": "lantern-lit" }
+    {
+      "walk": "firefly"
+    },
+    {
+      "locked": "firefly"
+    },
+    {
+      "walk": "keeper"
+    },
+    {
+      "use": "keeper"
+    },
+    {
+      "choose": "borrow"
+    },
+    {
+      "leave": true
+    },
+    {
+      "has": "jar"
+    },
+    {
+      "walk": "firefly"
+    },
+    {
+      "use": "firefly"
+    },
+    {
+      "reload": true
+    },
+    {
+      "has": "firefly"
+    },
+    {
+      "walk": "keeper"
+    },
+    {
+      "use": "keeper"
+    },
+    {
+      "choose": "fill"
+    },
+    {
+      "leave": true
+    },
+    {
+      "has": "lantern-lit"
+    }
   ]
 }

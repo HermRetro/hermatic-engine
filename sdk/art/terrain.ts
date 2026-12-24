@@ -26,14 +26,18 @@ export function turf(p: Pixels, c: Palette, seed: number, x: number, y: number, 
 
 type Plants = (p: Pixels, c: Palette, seed: number, x: number, y: number) => void
 
-// Ferns, and flowers that open well above the grass.
-const meadow: Plants = (p, c, seed, x, y) => {
-  const grain = noise(x, seed)
-  if (x % 33 === 0 && grain < 0.4)
+const ferns: Plants = (p, c, seed, x, y) => {
+  if (x % 33 === 0 && noise(x, seed) < 0.4)
     for (let i = -2; i <= 2; i++) {
       p.line(c.moss, x, y, x + i * 3, y - 10 + Math.abs(i) * 3)
       p.rect(c.grass, x + i * 3, y - 10 + Math.abs(i) * 3, 2, 2)
     }
+}
+
+// Ferns, and flowers that open well above the grass.
+const meadow: Plants = (p, c, seed, x, y) => {
+  const grain = noise(x, seed)
+  ferns(p, c, seed, x, y)
   if (grain > 0.968) {
     const h = Math.floor(4 + noise(x, seed + 2) * 7)
     p.line(c.leaf, x, y, x - 2, y - h)
@@ -85,7 +89,8 @@ const desert: Plants = (p, c, seed, x, y) => {
 }
 
 const climates: Record<string, Plants> = { alpine: snowfield, desert }
-const plantsOf = ({ theme = '' }: Region) => (Object.hasOwn(climates, theme) ? climates[theme] : meadow)
+const plantsOf = ({ theme = '' }: Region, flowers: boolean) =>
+  Object.hasOwn(climates, theme) ? climates[theme] : flowers ? meadow : ferns
 
 // Draw details after filling all columns, so neighboring columns don't erase them.
 function accents(p: Pixels, c: Palette, seed: number, x: number, y: number, plants: Plants) {
@@ -238,9 +243,10 @@ export function terrain(
   cx: number,
   cy: number,
   high: boolean,
+  flowers: boolean,
 ) {
   const size = TILE
-  const plants = plantsOf(region)
+  const plants = plantsOf(region, flowers)
   // A building draws the floors of its own storeys.
   const plan = planOf(map, region)
   // Those of a room stand before whatever hangs on its walls, so they come later.
@@ -253,7 +259,7 @@ export function terrain(
       land(x) ?? (undercroft.banked(x, y + 1) ? level : (undercroft.floor(x, y - 1) ?? level))
   }
   for (let top = Math.floor(cy / size) * size; top < cy + p.ctx.canvas.height; top += size) {
-    strips.paint(p, 'land' + top, cx, top - cy, size, (strip, left, right) => {
+    strips.paint(p, ['land', c.grass, top].join('/'), cx, top - cy, size, (strip, left, right) => {
       const bottom = top + size
       const surfaces = map
         .surfacesIn(region.id, {

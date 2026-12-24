@@ -33,7 +33,13 @@
           }
         }
       }
-    }
+    },
+    "species": {
+      "description": "Animals of the world's own by name. The names of the bodies need no entry.",
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/species" }
+    },
+    "ecology": { "$ref": "#/$defs/ecology" }
   },
   "$defs": {
     "text": { "type": "string", "pattern": "\\S" },
@@ -59,6 +65,134 @@
         "lit": { "$ref": "#/$defs/picture" }
       },
       "oneOf": [{ "required": ["recipe"] }, { "required": ["sprite"] }]
+    },
+    "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+    "species": {
+      "type": "object",
+      "required": ["body"],
+      "additionalProperties": false,
+      "properties": {
+        "body": { "enum": ["fox", "frog", "owl", "gull", "songbird", "hare", "deer", "cat"] },
+        "size": { "type": "number", "minimum": 0.75, "maximum": 1.5, "default": 1 },
+        "palette": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "coat": { "$ref": "#/$defs/color" },
+            "shade": { "$ref": "#/$defs/color" },
+            "light": { "$ref": "#/$defs/color" },
+            "belly": { "$ref": "#/$defs/color" },
+            "mark": { "$ref": "#/$defs/color" }
+          }
+        },
+        "hours": {
+          "description": "When it is up. Start inclusive, end exclusive. A descending range crosses midnight.",
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "type": "integer", "minimum": 0, "maximum": 24 }
+        },
+        "temperament": { "enum": ["shy", "curious", "settled"] },
+        "call": { "$ref": "#/$defs/text" }
+      }
+    },
+    "season": { "enum": ["spring", "summer", "autumn", "winter"] },
+    "temperature": { "type": "number", "minimum": -100, "maximum": 100 },
+    "chance": { "type": "number", "minimum": 0, "maximum": 1 },
+    "ecology": {
+      "description": "Seasons, habitats, plants and animals. Options given to the game in code win.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seasonDays": { "type": "integer", "minimum": 1, "maximum": 10000, "default": 7 },
+        "temperatures": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "spring": { "$ref": "#/$defs/temperature" },
+            "summer": { "$ref": "#/$defs/temperature" },
+            "autumn": { "$ref": "#/$defs/temperature" },
+            "winter": { "$ref": "#/$defs/temperature" }
+          }
+        },
+        "precipitation": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "spring": { "$ref": "#/$defs/chance" },
+            "summer": { "$ref": "#/$defs/chance" },
+            "autumn": { "$ref": "#/$defs/chance" },
+            "winter": { "$ref": "#/$defs/chance" }
+          }
+        },
+        "habitats": { "type": "array", "items": { "$ref": "#/$defs/habitat" } },
+        "fauna": { "type": "array", "items": { "$ref": "#/$defs/animal" } }
+      }
+    },
+    "habitat": {
+      "type": "object",
+      "required": ["id"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/text", "description": "ID of the entity it lies around." },
+        "degraded": { "type": "boolean" },
+        "water": {
+          "type": "object",
+          "required": ["y"],
+          "additionalProperties": false,
+          "properties": {
+            "y": { "$ref": "#/$defs/coordinate" },
+            "tide": { "type": "number", "minimum": 0, "maximum": 1000 },
+            "runoff": { "type": "number", "minimum": 0, "maximum": 1000 }
+          }
+        },
+        "flora": { "type": "array", "items": { "$ref": "#/$defs/plant" } }
+      }
+    },
+    "plant": {
+      "type": "object",
+      "required": ["id", "species"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/text" },
+        "species": { "$ref": "#/$defs/text" },
+        "x": { "$ref": "#/$defs/coordinate" },
+        "fruit": { "$ref": "#/$defs/season" },
+        "regrowDays": { "type": "integer", "minimum": 1, "maximum": 10000, "default": 2 }
+      }
+    },
+    "animal": {
+      "type": "object",
+      "required": ["id", "species", "home"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/text" },
+        "species": { "$ref": "#/$defs/text", "description": "A body, or a name under species." },
+        "home": { "$ref": "#/$defs/text", "description": "ID of a habitat." },
+        "migration": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "spring": { "$ref": "#/$defs/text" },
+            "summer": { "$ref": "#/$defs/text" },
+            "autumn": { "$ref": "#/$defs/text" },
+            "winter": { "$ref": "#/$defs/text" }
+          }
+        },
+        "nocturnal": { "type": "boolean" },
+        "perches": {
+          "description": "Entities a flying animal lands on. Without them, whatever stands near its habitat.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/text" }
+        },
+        "burrow": {
+          "description": "The entity it sleeps, shelters and hides in, out of sight.",
+          "$ref": "#/$defs/text"
+        }
+      }
     },
     "bounds": {
       "type": "object",

@@ -5,6 +5,8 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
 import { rangeOf } from '../../lib/art/plans.js'
+import { ecologyOf } from '../../lib/ecology/index.js'
+import { startle } from './startle.mjs'
 import { cast } from './whereabouts.mjs'
 
 // Bundle precisely the same renderer and simulation used by the player. The
@@ -18,6 +20,7 @@ export async function capture(file, sim, options) {
     hours: options.hours?.split(',').map(number),
     frames: number(options.frames),
     every: number(options.every),
+    startle: options.startle,
   })
   const { png, cells, ...size } = strip
     ? await renderStrip(sim, { ...options, ...strip })
@@ -48,9 +51,16 @@ export function frameOf({ map, player }, { whole, panorama, phone, region, x, y,
 
 /**
  * A strip shows one place at each listed hour, or a number of frames a fixed
- * number of ticks apart. Returns null for a single frame.
+ * number of ticks apart. Startling an animal takes a burst of frames from the
+ * moment it leaves. Returns null for a single frame.
  */
-export function stripOf({ hour, hours, frames, every }) {
+export function stripOf({ hour, hours, frames, every, startle }) {
+  if (startle !== undefined) {
+    if (hours !== undefined) throw new ProjectError('Startle an animal at one hour, not several')
+    frames ??= 12
+    if (frames < 5) throw new ProjectError('Expected 5–24 frames to startle an animal')
+    every ??= 12
+  }
   if (hours !== undefined) {
     if (hour !== undefined || frames !== undefined)
       throw new ProjectError('Choose one of hour, hours or frames')
@@ -68,7 +78,7 @@ export function stripOf({ hour, hours, frames, every }) {
   every ??= 30
   if (!(Number.isInteger(every) && every >= 1 && every <= 7200))
     throw new ProjectError('Expected every 1–7200 ticks')
-  return { frames, every }
+  return { frames, every, ...(startle !== undefined && { startle }) }
 }
 
 export async function renderFrame(sim, options) {
@@ -95,11 +105,20 @@ async function browserScene(sim, options, mode = 'frame') {
     ![Number(x), Number(y)].every(Number.isFinite)
   )
     throw new ProjectError('Specify both x and y for a free camera')
+  const animals = ecologyOf(sim.map.world, options.ecology)?.fauna?.map(({ id }) => id) ?? []
   if (follow !== undefined) {
-    if (x !== undefined) throw new ProjectError('Follow a person or place a free camera, not both')
+    if (x !== undefined) throw new ProjectError('Follow someone or place a free camera, not both')
     follow = cast(story).find(({ id }) => id === follow)?.actor ?? follow
-    if (!sim.map.entities.has(follow)) throw new ProjectError('Unknown entity ' + follow)
+    if (!sim.map.entities.has(follow) && !animals.includes(follow))
+      throw new ProjectError((animals.length ? 'Unknown entity or animal ' : 'Unknown entity ') + follow)
   }
+  if (options.startle !== undefined && !animals.includes(options.startle))
+    throw new ProjectError(
+      animals.length
+        ? `No animal "${options.startle}". Name one of ` + animals.join(', ')
+        : 'This world has no animals. Add them to its ecology',
+    )
+  const burst = options.startle === undefined ? null : startle(sim, options.startle, { frames, every })
   const modulePath = (name) => fileURLToPath(new URL('../../lib/' + name + '/index.js', import.meta.url))
   const wherePath = fileURLToPath(new URL('./whereabouts.mjs', import.meta.url))
   const entry = resolve('virtual-hermatic-capture.mjs')
@@ -139,7 +158,7 @@ async function browserScene(sim, options, mode = 'frame') {
     const page = await browser.newPage({ offline: true })
     await page.addScriptTag({ content: output.find((item) => item.type === 'chunk').code })
     const image = page.evaluate(
-      ({ world, save, view, follow, width, height, quality, mode, strip, story }) => {
+      ({ world, save, view, follow, width, height, quality, mode, strip, story, stage }) => {
         const {
           buildWorld,
           createSimulation,
@@ -161,9 +180,13 @@ async function browserScene(sim, options, mode = 'frame') {
         const renderer = createRenderer(canvas, { ...art, quality })
         if (view) renderer.setView(view)
         const clamp = (value, low, high) => Math.max(low, Math.min(high, value))
-        // Frame one person as the game frames the player. While they are out of sight the view holds.
+        // Frame someone as the game frames the player. While they are out of sight the view holds.
         function track() {
           const person = follow && whereabouts(scene, follow)
+          look(person)
+          return person
+        }
+        function look(person) {
           if (person) {
             const { left, top, right, bottom } = rangeOf(
               scene.map,
@@ -176,8 +199,9 @@ async function browserScene(sim, options, mode = 'frame') {
               y: clamp(person.y - height * 0.73, top, bottom - height),
             })
           }
-          return person
         }
+        // A view that stays put shows how far an animal goes.
+        if (!view) look(stage)
         if (mode === 'profile') {
           const samples = []
           const context = canvas.getContext('2d')
@@ -210,7 +234,7 @@ async function browserScene(sim, options, mode = 'frame') {
           return canvas.toDataURL('image/png').split(',')[1]
         }
         // Compose the strip here, so a capture needs no image library.
-        const count = strip.hours?.length ?? strip.frames
+        const count = strip.hours?.length ?? strip.steps?.length ?? strip.frames
         const columns = Math.min(count, Math.max(1, Math.floor(1920 / width)))
         const band = 14,
           gap = 2
@@ -232,14 +256,19 @@ async function browserScene(sim, options, mode = 'frame') {
           if (strip.hours) {
             scene.load(save)
             scene.setHour(strip.hours[i])
+          } else if (strip.steps) {
+            for (const { input, ticks } of strip.steps[i].moves)
+              for (let t = 0; t < ticks; t++) scene.step(input)
           } else if (i) for (let t = 0; t < strip.every; t++) scene.step({})
           const person = track()
           renderer.draw(scene)
           const time = strip.hours
             ? clock(strip.hours[i])
-            : '+' + ((i * strip.every) / 120).toFixed(2) + ' s · tick ' + scene.tick
+            : (strip.steps?.[i].label ??
+              '+' + ((i * strip.every) / 120).toFixed(2) + ' s · tick ' + scene.tick)
           const place = person ? scene.map.regions.get(person.region).name : 'out of sight'
-          const label = follow ? time + ' · ' + follow + ' · ' + place : time
+          const doing = person && !scene.map.entities.has(follow) ? ' · ' + person.activity : ''
+          const label = follow ? time + ' · ' + follow + ' · ' + place + doing : time
           const left = (i % columns) * (width + gap)
           const top = Math.floor(i / columns) * (band + height + gap)
           ink.fillStyle = '#f4e2c0'
@@ -261,13 +290,14 @@ async function browserScene(sim, options, mode = 'frame') {
       },
       {
         world: sim.map.world,
-        save: sim.save(),
+        save: burst?.save ?? sim.save(),
+        stage: burst?.stage,
         width,
         height,
         mode,
         story,
         follow,
-        strip: { hours, frames, every },
+        strip: { hours, frames, every, steps: burst?.steps },
         quality: low ? 'low' : 'high',
         view: view ?? (x === undefined ? null : { x: +x, y: +y, region: region ?? sim.player.region }),
       },

@@ -26,7 +26,8 @@ const help = {
     'playtest <route.json>',
     'explore <entity>',
     'day [person] [--hours N,N] [--route route.json]',
-    'capture <new.png> [--route route.json] [--hour N | --hours N,N | --frames N [--every ticks]] [--low] [--phone|--panorama] [--follow person | --region ID --x N --y N | [--region ID] --whole]',
+    'forecast [--day N] [--days N] [--hours N,N]',
+    'capture <new.png> [--route route.json] [--hour N | --hours N,N | --frames N [--every ticks] | --startle animal] [--low] [--phone|--panorama] [--follow person|animal | --region ID --x N --y N | [--region ID] --whole]',
     'benchmark [--seconds N]',
     'profile [--low] [--phone]',
     'edit',
@@ -67,9 +68,12 @@ const parameters = {
   streaming: boolean,
   hour: string,
   hours: string,
+  day: string,
+  days: string,
   frames: string,
   every: string,
   follow: string,
+  startle: string,
   phone: boolean,
   panorama: boolean,
   whole: boolean,
@@ -140,13 +144,12 @@ export async function main() {
   if (command === 'furnish') {
     if (!target) throw Error('Expected furnish <region>')
     const { furnishWorld } = await import('./furnish.mjs')
-    const { report, world: furnished } = furnishWorld(world, target, { ...values, story: hooks.story })
+    const { story, ecology } = hooks
+    const { report, world: furnished } = furnishWorld(world, target, { ...values, story, ecology })
     if (values.save) writeMap(file, furnished, world, compileWorld, projectLimit)
     return { ...report, saved: !!values.save }
   }
   const map = compileWorld(world)
-  if (command === 'inspect') return inspect(map, target)
-  if (command === 'query') return nearby(map, target, values)
   if (command === 'export') {
     if (!target || values.world)
       throw Error('Select an export target from the project root with world.json')
@@ -178,7 +181,11 @@ export async function main() {
       ...payload(files, '.', target),
     }
   }
-  const options = command === 'analyze' ? analysisOptions(world, hooks) : startOptions(world, hooks)
+  // A story that cannot start yet stops neither a look at the map nor its analysis.
+  const lenient = ['analyze', 'inspect', 'query'].includes(command)
+  const options = lenient ? analysisOptions(world, hooks) : startOptions(world, hooks)
+  if (command === 'inspect') return inspect(map, target, options)
+  if (command === 'query') return nearby(map, target, values, options)
   if (command === 'analyze' || command === 'journey') {
     const { expedition } = await import('./expedition.mjs')
     return expedition(command, map, options, target, { ...values, art: hooks.art })
@@ -186,6 +193,11 @@ export async function main() {
   if (command === 'explore') {
     const { explore } = await import('./explore.mjs')
     return explore(map, target, options)
+  }
+  if (command === 'forecast') {
+    const { forecast } = await import('./forecast.mjs')
+    const { hoursOf } = await import('./day.mjs')
+    return forecast(map, options, { ...values, hours: hoursOf(values.hours) })
   }
   if (command === 'benchmark') return measure(map, options, Number(values.seconds ?? 30))
   if (command === 'playtest' && !target) throw Error('Expected playtest <route.json>')
@@ -211,7 +223,7 @@ export async function main() {
   }
   if (command === 'capture') {
     const { capture } = await import('./capture.mjs')
-    return capture(target, sim, { ...values, story: hooks.story })
+    return capture(target, sim, { ...values, story: hooks.story, ecology: hooks.ecology })
   }
   return { ...snapshot(sim), events }
 }

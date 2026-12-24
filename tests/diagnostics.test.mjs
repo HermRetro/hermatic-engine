@@ -390,7 +390,9 @@ test('One validation pass checks the world, story, ecology and art hooks togethe
     ],
   )
   const ecology = validateProject(harbour, { ecology: { habitats: [{ id: 'absent' }] } })
-  assert.deepEqual(codes(ecology.filter((d) => d.severity === 'error')), ['ecology-data ecology:$'])
+  assert.deepEqual(codes(ecology.filter((d) => d.severity === 'error')), [
+    'unknown-habitat ecology:$.habitats[0].id',
+  ])
 })
 
 test('Every built-in landmark kind counts as drawn', () => {
@@ -629,7 +631,8 @@ test('Strict validation leaves repairs, seasons and weather to the game’s own 
   const root = mkdtempSync(join(tmpdir(), 'hermatic-strict-'))
   t.after(() => rmSync(root, { recursive: true }))
   const world = structuredClone(starter)
-  // Nell's talks belong to the starter's story, and this game brings its own.
+  // Nell's talks belong to the starter's story, and this game brings its own. Its seasons too.
+  delete world.ecology
   world.entities = world.entities.filter((e) => e.id !== 'nell')
   const state = (when) => ({ when, set: { lit: false } })
   world.entities.find((e) => e.id === 'cottage').data = {
