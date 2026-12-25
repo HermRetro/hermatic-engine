@@ -10,7 +10,7 @@ const groups = [
     name: 'shared',
     minShareCount: 2,
     entriesAware: true,
-    entriesAwareMergeThreshold: 30_000,
+    entriesAwareMergeThreshold: 60_000,
     priority: 1,
   },
 ]
