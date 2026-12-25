@@ -40,6 +40,11 @@ for (const { name, fast, skip } of players)
         for (const path of [resolve('.'), homedir()])
           assert.equal(body.includes(path), false, 'private build paths in ' + f)
       }
+      const notices = Object.keys(files).find((f) => f.endsWith('LICENSES.txt'))
+      const licenses = readFileSync(join(root, 'dist', notices), 'utf8')
+      const engines = fast ? ['The V8 project authors', 'UNICODE LICENSE V3'] : ['Fabrice Bellard']
+      for (const name of [...engines, 'wgpu', 'Apache License'])
+        assert.ok(licenses.toLowerCase().includes(name.toLowerCase()), name + ' is not named')
       const input = join(root, 'replay.json'),
         png = join(root, 'capture.png')
       const segments = [

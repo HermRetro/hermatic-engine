@@ -16,6 +16,9 @@ export const missingPlayer = (fast = false) =>
   'Build the native player in the engine checkout with npm run build:' +
   (fast ? 'fast' : 'native') +
   ' first.'
+// The build writes the licenses of everything in a player beside it.
+export const licensesOf = (player) => player.replace(/\.exe$/, '') + '.licenses.txt'
+const isFile = async (path) => !!(await stat(path).catch(() => null))?.isFile()
 
 function plist(id, title) {
   const escaped = title.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
@@ -47,7 +50,10 @@ export async function exportNative(options) {
   if (options.wasm)
     throw new ProjectError('WASM is a web export option. Native games already use Rust traversal.')
   const binary = player ?? installedPlayer(fast)
-  if (!(await stat(binary).catch(() => null))?.isFile()) throw new ProjectError(missingPlayer(fast))
+  const licenses = licensesOf(binary)
+  const licensed = await isFile(licenses)
+  // A player from elsewhere may come without them. Then they are up to whoever supplies it.
+  if (!(await isFile(binary)) || (!player && !licensed)) throw new ProjectError(missingPlayer(fast))
   const image = await readFile(binary)
   const magic = image.subarray(0, 4).toString('hex')
   const matches =
@@ -80,6 +86,10 @@ export async function exportNative(options) {
     await chmod(join(out, executable), 0o755)
     await writeFile(join(out, resources + 'game.hpk'), game)
     const paths = [executable, resources + 'game.hpk']
+    if (licensed) {
+      await copyFile(licenses, join(out, resources + 'LICENSES.txt'))
+      paths.push(resources + 'LICENSES.txt')
+    }
     if (mac) {
       const info = id + '.app/Contents/Info.plist'
       await writeFile(join(out, info), plist(id, title))
