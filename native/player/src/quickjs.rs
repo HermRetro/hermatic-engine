@@ -2,7 +2,7 @@
 use crate::{host::Host, Scripts, FRAME, INSPECT, MEMORY, START};
 use rquickjs::{
     function::{Func, Rest},
-    CatchResultExt, Context, Ctx, Exception, Function, Runtime, TypedArray,
+    CatchResultExt, CaughtError, Context, Ctx, Exception, Function, Runtime, TypedArray,
 };
 use std::{cell::Cell, rc::Rc, time::Instant};
 
@@ -101,6 +101,22 @@ fn install<'js>(ctx: &Ctx<'js>, host: &Rc<Host>) -> rquickjs::Result<()> {
     Ok(())
 }
 
+/// Says what went wrong. QuickJS throws null when no memory is left for an error.
+fn explain(error: CaughtError) -> String {
+    match error {
+        CaughtError::Value(value) if value.is_null() => "Error: out of memory".into(),
+        error => error.to_string(),
+    }
+}
+
+/// Runs promises and finalizers. What they throw ends the game as well.
+fn run_jobs(ctx: &Ctx) -> Result<(), String> {
+    ctx.drain_jobs().map_err(|error| {
+        let error = error.into_value(ctx).map(|error| ctx.throw(error));
+        explain(CaughtError::from_error(ctx, error.unwrap_or_else(|e| e)))
+    })
+}
+
 impl Scripts for QuickJs {
     fn open(source: &str, host: Rc<Host>) -> Result<Self, String> {
         let runtime = Runtime::new().map_err(|e| e.to_string())?;
@@ -111,12 +127,8 @@ impl Scripts for QuickJs {
         runtime.set_interrupt_handler(Some(Box::new(move || Instant::now() > limit.get())));
         let context = Context::full(&runtime).map_err(|e| e.to_string())?;
         context.with(|ctx| {
-            install(&ctx, &host)
-                .catch(&ctx)
-                .map_err(|e| e.to_string())?;
-            ctx.eval::<(), _>(source)
-                .catch(&ctx)
-                .map_err(|e| e.to_string())
+            install(&ctx, &host).catch(&ctx).map_err(explain)?;
+            ctx.eval::<(), _>(source).catch(&ctx).map_err(explain)
         })?;
         Ok(Self {
             context,
@@ -130,15 +142,8 @@ impl Scripts for QuickJs {
     fn frame(&mut self, elapsed: f64, keys: u32) -> Result<u32, String> {
         self.deadline.set(Instant::now() + FRAME);
         self.context.with(|ctx| {
-            let draw: Function = ctx
-                .globals()
-                .get("__frame")
-                .catch(&ctx)
-                .map_err(|e| e.to_string())?;
-            let id = draw
-                .call((elapsed, keys))
-                .catch(&ctx)
-                .map_err(|e| e.to_string())?;
+            let draw: Function = ctx.globals().get("__frame").catch(&ctx).map_err(explain)?;
+            let id = draw.call((elapsed, keys)).catch(&ctx).map_err(explain)?;
             // Surface storage is outside the JavaScript heap. Do not wait for
             // heap pressure before collecting cyclic canvas/context pairs.
             let held = || {
@@ -148,18 +153,18 @@ impl Scripts for QuickJs {
             let (bytes, count) = held();
             if bytes >= self.collect_at || count >= self.collect_count {
                 ctx.run_gc();
-                ctx.drain_jobs().map_err(|e| e.to_string())?;
+                run_jobs(&ctx)?;
                 let (bytes, count) = held();
                 self.collect_at = bytes + (12 << 20);
                 self.collect_count = count + 1024;
             }
-            ctx.drain_jobs().map_err(|e| e.to_string())?;
+            run_jobs(&ctx)?;
             Ok(id)
         })
     }
 
     fn inspect(&mut self) -> Result<String, String> {
         self.context
-            .with(|ctx| ctx.eval(INSPECT).catch(&ctx).map_err(|e| e.to_string()))
+            .with(|ctx| ctx.eval(INSPECT).catch(&ctx).map_err(explain))
     }
 }

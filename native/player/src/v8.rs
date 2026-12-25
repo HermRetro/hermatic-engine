@@ -3,9 +3,10 @@ use crate::{host::Host, Scripts, FRAME, INSPECT, MEMORY, START};
 use std::{
     alloc::{alloc_zeroed, dealloc, Layout},
     cell::RefCell,
-    ffi::c_void,
+    ffi::{c_char, c_void},
+    process,
     ptr::null_mut,
-    rc::Rc,
+    rc::{Rc, Weak},
     sync::{
         atomic::{AtomicUsize, Ordering},
         Arc, Condvar, Mutex, Once,
@@ -25,11 +26,10 @@ const LAG_BYTES: usize = 96 << 20;
 const LAG_COUNT: usize = 4096;
 
 pub struct V8 {
-    // The watching thread and V8 point to `stop`, and that holds a handle of the isolate.
+    // These go in this order. The watching thread and V8 point to `stop`, the host functions to `host`.
     watch: Watch,
-    stop: Box<Stop>,
     isolate: v8::OwnedIsolate,
-    // The host functions point to it, so it goes last.
+    stop: Box<Stop>,
     host: Rc<Host>,
     collect_at: usize,
     collect_count: usize,
@@ -37,6 +37,7 @@ pub struct V8 {
 
 /// What stops the scripts, and why it did. V8 itself only says that somebody has.
 struct Stop {
+    isolate: v8::UnsafeRawIsolatePtr,
     scripts: IsolateHandle,
     context: Global<v8::Context>,
     reason: RefCell<Option<String>>,
@@ -49,12 +50,73 @@ impl Stop {
     }
 }
 
-// V8 would end the process here. Stop the scripts instead, with a little room to do so.
-unsafe extern "C" fn heap_full(stop: *mut c_void, limit: usize, _initial: usize) -> usize {
+const FULL: &str = "Error: out of memory";
+
+// V8 would end the process here. Stop the scripts instead, with a little room to do so once.
+unsafe extern "C" fn heap_full(stop: *mut c_void, limit: usize, initial: usize) -> usize {
     // SAFETY: the player keeps this for as long as the isolate.
     let stop = unsafe { &*stop.cast::<Stop>() };
-    stop.stop("Error: out of memory".into());
-    limit + MEMORY / 8
+    // SAFETY: V8 calls this on the thread of the scripts.
+    let used = unsafe { v8::Isolate::from_raw_isolate_ptr(stop.isolate) }
+        .get_heap_statistics()
+        .used_heap_size();
+    // V8 also asks when the allocator has refused an array buffer. The script gets an error it can catch.
+    if used < MEMORY / 2 || limit > initial {
+        return limit;
+    }
+    stop.stop(FULL.into());
+    limit + MEMORY / 4
+}
+
+thread_local! {
+    /// The handler below hears nothing about the player.
+    static PLAYING: RefCell<Weak<Host>> = RefCell::default();
+}
+
+// One piece can be too large even for that room, and V8 cannot go on then. Write the saves
+// and end like `main` does with an error, instead of crashing.
+unsafe extern "C" fn no_memory(_place: *const c_char, _details: &v8::OomDetails) {
+    if let Some(host) = PLAYING.with_borrow(Weak::upgrade) {
+        host.close();
+    }
+    eprintln!("Error: {FULL:?}");
+    process::exit(1);
+}
+
+// Nobody waits for microtasks and finalizers, so what they throw arrives here.
+unsafe extern "C" fn job_failed(message: Local<v8::Message>, error: Local<Value>) {
+    // SAFETY: V8 calls this with a context entered.
+    v8::callback_scope!(unsafe let scope, message);
+    v8::tc_scope!(let scope, scope);
+    let stack = error.try_cast::<v8::Object>().ok();
+    let stack = stack.and_then(|error| error.get(scope, text(scope, "stack").into()));
+    let report = describe(scope, error, stack, Some(message));
+    if let Some(Address(stop)) = scope.get_slot::<Address>() {
+        // SAFETY: the player keeps this for as long as the isolate.
+        let stop = unsafe { &*stop.cast::<Stop>() };
+        stop.reason.borrow_mut().get_or_insert(report);
+    }
+}
+
+/// The stack of an error begins with its message. Syntax errors and thrown values
+/// that are no errors know no place themselves.
+fn describe(
+    scope: &PinScope,
+    error: Local<Value>,
+    stack: Option<Local<Value>>,
+    message: Option<Local<v8::Message>>,
+) -> String {
+    let stack = stack.filter(|stack| stack.is_string());
+    let report = stack.or_else(|| Some(error.to_detail_string(scope)?.into()));
+    let mut report = report.map_or(String::new(), |report| report.to_rust_string_lossy(scope));
+    if !report.contains("\n    at ") {
+        if let Some(message) = message {
+            let line = message.get_line_number(scope).unwrap_or(0);
+            let column = message.get_start_column() + 1;
+            report += &format!("\n    at {NAME}:{line}:{column}");
+        }
+    }
+    report
 }
 
 // Runs between two steps of the script that takes too long, so it can still say where that is.
@@ -122,7 +184,7 @@ unsafe extern "C" fn forget(used: *const AtomicUsize) {
     drop(unsafe { Box::from_raw(used.cast_mut()) });
 }
 
-/// The watching thread never looks behind this pointer. It hands it back to the thread of the scripts.
+/// Where `Stop` lies. The watching thread never looks there. It hands this back to the thread of the scripts.
 struct Address(*mut c_void);
 unsafe impl Send for Address {}
 
@@ -394,6 +456,13 @@ fn traverse(scope: &mut PinScope, args: Args, mut result: ReturnValue<Value>) {
     result.set(v8::Array::new_with_elements(scope, &state).into());
 }
 
+fn queue(scope: &mut PinScope, args: Args, _: ReturnValue<Value>) {
+    match args.get(0).try_cast::<v8::Function>() {
+        Ok(job) => scope.enqueue_microtask(job),
+        Err(_) => throw(scope, v8::Exception::type_error, "Expected a function"),
+    }
+}
+
 fn now(_: &mut PinScope, args: Args, mut result: ReturnValue<Value>) {
     result.set_double(host(args.data()).now());
 }
@@ -437,6 +506,7 @@ fn install(scope: &PinScope, host: &Rc<Host>) {
     bind!("__now", now);
     bind!("__get", get);
     bind!("__set", set);
+    bind!("queueMicrotask", queue);
     // WebAssembly would keep its memory where no limit reaches it. The other player has none either.
     global.delete(scope, text(scope, "WebAssembly").into());
 }
@@ -458,17 +528,7 @@ impl V8 {
         let Some(error) = scope.exception() else {
             return Err("Error: the game has no __frame function".into());
         };
-        let stack = scope.stack_trace().filter(|stack| stack.is_string());
-        let mut report = stack.unwrap_or(error).to_rust_string_lossy(scope);
-        // Syntax errors and thrown values that are no errors know no place themselves.
-        if !report.contains("\n    at ") {
-            if let Some(message) = scope.message() {
-                let line = message.get_line_number(scope).unwrap_or(0);
-                let column = message.get_start_column() + 1;
-                report += &format!("\n    at {NAME}:{line}:{column}");
-            }
-        }
-        Err(report)
+        Err(describe(scope, error, scope.stack_trace(), scope.message()))
     }
 
     fn held(&self) -> (usize, usize) {
@@ -514,16 +574,23 @@ impl Scripts for V8 {
             Global::new(scope, context)
         };
         let stop = Box::new(Stop {
+            // SAFETY: only used while V8 itself calls the player.
+            isolate: unsafe { isolate.as_raw_isolate_ptr() },
             scripts: isolate.thread_safe_handle(),
             context,
             reason: RefCell::default(),
         });
         let watch = Watch::new(&stop).map_err(|e| e.to_string())?;
-        isolate.add_near_heap_limit_callback(heap_full, (&raw const *stop).cast_mut().cast());
+        let address = (&raw const *stop).cast_mut().cast();
+        isolate.add_near_heap_limit_callback(heap_full, address);
+        PLAYING.set(Rc::downgrade(&host));
+        isolate.set_oom_error_handler(no_memory);
+        isolate.set_slot(Address(address));
+        isolate.add_message_listener(job_failed);
         let mut player = Self {
             watch,
-            stop,
             isolate,
+            stop,
             host,
             collect_at: LAG_BYTES,
             collect_count: LAG_COUNT,

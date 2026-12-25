@@ -25,11 +25,13 @@ The standard player interprets the scripts with QuickJS. That keeps a game small
 npm run build:fast
 ```
 
-Then pass `--fast` to `npx hermatic export native`, or `fast: true` to `exportNative`. The native_capture, native_profile and game_export MCP tools take `fast` as well. Everything else stays the same. Both players give the scripts the same functions, keep the same saves, read the same game.hpk and draw the same pixels.
+Then pass `--fast` to `npx hermatic export native`, or `fast: true` to `exportNative`. The native_capture, native_profile and game_export MCP tools take `fast` as well. Everything else stays the same. Both players give the scripts the same functions, keep the same saves, read the same game.hpk and paint with the same code.
 
 The first build downloads V8 as a ready-made static library from the releases of [rusty_v8](https://github.com/denoland/rusty_v8), which exist for Linux with glibc, macOS and Windows, each on x64 and ARM64. It needs Python 3 or curl for that. See the variables `RUSTY_V8_MIRROR` and `RUSTY_V8_ARCHIVE` there for a build without a network. A signed macOS application with the hardened runtime needs the entitlement `com.apple.security.cs.allow-jit`.
 
-Both players stop scripts that take longer than 15 seconds to start or 5 seconds for a frame, and scripts that keep more than 512 MB. Canvases have 384 MB of their own and are collected when nobody holds them any more. An error ends the game and names its message and the place in the bundled script. There is no module loader, network, file access or WebAssembly. The players differ where the script engines do. V8 brings `Intl` and sorts `localeCompare` by language like a browser, while QuickJS compares code points.
+Both players stop scripts that take longer than 15 seconds to start or 5 seconds for a frame, and scripts that keep more than 512 MB. Canvases have 384 MB of their own and are collected when nobody holds them any more. An error ends the game and names its message and the place in the bundled script, also when a microtask or a finalizer throws it. A rejected promise nobody handles passes without a word. There is no module loader, network, file access or WebAssembly.
+
+The players differ where the script engines do. V8 brings `Intl` and sorts `localeCompare` by language like a browser, while QuickJS compares code points. The last digit of `Math.sin`, `Math.exp`, `Math.hypot` and their kin can differ, as it does between browsers. Round such a number before a decision hangs on it.
 
 ## Custom game entry
 
