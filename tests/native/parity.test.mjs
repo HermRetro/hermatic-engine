@@ -9,7 +9,7 @@ import { projectOptions } from '../../lib/authoring/index.js'
 import { createSimulation } from '../../lib/simulation/index.js'
 import { renderFrame } from '../../tools/cli/capture.mjs'
 import { bundleGame } from '../../tools/native/bundle.mjs'
-import { installedPlayer } from '../../tools/native/export.mjs'
+import { installedPlayer } from '../../tools/native/installed.mjs'
 import { compileWorld } from '../../tools/project.mjs'
 import grove from '../../tools/library/templates/grove.json' with { type: 'json' }
 import starter from '../../tools/starter/world.json' with { type: 'json' }

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { ProjectError } from '../problem.mjs'
 import { compileWorld } from '../project.mjs'
 
-export const engineRoot = fileURLToPath(new URL('../../', import.meta.url))
+const engineRoot = fileURLToPath(new URL('../../', import.meta.url))
 
 export function gameTitle(id) {
   return typeof id === 'string'

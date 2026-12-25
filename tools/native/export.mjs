@@ -1,23 +1,11 @@
 import { createHash } from 'node:crypto'
 import { chmod, copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
-import { bundleGame, engineRoot, gameTitle } from './bundle.mjs'
+import { join } from 'node:path'
+import { bundleGame, gameTitle } from './bundle.mjs'
+import { installedPlayer, licensesOf, missingPlayer, suffix } from './installed.mjs'
 import { ProjectError } from '../problem.mjs'
 import { replaceBuild } from '../publish-build.mjs'
 
-const suffix = (host) => (host === 'win32' ? '.exe' : '')
-// The fast player compiles the scripts instead of interpreting them, at five times the size.
-export const installedPlayer = (fast = false) =>
-  resolve(
-    engineRoot,
-    'target/release/hermatic-player' + (fast ? '-fast' : '') + suffix(process.platform),
-  )
-export const missingPlayer = (fast = false) =>
-  'Build the native player in the engine checkout with npm run build:' +
-  (fast ? 'fast' : 'native') +
-  ' first.'
-// The build writes the licenses of everything in a player beside it.
-export const licensesOf = (player) => player.replace(/\.exe$/, '') + '.licenses.txt'
 const isFile = async (path) => !!(await stat(path).catch(() => null))?.isFile()
 
 function plist(id, title) {

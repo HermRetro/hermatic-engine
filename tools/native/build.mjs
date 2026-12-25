@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { installedPlayer, licensesOf } from './export.mjs'
+import { installedPlayer, licensesOf } from './installed.mjs'
 import { licenses } from './licenses.mjs'
 
 // Rust panic locations normally include absolute checkout and Cargo registry
