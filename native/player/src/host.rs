@@ -37,6 +37,11 @@ impl Host {
         }
     }
 
+    /// Writes the last save before the program ends without returning.
+    pub fn close(&self) {
+        drop(self.store.take());
+    }
+
     pub fn get(&self, key: &str) -> Option<String> {
         self.store.borrow().get(key)
     }

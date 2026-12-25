@@ -23,7 +23,7 @@ async function play(t, player, source, route = [{ frames: 1 }]) {
   const args = ['--game', file('game.hpk', game), '--replay', file('route.json', JSON.stringify(route))]
   return new Promise((done) => {
     execFile(player.file, args, { timeout: 60000 }, (error, stdout, stderr) =>
-      done(error ? { error: stderr } : JSON.parse(stdout)),
+      done(error ? { error: stderr, code: error.code } : JSON.parse(stdout)),
     )
   })
 }
@@ -51,12 +51,32 @@ for (const player of players) {
       const keep = (what) =>
         `const all = []
         export default () => ({ step() {}, draw() { for (;;) all.push(${what}) } })`
-      const [lists, buffers] = await Promise.all([
+      const [lists, buffers, piece] = await Promise.all([
         play(t, player, keep('new Array(1 << 18).fill(0.5)')),
         play(t, player, keep('new Uint8Array(1 << 20)')),
+        // V8 cannot go on after this one. The player still ends in an orderly way.
+        play(t, player, keep('new Array(3e7).fill(0.5)')),
       ])
       assert.match(lists.error, /out of memory/i)
-      assert.match(buffers.error, /out of memory/i)
+      assert.match(buffers.error, /out of memory|allocation failed/i)
+      assert.match(piece.error, /out of memory/i)
+      assert.deepEqual([lists.code, buffers.code, piece.code], [1, 1, 1])
+    })
+
+    test('a game can go on without a buffer that is too large', async (t) => {
+      const { checkpoints } = await play(
+        t,
+        player,
+        `let caught
+        export default ({ canvas }) => ({
+          step() {},
+          draw() {
+            try { canvas.getContext('2d').createImageData(1e5, 1e5) } catch (error) { caught = error.name }
+          },
+          inspect: () => caught,
+        })`,
+      )
+      assert.equal(checkpoints[0], 'RangeError')
     })
 
     test('an error says its message and where it came from', async (t) => {
@@ -67,6 +87,22 @@ for (const player of players) {
         export default () => ({ step() {}, draw: () => broken({}) })`,
       )
       assert.match(error, /undefined.*at \w+ \(\w+:\d+:\d+\)/s)
+    })
+
+    test('what a promise, a microtask or a finalizer throws is not lost', async (t) => {
+      const game = (draw) => `
+        const registry = new FinalizationRegistry(() => { throw new Error('from a finalizer') })
+        export default ({ createCanvas }) => ({ step() {}, draw() { ${draw} } })`
+      const [task, finalizer, endless] = await Promise.all([
+        play(t, player, game("queueMicrotask(() => { throw new Error('from a task') })")),
+        play(t, player, game('for (let i = 0; i < 200; i++) registry.register(createCanvas(64, 64))'), [
+          { frames: 600 },
+        ]),
+        play(t, player, game('Promise.resolve().then(() => { for (;;); })')),
+      ])
+      assert.match(task.error, /from a task.*at .*\w+:\d+:\d+/s)
+      assert.match(finalizer.error, /from a finalizer/)
+      assert.match(endless.error, /interrupted/)
     })
 
     test('scripts find neither modules nor files, and only the names a game knows', async (t) => {

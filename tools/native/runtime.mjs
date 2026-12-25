@@ -5,8 +5,7 @@ import { PixelCanvas } from './canvas.mjs'
 globalThis.OffscreenCanvas = PixelCanvas
 globalThis.performance = { now: __now }
 globalThis.structuredClone ??= (json) => JSON.parse(JSON.stringify(json))
-// QuickJS brings these three along, V8 leaves them to its host.
-globalThis.queueMicrotask ??= (job) => void Promise.resolve().then(job)
+// QuickJS brings these two along, V8 leaves them to its host.
 globalThis.atob ??= (text) =>
   Array.from(Uint8Array.fromBase64(String(text)), (byte) => String.fromCharCode(byte)).join('')
 globalThis.btoa ??= (text) => Uint8Array.from(String(text), latin).toBase64()
