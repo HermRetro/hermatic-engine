@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use crate::pixel::{blend, over, scale, Mode};
+use crate::pixel::{composite, scale, widely, Mode};
 use crate::{Surface, Surfaces};
 
 /// Coordinates for one axis of a clipped nearest-neighbor draw.
@@ -79,7 +79,7 @@ impl Surfaces {
         clip: [i32; 4],
     ) {
         let mode = Mode::from(mode);
-        if alpha == 0 && !matches!(mode, Mode::Copy | Mode::In) {
+        if alpha == 0 && !mode.erases() {
             return;
         }
         let mut x = Axis::new(sx, sw, dx, dw);
@@ -120,48 +120,48 @@ impl Surfaces {
             (target, &*source)
         };
 
-        // Most draws are cached tiles. Copy each visible row directly,
-        // clipping the source once instead of checking every pixel.
-        let contiguous = x.length == x.span;
-        let mut start = 0;
-        if contiguous {
-            let delta = x.src - x.dst;
-            xs.start = (-delta).clamp(xs.start as i64, xs.end as i64) as usize;
-            xs.end = (source.width as i64 - delta).clamp(xs.start as i64, xs.end as i64) as usize;
-            if xs.is_empty() {
-                return;
-            }
-            start = (xs.start as i64 + delta) as usize;
-        } else {
-            self.columns.clear();
-            self.columns.extend(
-                xs.clone()
-                    .map(|i| usize::try_from(x.sample(i)).unwrap_or(usize::MAX)),
-            );
+        // The source ends somewhere. Clip once instead of checking every pixel.
+        let inside =
+            |axis: &Axis, i: usize, size: usize| (0..size as i64).contains(&axis.sample(i));
+        while !xs.is_empty() && !inside(&x, xs.start, source.width) {
+            xs.start += 1;
         }
-        for row in ys {
-            let from = y.sample(row);
-            if !(0..source.height as i64).contains(&from) {
-                continue;
-            }
-            let range = target.row(row, xs.clone());
-            let out = &mut target.pixels[range];
-            let input = row_pixels(source, from as usize);
-            if contiguous {
-                composite_row(out, &input[start..start + xs.len()], alpha, mode);
-            } else {
-                for (dst, &index) in out.iter_mut().zip(&self.columns) {
-                    if let Some(&pixel) = input.get(index) {
-                        let src = if alpha == 255 {
-                            pixel
-                        } else {
-                            scale(pixel, alpha)
-                        };
-                        *dst = blend(src, *dst, mode);
-                    }
+        while !xs.is_empty() && !inside(&x, xs.end - 1, source.width) {
+            xs.end -= 1;
+        }
+        if xs.is_empty() {
+            return;
+        }
+        // Most draws are cached tiles in their own size. Their rows are taken as
+        // they are, or backwards for an image that is turned around.
+        let same = x.length.abs() == x.span;
+        let start = x.sample(xs.start).min(x.sample(xs.end - 1)) as usize;
+        if !same {
+            self.columns.clear();
+            self.columns
+                .extend(xs.clone().map(|i| x.sample(i) as usize));
+        }
+        widely(|| {
+            for row in ys {
+                let from = y.sample(row);
+                if !(0..source.height as i64).contains(&from) {
+                    continue;
+                }
+                let range = target.row(row, xs.clone());
+                let out = &mut target.pixels[range];
+                let input = row_pixels(source, from as usize);
+                if !same {
+                    paint(out, self.columns.iter().map(|&i| input[i]), alpha, mode);
+                    continue;
+                }
+                let input = input[start..start + xs.len()].iter().copied();
+                if x.length > 0 {
+                    paint(out, input, alpha, mode);
+                } else {
+                    paint(out, input.rev(), alpha, mode);
                 }
             }
-        }
+        });
     }
 }
 
@@ -170,19 +170,10 @@ fn row_pixels(surface: &Surface, y: usize) -> &[u32] {
 }
 
 #[inline]
-fn composite_row(out: &mut [u32], input: &[u32], alpha: u8, mode: Mode) {
-    match (mode, alpha) {
-        (Mode::Copy, 255) => out.copy_from_slice(input),
-        (Mode::Over, 255) => {
-            for (dst, &src) in out.iter_mut().zip(input) {
-                *dst = over(src, *dst);
-            }
-        }
-        _ => {
-            for (dst, &src) in out.iter_mut().zip(input) {
-                let src = if alpha == 255 { src } else { scale(src, alpha) };
-                *dst = blend(src, *dst, mode);
-            }
-        }
+fn paint(out: &mut [u32], input: impl Iterator<Item = u32>, alpha: u8, mode: Mode) {
+    if alpha == 255 {
+        composite(out, input, mode);
+    } else {
+        composite(out, input.map(|src| scale(src, alpha)), mode);
     }
 }

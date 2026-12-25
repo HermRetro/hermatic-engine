@@ -1,4 +1,4 @@
-import { eachSpan, intersect } from './canvas/clip.mjs'
+import { eachBox, intersect } from './canvas/clip.mjs'
 import { color, Gradient, opacity } from './canvas/paint.mjs'
 import { drawText, textWidth } from './canvas/text.mjs'
 
@@ -12,7 +12,28 @@ const modes = [
   'destination-out',
   'source-in',
   'multiply',
+  'source-out',
+  'destination-in',
+  'destination-atop',
+  'destination-over',
+  'xor',
+  'screen',
+  'overlay',
+  'darken',
+  'lighten',
+  'color-dodge',
+  'color-burn',
+  'hard-light',
+  'soft-light',
+  'difference',
+  'exclusion',
+  'hue',
+  'saturation',
+  'color',
+  'luminosity',
 ]
+// Three modes also clear what lies around a shape.
+const clears = (mode) => mode > 6 && mode < 10
 
 function dimension(value) {
   const size = Math.trunc(value)
@@ -106,6 +127,11 @@ class PixelContext {
     this.imageSmoothingEnabled = false
   }
 
+  reset() {
+    __resize(this.canvas.id, this.canvas.width, this.canvas.height)
+    this.resetState()
+  }
+
   save() {
     const { state, font, textAlign, textBaseline, imageSmoothingEnabled } = this
     this.stack.push({ state: { ...state }, font, textAlign, textBaseline, imageSmoothingEnabled })
@@ -147,6 +173,10 @@ class PixelContext {
     if (b || c) throw new RangeError('Native canvas requires axis-aligned transforms')
     Object.assign(this.state, { a, d, e, f })
   }
+  transform(a, b, c, d, e, f) {
+    const s = this.state
+    this.setTransform(s.a * a, b, c, s.d * d, s.a * e + s.e, s.d * f + s.f)
+  }
   resetTransform() {
     this.setTransform(1, 0, 0, 1, 0, 0)
   }
@@ -174,10 +204,24 @@ class PixelContext {
       top: Math.min(y0, y1),
       right: Math.max(x0, x1),
       bottom: Math.max(y0, y1),
+      // Where two rectangles overlap that turn the opposite way, the shape has a hole.
+      turn: x0 < x1 === y0 < y1 ? 1 : -1,
     })
   }
-  clip() {
-    this.state.clip = intersect(this.state.clip, this.path)
+  closePath() {
+    // A rectangle is closed already.
+  }
+  clip(rule) {
+    this.state.clip = intersect(this.state.clip, this.path, rule)
+  }
+  fill(rule) {
+    if (clears(this.state.mode)) return this.#cover((ctx) => ctx.#fillPath(this.path, rule))
+    this.#fillPath(this.path, rule)
+  }
+  #fillPath(path, rule) {
+    const { clip, rgba, mode } = this.state
+    const shape = intersect(clip, path, rule)
+    this.#paintBox(shape, shape.left, shape.top, shape.right, shape.bottom, rgba, mode)
   }
 
   fillRect(x, y, w, h) {
@@ -196,7 +240,8 @@ class PixelContext {
         (left | 0) === left && (top | 0) === top && (right | 0) === right && (bottom | 0) === bottom
       if (
         aligned &&
-        !clip.rows &&
+        !clip.bands &&
+        !clears(s.mode) &&
         typeof s.rgba === 'number' &&
         left >= clip.left &&
         top >= clip.top &&
@@ -209,7 +254,8 @@ class PixelContext {
         return
       }
     }
-    this.#paint(x, y, w, h, s.rgba, s.mode)
+    if (clears(s.mode)) this.#cover((ctx) => ctx.fillRect(x, y, w, h))
+    else this.#paint(x, y, w, h, s.rgba, s.mode)
   }
   clearRect(x, y, w, h) {
     this.#paint(x, y, w, h, 0, 1)
@@ -217,28 +263,45 @@ class PixelContext {
 
   #paint(x, y, w, h, paint, mode) {
     const s = this.state
-    const clip = s.clip
     const x0 = Math.round(x * s.a + s.e)
     const y0 = Math.round(y * s.d + s.f)
     const x1 = Math.round((x + w) * s.a + s.e)
     const y1 = Math.round((y + h) * s.d + s.f)
-    const left = Math.max(clip.left, Math.min(x0, x1))
-    const top = Math.max(clip.top, Math.min(y0, y1))
-    const right = Math.min(clip.right, Math.max(x0, x1))
-    const bottom = Math.min(clip.bottom, Math.max(y0, y1))
-    if (!(left < right && top < bottom)) return
+    this.#paintBox(
+      s.clip,
+      Math.min(x0, x1),
+      Math.min(y0, y1),
+      Math.max(x0, x1),
+      Math.max(y0, y1),
+      paint,
+      mode,
+    )
+  }
 
+  #paintBox(clip, left, top, right, bottom, paint, mode) {
+    const s = this.state
     const id = this.canvas.id
-    if (typeof paint === 'number') {
-      const rgba = opacity(paint, s.alpha)
-      if (!(rgba & 255) && mode !== 1 && mode !== 5) return
-      if (!clip.rows) return __fill(id, left, top, right - left, bottom - top, rgba, mode)
-      eachSpan(clip.rows, left, top, right, bottom, (l, t, r, b) =>
-        __fill(id, l, t, r - l, b - t, rgba, mode),
-      )
-    } else if (clip.rows) {
-      eachSpan(clip.rows, left, top, right, bottom, (l, t, r, b) => paint.fill(id, s, l, t, r, b))
-    } else paint.fill(id, s, left, top, right, bottom)
+    if (typeof paint !== 'number')
+      return eachBox(clip, left, top, right, bottom, (l, t, r, b) => paint.fill(id, s, l, t, r, b))
+    const rgba = opacity(paint, s.alpha)
+    if (!(rgba & 255) && mode !== 1 && mode !== 5) return
+    eachBox(clip, left, top, right, bottom, (l, t, r, b) => __fill(id, l, t, r - l, b - t, rgba, mode))
+  }
+
+  // Draws onto an empty layer first. The layer then covers the whole clip, with nothing around the shape.
+  #cover(draw) {
+    const { canvas, state } = this
+    const { left, top, right, bottom } = state.clip
+    const layer = new PixelCanvas(canvas.width, canvas.height)
+    const ctx = layer.getContext('2d')
+    ctx.state = { ...state, clip: ctx.state.clip, mode: 0 }
+    Object.assign(ctx, { font: this.font, textAlign: this.textAlign, textBaseline: this.textBaseline })
+    draw(ctx)
+    eachBox(state.clip, left, top, right, bottom, (l, t, r, b) => {
+      const [w, h] = [r - l, b - t]
+      __blit(canvas.id, layer.id, l, t, w, h, l, t, w, h, 255, state.mode, l, t, w, h)
+    })
+    layer.dispose()
   }
 
   drawImage(image, sx, sy, sw, sh, dx, dy, dw, dh) {
@@ -268,12 +331,15 @@ class PixelContext {
     const w = Math.round((dx + dw) * a + e) - x
     const h = Math.round((dy + dh) * d + f) - y
     if (!w || !h || !sw || !sh || !image.width || !image.height) return
-    const { left, top, right, bottom, rows } = clip
-    if (!(left < right && top < bottom)) return
-    const blit = (l, t, r, b) =>
+    if (clears(mode)) return this.#cover((ctx) => ctx.drawImage(image, sx, sy, sw, sh, dx, dy, dw, dh))
+    // A canvas drawn onto itself box by box would see what the first boxes left.
+    const copy = clip.bands && image === this.canvas ? new PixelCanvas(image.width, image.height) : null
+    copy?.getContext('2d').drawImage(image, 0, 0)
+    const { id } = copy ?? image
+    eachBox(clip, clip.left, clip.top, clip.right, clip.bottom, (l, t, r, b) =>
       __blit(
         this.canvas.id,
-        image.id,
+        id,
         Math.round(sx),
         Math.round(sy),
         Math.round(sw),
@@ -288,9 +354,9 @@ class PixelContext {
         t,
         r - l,
         b - t,
-      )
-    if (rows) eachSpan(rows, left, top, right, bottom, blit)
-    else blit(left, top, right, bottom)
+      ),
+    )
+    copy?.dispose()
   }
 
   createImageData(width, height) {
@@ -309,8 +375,25 @@ class PixelContext {
       data: new Uint8ClampedArray(bytes.buffer, bytes.byteOffset, bytes.byteLength),
     }
   }
-  putImageData({ width, height, data }, x, y) {
-    const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+  putImageData({ width, height, data }, x, y, left = 0, top = 0, w = width, h = height) {
+    let bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+    if (left || top || w !== width || h !== height) {
+      const right = Math.min(width, Math.max(left, left + w))
+      const bottom = Math.min(height, Math.max(top, top + h))
+      left = Math.max(0, Math.min(left, left + w))
+      top = Math.max(0, Math.min(top, top + h))
+      if (!(left < right && top < bottom)) return
+      const part = new Uint8Array((right - left) * (bottom - top) * 4)
+      for (let row = top; row < bottom; row++) {
+        const from = (row * width + left) * 4
+        part.set(bytes.subarray(from, from + (right - left) * 4), (row - top) * (right - left) * 4)
+      }
+      bytes = part
+      x += left
+      y += top
+      width = right - left
+      height = bottom - top
+    }
     __write(this.canvas.id, Math.trunc(x), Math.trunc(y), width, height, bytes)
   }
 
@@ -325,10 +408,44 @@ class PixelContext {
       throw new RangeError('Native canvas requires concentric circles with nonnegative radii')
     return new Gradient((x, y) => (Math.hypot(x - x0, y - y0) - r0) / (r1 - r0))
   }
+  createConicGradient(start, x0, y0) {
+    return new Gradient((x, y) => {
+      const turns = (Math.atan2(y - y0, x - x0) - start) / (2 * Math.PI)
+      return turns - Math.floor(turns)
+    })
+  }
   measureText(text) {
     return { width: textWidth(text, this.font) }
   }
   fillText(text, x, y, maxWidth) {
-    drawText(this, text, x, y, maxWidth)
+    if (clears(this.state.mode)) this.#cover((ctx) => drawText(ctx, text, x, y, maxWidth))
+    else drawText(this, text, x, y, maxWidth)
   }
 }
+
+// The rest of a browser's canvas says its name instead of being undefined.
+for (const name of [
+  'arc',
+  'arcTo',
+  'bezierCurveTo',
+  'createPattern',
+  'drawFocusIfNeeded',
+  'ellipse',
+  'getContextAttributes',
+  'getLineDash',
+  'isContextLost',
+  'isPointInPath',
+  'isPointInStroke',
+  'lineTo',
+  'moveTo',
+  'quadraticCurveTo',
+  'rotate',
+  'roundRect',
+  'setLineDash',
+  'stroke',
+  'strokeRect',
+  'strokeText',
+])
+  PixelContext.prototype[name] = () => {
+    throw new TypeError('The desktop canvas has no ' + name + '()')
+  }

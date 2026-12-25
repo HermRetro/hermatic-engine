@@ -5,7 +5,7 @@ import { pixels, outlined } from '../engine/core/pixels.js'
 import { Batch } from '../engine/rendering/batch.js'
 import { software } from '../engine/rendering/canvas.js'
 
-// The same six synchronous globals are installed by the QuickJS host.
+// The same six synchronous globals are installed by both desktop players.
 function host(t) {
   const calls = []
   const canvases = []
@@ -274,4 +274,69 @@ test('map label text fits the requested width and honors alignment and baseline'
         op === 'fill' && x >= 26 && x + w <= 38 && y >= 3 && y + h <= 17 && rgba === 0xffffffff,
     ),
   )
+})
+
+test('a clip of many rows paints whole boxes and knows holes', (t) => {
+  const { canvas, calls } = host(t)
+  const node = canvas(20, 20)
+  const ctx = node.getContext('2d')
+  const id = node.id
+  // Sixteen rows in the shape of a T, given one by one.
+  for (let y = 0; y < 16; y++) ctx.rect(y < 4 ? 0 : 6, y, y < 4 ? 16 : 4, 1)
+  ctx.clip()
+  ctx.fillRect(0, 2, 20, 18)
+  ctx.beginPath()
+  ctx.rect(4, 0, 8, 8)
+  ctx.rect(8, 2, -2, 10)
+  ctx.fill()
+  ctx.beginPath()
+  ctx.rect(6, 4, 4, 4)
+  ctx.rect(7, 5, 2, 2)
+  ctx.fill('evenodd')
+  assert.deepEqual(
+    calls.slice(1).map(([, , ...box]) => box.slice(0, 4)),
+    [
+      [0, 2, 16, 2],
+      [6, 4, 4, 12],
+      // The second rectangle turns the other way and leaves a hole.
+      [4, 0, 8, 2],
+      [4, 2, 2, 2],
+      [8, 2, 4, 2],
+      [8, 4, 2, 4],
+      [6, 8, 2, 4],
+      [6, 4, 4, 1],
+      [6, 5, 1, 2],
+      [9, 5, 1, 2],
+      [6, 7, 4, 1],
+    ],
+  )
+  assert.ok(calls.slice(1).every(([op, node]) => op === 'fill' && node === id))
+})
+
+test('reset clears the canvas and everything about the context', (t) => {
+  const { canvas, calls } = host(t)
+  const node = canvas(6, 4)
+  const ctx = node.getContext('2d')
+  ctx.save()
+  ctx.translate(2, 2)
+  ctx.globalCompositeOperation = 'hue'
+  ctx.font = '20px serif'
+  ctx.rect(0, 0, 1, 1)
+  ctx.clip()
+  ctx.reset()
+  ctx.fill()
+  ctx.fillRect(0, 0, 6, 4)
+  assert.equal(ctx.font, '10px sans-serif')
+  assert.equal(ctx.globalCompositeOperation, 'source-over')
+  assert.deepEqual(calls.slice(1), [
+    ['resize', node.id, 6, 4],
+    ['fill', node.id, 0, 0, 6, 4, 255, 0],
+  ])
+})
+
+test('what the desktop canvas has not says its name', (t) => {
+  const { canvas } = host(t)
+  const ctx = canvas(4, 4).getContext('2d')
+  for (const name of ['arc', 'lineTo', 'stroke', 'rotate', 'roundRect', 'createPattern'])
+    assert.throws(() => ctx[name](1, 2, 3), new TypeError(`The desktop canvas has no ${name}()`))
 })
