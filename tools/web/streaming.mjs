@@ -1,10 +1,24 @@
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 
+// Scenes that share code in many combinations would leave a file for each
+// combination, most of them tiny. Small ones join the file most like them. What
+// the game starts with stays by itself, so nothing deferred is pulled into it.
+const groups = [
+  { name: 'start', tags: ['$initial'], priority: 2 },
+  {
+    name: 'shared',
+    minShareCount: 2,
+    entriesAware: true,
+    entriesAwareMergeThreshold: 30_000,
+    priority: 1,
+  },
+]
+
 // Avoid leaking source paths or punctuation in the URLs of lazy modules.
 export function streamingOutput(assetsDir) {
   return {
-    codeSplitting: true,
+    codeSplitting: { groups },
     entryFileNames: assetsDir + '/entry-[hash].js',
     chunkFileNames: assetsDir + '/chunk-[hash].js',
     assetFileNames: assetsDir + '/asset-[hash][extname]',

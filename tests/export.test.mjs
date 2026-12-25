@@ -90,6 +90,39 @@ test('A failed export preserves the last good build and refuses linked output di
   assert.equal(await readFile(file, 'utf8'), html)
 })
 
+test('Scenes that share small modules in many combinations leave few files, and none of it in the start', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'hermatic-streaming-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  await writeFile(join(root, 'index.html'), '<script type="module" src="./main.js"></script>')
+  const scenes = ['bay', 'loft', 'pier', 'hill', 'inn', 'mill']
+  const shared = scenes.flatMap((a, i) => scenes.slice(i + 1).map((b) => [a, b]))
+  for (const [a, b] of shared)
+    await writeFile(
+      join(root, `${a}-${b}.js`),
+      `export default (x) => document.title + x + 'between ${a} and ${b}'`,
+    )
+  for (const scene of scenes) {
+    const own = shared.filter((pair) => pair.includes(scene))
+    const lines = own.map(([a, b], n) => `import f${n} from './${a}-${b}.js'`)
+    await writeFile(
+      join(root, scene + '.js'),
+      `${lines.join('\n')}\nexport const enter = () => [${own.map((_, n) => `f${n}('${scene}')`)}]`,
+    )
+  }
+  await writeFile(
+    join(root, 'main.js'),
+    `const scenes = { ${scenes.map((name) => `${name}: () => import('./${name}.js')`)} }
+addEventListener('click', async ({ target }) => (await scenes[target.id]()).enter())`,
+  )
+  const { files, stats } = await exportWeb({ id: 'scenes', root, streaming: true, logLevel: 'silent' })
+  // Six scenes and fifteen modules, each shared by another two.
+  assert.ok(Object.keys(files).length < 12, Object.keys(files).join(' '))
+  const read = (names) => Promise.all(names.map((name) => readFile(join(root, 'dist', name), 'utf8')))
+  assert.doesNotMatch((await read(Object.keys(stats.startup))).join(''), /between/)
+  const deferred = (await read(Object.keys(stats.deferred))).join('')
+  for (const [a, b] of shared) assert.ok(deferred.includes(`between ${a} and ${b}`))
+})
+
 test('Portable HTML keeps explicitly linked icons and no external script or image files', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'hermatic-icon-'))
   t.after(async () => {
