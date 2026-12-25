@@ -4,9 +4,30 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.88"
 publish = false
+default-run = "hermatic-player"
+
+[lib]
+name = "hermatic_player"
+
+[[bin]]
+name = "hermatic-player"
+path = "src/main.rs"
+required-features = ["small"]
+
+[[bin]]
+name = "hermatic-player-fast"
+path = "src/fast.rs"
+required-features = ["fast"]
+
+# Each player brings one script engine. V8 downloads a large library, so nobody builds it unasked.
+[features]
+default = ["small"]
+small = ["dep:rquickjs"]
+fast = ["dep:v8"]
 
 [dependencies]
-rquickjs = { version="0.15", features=["array-buffer"] }
+rquickjs = { version="0.15", features=["array-buffer"], optional = true }
+v8 = { version = "158.1.0", optional = true }
 png = "0.18"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

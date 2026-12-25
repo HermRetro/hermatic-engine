@@ -46,7 +46,7 @@ A route that needs a person should not wait for an hour when a condition will do
 
 A game keeps its [story](story.md) in `story.json` beside `world.json`. Every command that runs or checks the game reads it, and `--story draft.json` tries another. For a trusted browser-compatible JavaScript module exporting `simulation` and `art` hooks and optional `story` and `ecology` definitions, pass `--config game.mjs` to simulate, playtest, day, capture, profile and editor commands. Its `story` takes the place of `story.json`, and `--story` that of both. `edit --story draft.json` opens Studio with it. Import the same hooks in the game's own entry point. Web export builds that entry directly, so it takes no `--story`. See [authored data](authoring.md) for creative changes that work without JavaScript.
 
-The [expedition commands](expedition.md) analyze and journey check map structure and simulate playable routes. Use [export native](native.md) after building the engine's Rust player. Browser exports can take --wasm for the optional Rust traversal module.
+The [expedition commands](expedition.md) analyze and journey check map structure and simulate playable routes. Use [export native](native.md) after building the engine's Rust player, with --fast for the player that compiles its scripts. Browser exports can take --wasm for the optional Rust traversal module.
 
 ## Following people
 

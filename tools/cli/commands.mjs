@@ -32,7 +32,7 @@ const help = {
     'profile [--low] [--phone]',
     'edit',
     'mcp (--project <game-directory> [--config game.mjs | --adapter tools/agent.mjs] | --workspace <directory> | --library <directory> [--manage]) [--read-only] [--http <port>]',
-    'export web|portable|pwa|webview|native [--wasm] [--streaming]',
+    'export web|portable|pwa|webview|native [--wasm] [--streaming] [--fast]',
   ],
   options:
     'Read ./world.json and the story.json beside it by default. Pass --world <file>, --story <file> or --config <trusted.mjs> for simulation and art hooks.',
@@ -66,6 +66,7 @@ const parameters = {
   low: boolean,
   wasm: boolean,
   streaming: boolean,
+  fast: boolean,
   hour: string,
   hours: string,
   day: string,
@@ -158,6 +159,7 @@ export async function main() {
       const { exportNative } = await import('../native/export.mjs')
       return exportNative({
         wasm: values.wasm,
+        fast: values.fast,
         id: world.id,
         world,
         config: values.config,
@@ -166,6 +168,7 @@ export async function main() {
     }
     if (values.story)
       throw Error('A browser export builds the project’s own main.js. Save the story as story.json')
+    if (values.fast) throw Error('The fast player belongs to native exports')
     const { exportWeb } = await import('../web.mjs')
     const { files, wasm, stats } = await exportWeb({
       streaming: values.streaming,

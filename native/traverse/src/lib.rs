@@ -96,7 +96,7 @@ fn advance(mode: u32, body: Body, input: &[f64]) -> Option<Body> {
     }
 }
 
-/// QuickJS host entry. See docs/traverse.md for the packed control layouts.
+/// Entry for the script hosts. See docs/traverse.md for the packed control layouts.
 /// A malformed request returns an empty array without advancing the body.
 pub fn step(mode: u32, mut state: Vec<f64>, input: Vec<f64>) -> Vec<f64> {
     let Ok(body) = state.as_slice().try_into() else {

@@ -17,6 +17,7 @@ export function registerNative(tool, store, { workspace, ...options }) {
       .describe(
         '60 fps. Add left 1, right 2, jump 4, up 8, down 16, use 32, reset 64, map 128, pause 256, time 512, enter 1024, blur 2048. Release with 0.',
       ),
+    fast: z.boolean().optional().describe('Compile the scripts with V8, like an export with fast.'),
   }
   for (const capture of [false, true]) {
     tool(
@@ -26,10 +27,10 @@ export function registerNative(tool, store, { workspace, ...options }) {
           ? 'Return the final PNG.'
           : 'Return segment checkpoints, CPU frame time and pixel buffer size.'),
       fields,
-      async ({ name, world, route }) => {
+      async ({ name, world, route, fast }) => {
         const { config, story } = await settings(name)
         const doc = world ? bounded(world) : (await store.read(name)).world
-        return probeNative({ world: doc, config, story, route, capture })
+        return probeNative({ world: doc, config, story, route, capture, fast })
       },
     )
   }

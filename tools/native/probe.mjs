@@ -5,10 +5,10 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { ProjectError } from '../problem.mjs'
 import { bundleGame } from './bundle.mjs'
-import { installedPlayer } from './export.mjs'
+import { installedPlayer, missingPlayer } from './export.mjs'
 
 const exec = promisify(execFile)
-export async function probeNative({ world, config, story, route, capture }) {
+export async function probeNative({ world, config, story, route, capture, fast }) {
   if (route.reduce((total, item) => total + item.frames, 0) > 3600)
     throw new ProjectError('Use at most 3600 native frames.')
   const dir = await mkdtemp(join(tmpdir(), 'hermatic-probe-'))
@@ -20,12 +20,11 @@ export async function probeNative({ world, config, story, route, capture }) {
     await writeFile(replay, JSON.stringify(route))
     const args = ['--game', game, '--replay', replay]
     if (capture) args.push('--capture', image)
-    const { stdout } = await exec(installedPlayer(), args, {
+    const { stdout } = await exec(installedPlayer(fast), args, {
       timeout: 30000,
       maxBuffer: 4 * 1024 * 1024,
     }).catch((error) => {
-      if (error.code === 'ENOENT')
-        throw new ProjectError('Run npm run build:native in the engine checkout first.')
+      if (error.code === 'ENOENT') throw new ProjectError(missingPlayer(fast))
       if (error.killed || error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER')
         throw new ProjectError('Native replay exceeded its time or trace limit. Shorten the route.')
       throw new ProjectError(
