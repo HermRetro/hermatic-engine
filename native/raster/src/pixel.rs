@@ -1,9 +1,8 @@
 //! Public colors are straight RGBA. Storing premultiplied pixels lets a layer
 //! be reused across frames without dividing by alpha for every composite.
 
-/// The compositing modes of the Canvas standard. The numbers are part of the host interface.
+/// The compositing modes of the Canvas standard. Their order is part of the host interface.
 #[derive(Clone, Copy, PartialEq)]
-#[repr(u32)]
 pub(crate) enum Mode {
     Over,
     Copy,
