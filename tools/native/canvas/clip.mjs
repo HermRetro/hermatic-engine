@@ -47,7 +47,9 @@ export function intersect(clip, path, rule) {
 
   const { left, top, right, bottom } = clip
   const old = clip.bands ?? [{ top, bottom, spans: [left, right] }]
-  const rects = path.filter((rect) => rect.left < rect.right).sort((a, b) => a.top - b.top)
+  const rects = path
+    .filter((rect) => rect.left < rect.right && rect.top < rect.bottom)
+    .sort((a, b) => a.top - b.top)
   const edges = new Set([top, bottom])
   for (const { top, bottom } of [...rects, ...old]) edges.add(top).add(bottom)
   const rows = [...edges].filter((y) => y >= top && y <= bottom).sort((a, b) => a - b)

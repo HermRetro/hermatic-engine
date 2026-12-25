@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, test } from 'node:test'
+import { after, describe, test } from 'node:test'
 import { chromium } from 'playwright-core'
 import { bundleGame } from '../../tools/native/bundle.mjs'
 import { blended, modes, shaped } from '../support/drawings.mjs'
@@ -48,6 +48,7 @@ function furthest(a, b) {
 for (const player of players) {
   describe('The canvas of ' + player.name + ' and a browser', { skip: player.skip }, async () => {
     const browser = await chromium.launch()
+    after(() => browser.close())
     const page = await browser.newPage()
     const inBrowser = (draw, input) =>
       page.evaluate(
@@ -74,7 +75,6 @@ for (const player of players) {
         const worst = furthest(desktop.slice(i, i + size), web.slice(i, i + size))
         assert.ok(worst <= 2, 'picture ' + i / size + ' differs by up to ' + worst)
       }
-      await browser.close()
     })
   })
 }
