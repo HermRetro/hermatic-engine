@@ -29,7 +29,7 @@ Then pass `--fast` to `npx hermatic export native`, or `fast: true` to `exportNa
 
 The first build downloads V8 as a ready-made static library from the releases of [rusty_v8](https://github.com/denoland/rusty_v8), which exist for Linux with glibc, macOS and Windows, each on x64 and ARM64. It needs Python 3 or curl for that. See the variables `RUSTY_V8_MIRROR` and `RUSTY_V8_ARCHIVE` there for a build without a network. A signed macOS application with the hardened runtime needs the entitlement `com.apple.security.cs.allow-jit`.
 
-Both players stop scripts that take longer than 15 seconds to start or 5 seconds for a frame, and scripts that keep more than 512 MB. Canvases have 160 MB of their own and are collected when nobody holds them any more. An error ends the game and names its message and the place in the bundled script. There is no module loader, network, file access or WebAssembly. The players differ where the script engines do. V8 brings `Intl` and sorts `localeCompare` by language like a browser, while QuickJS compares code points.
+Both players stop scripts that take longer than 15 seconds to start or 5 seconds for a frame, and scripts that keep more than 512 MB. Canvases have 384 MB of their own and are collected when nobody holds them any more. An error ends the game and names its message and the place in the bundled script. There is no module loader, network, file access or WebAssembly. The players differ where the script engines do. V8 brings `Intl` and sorts `localeCompare` by language like a browser, while QuickJS compares code points.
 
 ## Custom game entry
 
@@ -62,7 +62,7 @@ export default function create({ canvas, createCanvas }) {
 }
 ```
 
-The host calls step at 120 Hz and draw once per frame, with fractional interpolation alpha. Input fields are left, right, jump, up, down, use, reset, map, pause, time, enter and blur. The game owns pause behavior. Use createCanvas for cached layers. Drawing supports axis-aligned pixel transforms, fills, clipped rectangles, sprites, gradients, bitmap labels and pixel buffers. Colors accept hex, CSS names, `rgb()` and `hsl()`. Keep effects aligned to the pixel grid. For audio see [soundscapes](soundscape.md). The localStorage subset handles string getItem, setItem and removeItem. The structuredClone fallback is for JSON documents.
+The host calls step at 120 Hz and draw once per frame, with fractional interpolation alpha. Input fields are left, right, jump, up, down, use, reset, map, pause, time, enter and blur. The game owns pause behavior. Use createCanvas for cached layers. Drawing supports axis-aligned pixel transforms, fills, paths and clips made of rectangles, sprites, gradients, bitmap labels, pixel buffers, `reset()` and every `globalCompositeOperation` of a browser. `fill` and `clip` take `nonzero` and `evenodd`. `copy` and `source-in` change only what a shape covers, where a browser also clears the rest of the clip. Give such a shape the size of the clip. Curves, lines, strokes, rotations and patterns do not exist, and calling one throws an error with its name. Shadows and `filter` have no effect. Colors accept hex, CSS names, `rgb()` and `hsl()`. Keep effects aligned to the pixel grid. For audio see [soundscapes](soundscape.md). The localStorage subset handles string getItem, setItem and removeItem. The structuredClone fallback is for JSON documents.
 
 ## Repeatable verification
 

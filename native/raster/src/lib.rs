@@ -8,14 +8,15 @@ mod blit;
 mod pixel;
 
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
 use std::ops::Range;
 
-use pixel::{blend, premultiply, straight, Mode};
+use pixel::{composite, premultiply, straight, widely, Mode};
 
 const MAX_SIDE: u32 = 16384;
 const MAX_PIXELS: usize = 16 * 1024 * 1024;
-const MAX_TOTAL_PIXELS: usize = 40 * 1024 * 1024;
-const MAX_SURFACES: usize = 8192;
+const MAX_TOTAL_PIXELS: usize = 96 * 1024 * 1024;
+const MAX_SURFACES: usize = 65536;
 
 fn area(w: u32, h: u32) -> Option<usize> {
     if w > MAX_SIDE || h > MAX_SIDE {
@@ -46,11 +47,29 @@ fn bounds(origin: i32, length: i32, extent: usize) -> Range<usize> {
     clip(start.min(end))..clip(start.max(end))
 }
 
+/// Hosts count their IDs up, and a frame looks thousands of them up. Spreading them out is enough.
+#[derive(Default)]
+struct IdHasher(u64);
+
+impl Hasher for IdHasher {
+    fn write(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.write_u32(self.0 as u32 ^ byte as u32);
+        }
+    }
+    fn write_u32(&mut self, id: u32) {
+        self.0 = (id as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    }
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
 /// Independent surfaces addressed by host-assigned IDs. The pool never evicts
 /// live content. Call `remove` when its associated canvas is released.
 #[derive(Default)]
 pub struct Surfaces {
-    layers: HashMap<u32, Surface>,
+    layers: HashMap<u32, Surface, BuildHasherDefault<IdHasher>>,
     pixels: usize,
     // Reuse the lookup table between scaled blits and across frames.
     columns: Vec<usize>,
@@ -129,22 +148,23 @@ impl Surfaces {
         }
         let color = premultiply(rgba);
         let mode = Mode::from(mode);
-        if matches!(mode, Mode::Over) && color == 0 {
+        if color == 0 && !mode.erases() {
             return;
         }
-        let replace =
-            matches!(mode, Mode::Copy) || matches!(mode, Mode::Over) && color as u8 == 255;
-        for row in ys {
-            let range = surface.row(row, xs.clone());
-            let pixels = &mut surface.pixels[range];
-            if replace {
-                pixels.fill(color);
-            } else {
-                for pixel in pixels {
-                    *pixel = blend(color, *pixel, mode);
-                }
+        let replace = mode == Mode::Copy || mode == Mode::Over && color as u8 == 255;
+        if replace {
+            for row in ys {
+                let range = surface.row(row, xs.clone());
+                surface.pixels[range].fill(color);
             }
+            return;
         }
+        widely(|| {
+            for row in ys {
+                let range = surface.row(row, xs.clone());
+                composite(&mut surface.pixels[range], std::iter::repeat(color), mode);
+            }
+        });
     }
 
     /// Copy into a reusable straight RGBA8 presentation buffer. A missing
