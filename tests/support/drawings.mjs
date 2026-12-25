@@ -86,6 +86,13 @@ export function shaped(createCanvas) {
     picture((ctx) => (round(ctx), ctx.clip(), path(ctx), ctx.fill(rule)))
     picture((ctx) => (round(ctx), ctx.clip(), path(ctx), ctx.clip(rule), ctx.clearRect(0, 0, 40, 40)))
   }
+  // A place that is no number leaves the other rectangles alone.
+  picture((ctx) => {
+    ctx.rect(4, NaN, 9, 9)
+    ctx.rect(20, 5, 9, 9)
+    ctx.rect(6, 18, 9, 9)
+    ctx.fill()
+  })
   picture((ctx) => (ctx.scale(-1, 1), ctx.translate(-40, 0), path(ctx), ctx.fill()))
   picture((ctx) => {
     ctx.transform(2, 0, 0, 1, 3, 4)
@@ -98,6 +105,12 @@ export function shaped(createCanvas) {
       ctx.clip()
       ctx.globalCompositeOperation = mode
       ctx.fillRect(10, 10, 12, 30)
+    })
+    picture((ctx) => {
+      ctx.rect(0, 0, 20, 30)
+      ctx.clip()
+      ctx.globalCompositeOperation = mode
+      ctx.fillRect(25, 10, 8, 8)
     })
     picture((ctx) => {
       round(ctx)
@@ -142,6 +155,7 @@ export function shaped(createCanvas) {
     const image = ctx.getImageData(0, 0, 12, 12)
     ctx.putImageData(image, 20, 18, 2, 1, 8, 20)
     ctx.putImageData(image, 0, 24, 9, 9, -6, -20)
+    ctx.putImageData(image, 26, 2, 1.5, 2.5, 7.7, 5.9)
   })
   return pictures
 }

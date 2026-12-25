@@ -226,6 +226,7 @@ class PixelContext {
 
   fillRect(x, y, w, h) {
     const s = this.state
+    if (clears(s.mode)) return this.#cover((ctx) => ctx.fillRect(x, y, w, h))
     const clip = s.clip
     // The sprite and terrain painters submit whole-pixel runs by the
     // thousands. Skip edge rounding and intersection for runs fully inside.
@@ -241,7 +242,6 @@ class PixelContext {
       if (
         aligned &&
         !clip.bands &&
-        !clears(s.mode) &&
         typeof s.rgba === 'number' &&
         left >= clip.left &&
         top >= clip.top &&
@@ -254,8 +254,7 @@ class PixelContext {
         return
       }
     }
-    if (clears(s.mode)) this.#cover((ctx) => ctx.fillRect(x, y, w, h))
-    else this.#paint(x, y, w, h, s.rgba, s.mode)
+    this.#paint(x, y, w, h, s.rgba, s.mode)
   }
   clearRect(x, y, w, h) {
     this.#paint(x, y, w, h, 0, 1)
@@ -379,6 +378,8 @@ class PixelContext {
   putImageData({ width, height, data }, x, y, left = 0, top = 0, w = width, h = height) {
     let bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
     if (left || top || w !== width || h !== height) {
+      // Whole pixels only, like a browser.
+      ;[left, top, w, h] = [left, top, w, h].map(Math.trunc)
       const right = Math.min(width, Math.max(left, left + w))
       const bottom = Math.min(height, Math.max(top, top + h))
       left = Math.max(0, Math.min(left, left + w))
