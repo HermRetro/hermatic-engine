@@ -26,10 +26,12 @@ const quoteFlag = (arg) => "'" + arg.replaceAll("'", "'\\''") + "'"
 env.CFLAGS = [env.CFLAGS, ...maps.map(([from, to]) => quoteFlag('-ffile-prefix-map=' + from + '=' + to))]
   .filter(Boolean)
   .join(' ')
-const wasm = process.argv[2] === 'wasm'
-const args = wasm
-  ? ['-p', 'hermatic-traverse', '--target', 'wasm32-unknown-unknown']
-  : ['-p', 'hermatic-player']
+const parts = {
+  wasm: ['-p', 'hermatic-traverse', '--target', 'wasm32-unknown-unknown'],
+  // The player that compiles its scripts. The first build downloads V8 as a static library.
+  fast: ['-p', 'hermatic-player', '--no-default-features', '--features', 'fast'],
+}
+const args = parts[process.argv[2]] ?? ['-p', 'hermatic-player']
 const result = spawnSync(
   'cargo',
   ['build', '--locked', '--release', '--target-dir', resolve(cwd, 'target'), ...args],

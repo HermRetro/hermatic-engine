@@ -38,7 +38,7 @@ Boat and train endpoints are inclusive x coordinates of the body center. Both sl
 
 ## Native and browser hosts
 
-The JavaScript implementation runs when `globalThis.__traverse` is absent. The native QuickJS host can bind the Rust function directly.
+The JavaScript implementation runs when `globalThis.__traverse` is absent. The native players bind the Rust function directly, like this on QuickJS.
 
 ```rust
 global.set("__traverse", rquickjs::function::Func::from(hermatic_traverse::step))?;

@@ -1,5 +1,5 @@
 //! Deterministic native test driver. Replays have no access to the player's saves or speakers.
-use crate::{vm::Player, Game};
+use crate::{Game, Player, Scripts};
 use serde::Deserialize;
 use serde_json::json;
 use std::{ffi::OsString, fs, time::Instant};
@@ -12,7 +12,7 @@ struct Segment {
     keys: u32,
 }
 
-pub fn run(game: &Game, args: Vec<OsString>) -> Result<(), Box<dyn std::error::Error>> {
+pub fn run<S: Scripts>(game: &Game, args: Vec<OsString>) -> Result<(), Box<dyn std::error::Error>> {
     let mut route = vec![Segment { frames: 1, keys: 0 }];
     let mut capture = None;
     let mut args = args.into_iter();
@@ -35,7 +35,7 @@ pub fn run(game: &Game, args: Vec<OsString>) -> Result<(), Box<dyn std::error::E
         return Err("Use 1 to 216000 frames, at most 4096 segments and 12-bit controls".into());
     }
     let mut buffer = vec![0u8; (game.width * game.height * 4) as usize];
-    let player = Player::open(game, true)?;
+    let mut player = Player::<S>::open(game, true)?;
     let mut samples = Vec::new();
     let mut checkpoints = Vec::new();
     let mut report_bytes = 0;
@@ -64,7 +64,7 @@ pub fn run(game: &Game, args: Vec<OsString>) -> Result<(), Box<dyn std::error::E
     samples.sort_unstable_by(f64::total_cmp);
     println!(
         "{}",
-        json!({"frames":frames,"checkpoints":checkpoints,"surfaceBytes":player.bytes(),
+        json!({"frames":frames,"checkpoints":checkpoints,"surfaceBytes":player.host.surfaces.borrow().bytes(),
         "medianMs":samples[samples.len()/2],"p95Ms":samples[samples.len()*95/100],"maxMs":samples.last()})
     );
     Ok(())

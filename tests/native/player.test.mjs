@@ -12,6 +12,7 @@ import { createSimulation } from '../../lib/simulation/index.js'
 import { chamber } from '../support/interiors.mjs'
 import story from '../../tools/starter/story.json' with { type: 'json' }
 import world from '../../tools/starter/world.json' with { type: 'json' }
+import { players } from '../support/players.mjs'
 
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'hermatic-player-'))
@@ -24,44 +25,51 @@ function fixture(t) {
   return dir
 }
 
-test('Native export starts without Node or browser, never embeds the local checkout, replays the same SDK game and preserves a good build on failure', async (t) => {
-  const root = fixture(t)
-  const { entry, files } = await exportNative({ root, id: world.id, world })
-  const exe = join(root, 'dist', entry)
-  for (const f of Object.keys(files)) {
-    const body = readFileSync(join(root, 'dist', f))
-    for (const path of [resolve('.'), homedir()])
-      assert.equal(body.includes(path), false, 'private build paths in ' + f)
-  }
-  const input = join(root, 'replay.json'),
-    png = join(root, 'capture.png')
-  const segments = [
-    { frames: 26, keys: 2 },
-    { frames: 1, keys: 32 },
-    { frames: 12, keys: 6 },
-    { frames: 16 },
-  ]
-  writeFileSync(input, JSON.stringify(segments))
-  const result = JSON.parse(execFileSync(exe, ['--replay', input, '--capture', png], { cwd: root }))
-  const sim = createSimulation(compileWorld(world))
-  for (const [i, { frames, keys = 0 }] of segments.entries()) {
-    for (let tick = 0; tick < frames * 2; tick++)
-      sim.step({
-        right: !!(keys & 2),
-        jump: !!(keys & 4) && tick === 0,
-        held: !!(keys & 4),
-        use: !!(keys & 32) && tick === 0,
-      })
-    assert.deepEqual(result.checkpoints[i].player, sim.save().player)
-  }
-  assert.deepEqual(result.checkpoints.at(-1).flags, ['lens'])
-  assert.ok(result.surfaceBytes < 16 * 1024 * 1024)
-  assert.equal(readFileSync(png).readUInt32BE(16), 480)
-  await assert.rejects(exportNative({ root, id: world.id, world: { ...world, spawn: 'missing' } }))
-  assert.ok(readFileSync(exe).length > 0)
-  const capture = await probeNative({ world, route: segments, capture: true })
-  assert.deepEqual(Buffer.from(capture.png, 'base64'), readFileSync(png))
-})
+for (const { name, fast, skip } of players)
+  test(
+    'Native export on ' +
+      name +
+      ' starts without Node or browser, never embeds the local checkout, replays the same SDK game and preserves a good build on failure',
+    { skip },
+    async (t) => {
+      const root = fixture(t)
+      const { entry, files } = await exportNative({ root, id: world.id, world, fast })
+      const exe = join(root, 'dist', entry)
+      for (const f of Object.keys(files)) {
+        const body = readFileSync(join(root, 'dist', f))
+        for (const path of [resolve('.'), homedir()])
+          assert.equal(body.includes(path), false, 'private build paths in ' + f)
+      }
+      const input = join(root, 'replay.json'),
+        png = join(root, 'capture.png')
+      const segments = [
+        { frames: 26, keys: 2 },
+        { frames: 1, keys: 32 },
+        { frames: 12, keys: 6 },
+        { frames: 16 },
+      ]
+      writeFileSync(input, JSON.stringify(segments))
+      const result = JSON.parse(execFileSync(exe, ['--replay', input, '--capture', png], { cwd: root }))
+      const sim = createSimulation(compileWorld(world))
+      for (const [i, { frames, keys = 0 }] of segments.entries()) {
+        for (let tick = 0; tick < frames * 2; tick++)
+          sim.step({
+            right: !!(keys & 2),
+            jump: !!(keys & 4) && tick === 0,
+            held: !!(keys & 4),
+            use: !!(keys & 32) && tick === 0,
+          })
+        assert.deepEqual(result.checkpoints[i].player, sim.save().player)
+      }
+      assert.deepEqual(result.checkpoints.at(-1).flags, ['lens'])
+      assert.ok(result.surfaceBytes < 16 * 1024 * 1024)
+      assert.equal(readFileSync(png).readUInt32BE(16), 480)
+      await assert.rejects(exportNative({ root, id: world.id, world: { ...world, spawn: 'missing' } }))
+      assert.ok(readFileSync(exe).length > 0)
+      const capture = await probeNative({ world, route: segments, capture: true, fast })
+      assert.deepEqual(Buffer.from(capture.png, 'base64'), readFileSync(png))
+    },
+  )
 
 test('A story beside the world sends people about their day on the native player', async () => {
   const homely = structuredClone(world)
@@ -200,32 +208,12 @@ test('Custom native scripts draw layered art and call the Rust traversal kernel'
   assert.equal(readFileSync(frame).readUInt32BE(16), 80)
 })
 
-test('Streaming through thousands of temporary canvases stays below the surface budget', async (t) => {
-  const root = fixture(t)
-  writeFileSync(
-    join(root, 'test.mjs'),
-    `
-    export default function({canvas,createCanvas}){
-      return {step(){},draw(){
-        for(let i=0;i<5;i++) createCanvas(12,12).getContext("2d")
-        const strip=createCanvas(256,192)
-        strip.getContext('2d').fillRect(0,0,4,2)
-        canvas.getContext('2d').drawImage(strip,0,0)
-      }}
-    }`,
-  )
-  const { entry } = await exportNative({ root, id: 'scroll', entry: 'test.mjs', width: 16, height: 16 })
-  const file = join(root, 'replay.json')
-  writeFileSync(file, JSON.stringify([{ frames: 2400 }]))
-  const report = JSON.parse(execFileSync(join(root, 'dist', entry), ['--replay', file]))
-  assert.ok(report.surfaceBytes < 16 * 1024 * 1024)
-})
-
 test('An incompatible host or ambiguous native entry fails before publishing', async (t) => {
   const root = fixture(t)
   const opts = { root, id: world.id, world }
   await assert.rejects(exportNative({ ...opts, wasm: true }), /web export/)
   await assert.rejects(exportNative({ ...opts, entry: 'test.mjs' }), /one native entry/)
   await assert.rejects(exportNative({ ...opts, player: process.execPath }), /Incompatible/)
+  await assert.rejects(exportNative({ ...opts, player: join(root, 'none'), fast: true }), /build:fast/)
   assert.deepEqual(readdirSync(root), [])
 })

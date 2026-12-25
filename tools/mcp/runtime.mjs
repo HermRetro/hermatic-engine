@@ -165,6 +165,7 @@ export function registerRuntime(tool, store, options) {
         revision,
         wasm: z.boolean().optional(),
         streaming: z.boolean().optional(),
+        fast: z.boolean().optional().describe('Native only. Compile the scripts with V8.'),
         target: z.enum(['web', 'portable', 'pwa', 'webview', 'native']).optional(),
       },
       async (args) => {
@@ -184,6 +185,7 @@ export function registerRuntime(tool, store, options) {
             return {
               ...(await exportNative({
                 wasm: args.wasm,
+                fast: args.fast,
                 root,
                 id: current.world.id,
                 world: current.world,
@@ -193,6 +195,7 @@ export function registerRuntime(tool, store, options) {
               revision: current.revision,
             }
           }
+          if (args.fast) throw new ProjectError('The fast player belongs to native exports')
           const { exportWeb } = await import('../web.mjs')
           const alias = [
             'world',

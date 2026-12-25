@@ -17,6 +17,7 @@
     "setup": "npm run build && playwright-core install chromium --only-shell",
     "mcp": "node tools/cli/main.mjs mcp",
     "build:native": "node tools/native/build.mjs",
+    "build:fast": "node tools/native/build.mjs fast",
     "build:wasm": "node tools/native/build.mjs wasm",
     "test:native": "npm run build && npm run build:native && npm run build:wasm && cargo test --workspace --locked && node --test tests/native/*.test.mjs"
   },

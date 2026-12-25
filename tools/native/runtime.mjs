@@ -5,10 +5,21 @@ import { PixelCanvas } from './canvas.mjs'
 globalThis.OffscreenCanvas = PixelCanvas
 globalThis.performance = { now: __now }
 globalThis.structuredClone ??= (json) => JSON.parse(JSON.stringify(json))
+// QuickJS brings these three along, V8 leaves them to its host.
+globalThis.queueMicrotask ??= (job) => void Promise.resolve().then(job)
+globalThis.atob ??= (text) =>
+  Array.from(Uint8Array.fromBase64(String(text)), (byte) => String.fromCharCode(byte)).join('')
+globalThis.btoa ??= (text) => Uint8Array.from(String(text), latin).toBase64()
 globalThis.localStorage = {
   getItem: (key) => __get(String(key)) ?? null,
   setItem: (key, value) => __set(String(key), String(value)),
   removeItem: (key) => __set(String(key), null),
+}
+
+function latin(letter) {
+  const code = letter.charCodeAt(0)
+  if (letter.length > 1 || code > 255) throw new RangeError('btoa() takes characters up to 255')
+  return code
 }
 
 export function start(create, width, height) {

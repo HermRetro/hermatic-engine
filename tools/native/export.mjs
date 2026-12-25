@@ -6,8 +6,16 @@ import { ProjectError } from '../problem.mjs'
 import { replaceBuild } from '../publish-build.mjs'
 
 const suffix = (host) => (host === 'win32' ? '.exe' : '')
-export const installedPlayer = () =>
-  resolve(engineRoot, 'target/release/hermatic-player' + suffix(process.platform))
+// The fast player compiles the scripts instead of interpreting them, at five times the size.
+export const installedPlayer = (fast = false) =>
+  resolve(
+    engineRoot,
+    'target/release/hermatic-player' + (fast ? '-fast' : '') + suffix(process.platform),
+  )
+export const missingPlayer = (fast = false) =>
+  'Build the native player in the engine checkout with npm run build:' +
+  (fast ? 'fast' : 'native') +
+  ' first.'
 
 function plist(id, title) {
   const escaped = title.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
@@ -31,17 +39,15 @@ export async function exportNative(options) {
     id,
     title = gameTitle(id),
     platform = process.platform,
+    fast = false,
     player,
   } = options
   if (!['linux', 'darwin', 'win32'].includes(platform) || (!player && platform !== process.platform))
     throw new ProjectError('Provide a compiled native player for the requested platform.')
   if (options.wasm)
     throw new ProjectError('WASM is a web export option. Native games already use Rust traversal.')
-  const binary = player ?? installedPlayer()
-  if (!(await stat(binary).catch(() => null))?.isFile())
-    throw new ProjectError(
-      'Build the native player in the engine checkout with npm run build:native first.',
-    )
+  const binary = player ?? installedPlayer(fast)
+  if (!(await stat(binary).catch(() => null))?.isFile()) throw new ProjectError(missingPlayer(fast))
   const image = await readFile(binary)
   const magic = image.subarray(0, 4).toString('hex')
   const matches =
