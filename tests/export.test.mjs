@@ -4,6 +4,7 @@ import { mkdtemp, readFile, readdir, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { pathToFileURL } from 'node:url'
 import { exportWeb } from '@hermretro/hermatic-engine/export/web'
 import { createSession } from '@hermretro/hermatic-engine/editor/session'
 
@@ -121,6 +122,49 @@ addEventListener('click', async ({ target }) => (await scenes[target.id]()).ente
   assert.doesNotMatch((await read(Object.keys(stats.startup))).join(''), /between/)
   const deferred = (await read(Object.keys(stats.deferred))).join('')
   for (const [a, b] of shared) assert.ok(deferred.includes(`between ${a} and ${b}`))
+})
+
+test('Shared files that need each other run every module after the ones it imports', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'hermatic-order-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  await writeFile(join(root, 'package.json'), '{ "type": "module" }')
+  await writeFile(join(root, 'index.html'), '<script type="module" src="./main.js"></script>')
+  // What each part calls as soon as it is loaded. Two of them are too large to be joined with others.
+  const needs = [[], [0], [0, 1], [1], [0, 2, 3]]
+  const large = [0, 2]
+  const scenes = { bay: [2, 4], loft: [1, 3], pier: [3, 4], hill: [0, 1, 2] }
+  const imports = (name, list) =>
+    list.map((n) => `import { ${name}${n} } from './part${n}.js'\n`).join('')
+  for (const [i, list] of needs.entries())
+    await writeFile(
+      join(root, `part${i}.js`),
+      `${imports('make', list)}const text = '${'x'.repeat(large.includes(i) ? 70_000 : 1)}'
+export const make${i} = (by) => 'made by ${i} for ' + by + text.length
+export const kept${i} = [${list.map((n) => `make${n}(${i})`)}]`,
+    )
+  for (const [name, list] of Object.entries(scenes))
+    await writeFile(
+      join(root, name + '.js'),
+      `${imports('kept', list)}export const enter = () => [${list.map((n) => 'kept' + n)}]`,
+    )
+  await writeFile(
+    join(root, 'main.js'),
+    `const scenes = { ${Object.keys(scenes).map((name) => `${name}: () => import('./${name}.js')`)} }
+addEventListener('click', async ({ target }) => (await scenes[target.id]()).enter())`,
+  )
+  const { stats } = await exportWeb({ id: 'order', root, streaming: true, logLevel: 'silent' })
+  const made = (i) => needs[i].map((n) => `made by ${n} for ${i}${large.includes(n) ? 70_000 : 1}`)
+  const entered = []
+  for (const name of Object.keys(stats.deferred)) {
+    const { enter } = await import(pathToFileURL(join(root, 'dist', name)))
+    if (enter) entered.push(JSON.stringify(enter()))
+  }
+  assert.deepEqual(
+    entered.sort(),
+    Object.values(scenes)
+      .map((list) => JSON.stringify(list.map(made)))
+      .sort(),
+  )
 })
 
 test('Portable HTML keeps explicitly linked icons and no external script or image files', async (t) => {
