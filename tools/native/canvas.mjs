@@ -305,6 +305,7 @@ class PixelContext {
   }
 
   drawImage(image, sx, sy, sw, sh, dx, dy, dw, dh) {
+    if (!(image instanceof PixelCanvas)) throw new TypeError('The desktop canvas draws canvases only')
     if (arguments.length === 3 || arguments.length === 5) {
       dx = sx
       dy = sy
