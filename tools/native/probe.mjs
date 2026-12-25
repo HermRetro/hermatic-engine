@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { ProjectError } from '../problem.mjs'
 import { bundleGame } from './bundle.mjs'
-import { installedPlayer, missingPlayer } from './export.mjs'
+import { installedPlayer, missingPlayer } from './installed.mjs'
 
 const exec = promisify(execFile)
 export async function probeNative({ world, config, story, route, capture, fast }) {
