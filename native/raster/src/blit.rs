@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use crate::pixel::{composite, scale, widely, Mode};
+use crate::pixel::{composite, scale, widely, Mode, Paint};
 use crate::{Surface, Surfaces};
 
 /// Coordinates for one axis of a clipped nearest-neighbor draw.
@@ -141,27 +141,60 @@ impl Surfaces {
             self.columns
                 .extend(xs.clone().map(|i| x.sample(i) as usize));
         }
-        widely(|| {
-            for row in ys {
-                let from = y.sample(row);
-                if !(0..source.height as i64).contains(&from) {
-                    continue;
-                }
-                let range = target.row(row, xs.clone());
-                let out = &mut target.pixels[range];
-                let input = row_pixels(source, from as usize);
-                if !same {
-                    paint(out, self.columns.iter().map(|&i| input[i]), alpha, mode);
-                    continue;
-                }
-                let input = input[start..start + xs.len()].iter().copied();
-                if x.length > 0 {
-                    paint(out, input, alpha, mode);
-                } else {
-                    paint(out, input.rev(), alpha, mode);
-                }
-            }
+        widely(Image {
+            target,
+            source,
+            xs,
+            ys,
+            y,
+            start,
+            backwards: x.length < 0,
+            columns: (!same).then_some(&self.columns),
+            alpha,
+            mode,
         });
+    }
+}
+
+/// The visible part of an image on its way to the target.
+struct Image<'a> {
+    target: &'a mut Surface,
+    source: &'a Surface,
+    xs: Range<usize>,
+    ys: Range<usize>,
+    y: Axis,
+    /// The leftmost column of the source.
+    start: usize,
+    backwards: bool,
+    /// Where each column of a scaled image comes from.
+    columns: Option<&'a Vec<usize>>,
+    alpha: u8,
+    mode: Mode,
+}
+
+impl Paint for Image<'_> {
+    #[inline(always)]
+    fn paint(self) {
+        let (alpha, mode) = (self.alpha, self.mode);
+        for row in self.ys {
+            let from = self.y.sample(row);
+            if !(0..self.source.height as i64).contains(&from) {
+                continue;
+            }
+            let range = self.target.row(row, self.xs.clone());
+            let out = &mut self.target.pixels[range];
+            let input = row_pixels(self.source, from as usize);
+            if let Some(columns) = self.columns {
+                shade(out, columns.iter().map(|&i| input[i]), alpha, mode);
+                continue;
+            }
+            let input = input[self.start..self.start + out.len()].iter().copied();
+            if self.backwards {
+                shade(out, input.rev(), alpha, mode);
+            } else {
+                shade(out, input, alpha, mode);
+            }
+        }
     }
 }
 
@@ -169,8 +202,8 @@ fn row_pixels(surface: &Surface, y: usize) -> &[u32] {
     &surface.pixels[surface.row(y, 0..surface.width)]
 }
 
-#[inline]
-fn paint(out: &mut [u32], input: impl Iterator<Item = u32>, alpha: u8, mode: Mode) {
+#[inline(always)]
+fn shade(out: &mut [u32], input: impl Iterator<Item = u32>, alpha: u8, mode: Mode) {
     if alpha == 255 {
         composite(out, input, mode);
     } else {

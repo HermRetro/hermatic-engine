@@ -35,7 +35,9 @@ pub fn run<S: Scripts>(game: &Game, args: Vec<OsString>) -> Result<(), Box<dyn s
         return Err("Use 1 to 216000 frames, at most 4096 segments and 12-bit controls".into());
     }
     let mut buffer = vec![0u8; (game.width * game.height * 4) as usize];
+    let start = Instant::now();
     let mut player = Player::<S>::open(game, true)?;
+    let start = start.elapsed().as_secs_f64() * 1000.0;
     let mut samples = Vec::new();
     let mut checkpoints = Vec::new();
     let mut report_bytes = 0;
@@ -65,7 +67,7 @@ pub fn run<S: Scripts>(game: &Game, args: Vec<OsString>) -> Result<(), Box<dyn s
     println!(
         "{}",
         json!({"frames":frames,"checkpoints":checkpoints,"surfaceBytes":player.host.surfaces.borrow().bytes(),
-        "medianMs":samples[samples.len()/2],"p95Ms":samples[samples.len()*95/100],"maxMs":samples.last()})
+        "startMs":start,"medianMs":samples[samples.len()/2],"p95Ms":samples[samples.len()*95/100],"maxMs":samples.last()})
     );
     Ok(())
 }
