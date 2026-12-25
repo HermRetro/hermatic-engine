@@ -66,7 +66,7 @@ The host calls step at 120 Hz and draw once per frame, with fractional interpola
 
 ## Repeatable verification
 
-Pass `--replay route.json` or `--capture frame.png` to a packaged executable. These run offscreen without sound or disk saves. Captures require a fresh filename. Each replay segment holds a bitmask for a number of frames at 60 fps. The JSON report includes a snapshot after every segment, pixel buffer memory and CPU timings including rasterization. Display latency is excluded.
+Pass `--replay route.json` or `--capture frame.png` to a packaged executable. These run offscreen without sound or disk saves. Captures require a fresh filename. Each replay segment holds a bitmask for a number of frames at 60 fps. The JSON report includes a snapshot after every segment, pixel buffer memory and CPU timings including rasterization, with `startMs` for running the game's script before the first frame. Display latency is excluded.
 
 ```json
 [{ "frames": 26, "keys": 2 }, { "frames": 1, "keys": 32 }, { "frames": 12 }]

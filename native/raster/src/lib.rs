@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 use std::ops::Range;
 
-use pixel::{composite, premultiply, straight, widely, Mode};
+use pixel::{composite, premultiply, straight, widely, Mode, Paint};
 
 const MAX_SIDE: u32 = 16384;
 const MAX_PIXELS: usize = 16 * 1024 * 1024;
@@ -159,11 +159,12 @@ impl Surfaces {
             }
             return;
         }
-        widely(|| {
-            for row in ys {
-                let range = surface.row(row, xs.clone());
-                composite(&mut surface.pixels[range], std::iter::repeat(color), mode);
-            }
+        widely(Solid {
+            surface,
+            xs,
+            ys,
+            color,
+            mode,
         });
     }
 
@@ -233,6 +234,25 @@ impl Surfaces {
                 *pixel = premultiply(u32::from_be_bytes(*channels));
             }
         });
+    }
+}
+
+struct Solid<'a> {
+    surface: &'a mut Surface,
+    xs: Range<usize>,
+    ys: Range<usize>,
+    color: u32,
+    mode: Mode,
+}
+
+impl Paint for Solid<'_> {
+    #[inline(always)]
+    fn paint(self) {
+        for row in self.ys {
+            let range = self.surface.row(row, self.xs.clone());
+            let out = &mut self.surface.pixels[range];
+            composite(out, std::iter::repeat(self.color), self.mode);
+        }
     }
 }
 

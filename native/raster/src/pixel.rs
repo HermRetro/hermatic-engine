@@ -124,9 +124,9 @@ fn over(src: u32, dst: u32) -> u32 {
 
 /// Blends a row of sources onto the pixels below them. The mode is chosen once
 /// for the whole row, so that the compiler can handle several pixels at a time.
-#[inline]
+#[inline(always)]
 pub(crate) fn composite(out: &mut [u32], sources: impl Iterator<Item = u32>, mode: Mode) {
-    #[inline]
+    #[inline(always)]
     fn each(out: &mut [u32], sources: impl Iterator<Item = u32>, blend: impl Fn(u32, u32) -> u32) {
         for (dst, src) in out.iter_mut().zip(sources) {
             *dst = blend(src, *dst);
@@ -162,22 +162,27 @@ pub(crate) fn composite(out: &mut [u32], sources: impl Iterator<Item = u32>, mod
     }
 }
 
-/// Runs a loop over pixels with the wide registers most computers have. A game
-/// has to start on the others as well, so this is decided while it runs.
-#[inline]
-pub(crate) fn widely<T>(work: impl FnOnce() -> T) -> T {
+/// A loop over many pixels. Implementations are always inlined, or they would be
+/// compiled once for every computer instead of once for each kind.
+pub(crate) trait Paint {
+    fn paint(self);
+}
+
+/// Paints with the wide registers most computers have. A game has to start on
+/// the others as well, so this is decided while it runs.
+pub(crate) fn widely(work: impl Paint) {
     #[cfg(target_arch = "x86_64")]
     {
         #[target_feature(enable = "avx2")]
-        fn wide<T>(work: impl FnOnce() -> T) -> T {
-            work()
+        fn wide(work: impl Paint) {
+            work.paint();
         }
         if std::arch::is_x86_feature_detected!("avx2") {
             // SAFETY: this computer has just said that it knows them.
             return unsafe { wide(work) };
         }
     }
-    work()
+    work.paint();
 }
 
 #[inline]
