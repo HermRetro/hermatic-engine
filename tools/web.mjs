@@ -6,7 +6,7 @@ import { portablePage } from './portable.mjs'
 import { build } from 'vite'
 import { replaceBuild } from './publish-build.mjs'
 import { ProjectError } from './problem.mjs'
-import { streamingOutput, streamingStats } from './web/streaming.mjs'
+import { needEachOther, streamingOutput, streamingStats } from './web/streaming.mjs'
 
 // Bundler diagnostics name the project's own files. Report them without
 // terminal styling or the host path so an agent can act on them.
@@ -50,31 +50,33 @@ export async function exportWeb({
   const assetsDir = 'assets/' + id
   return replaceBuild(root, async (stage) => {
     const dist = resolve(stage, 'dist')
-    const { output } = await build({
-      root,
-      base: target === 'web' ? '/' : './',
-      plugins,
-      configFile: false,
-      logLevel,
-      resolve: { alias },
-      envDir: false,
-      publicDir: false,
-      mode: 'production',
-      build: {
-        outDir: dist,
-        assetsDir,
-        sourcemap: false,
-        ...(portable ? { modulePreload: false } : split ? { modulePreload: { polyfill: false } } : {}),
-        ...(portable ? { assetsInlineLimit: () => true, cssCodeSplit: false } : {}),
-        rolldownOptions: {
-          input: resolve(root, entry),
-          ...(split ? { output: streamingOutput(assetsDir) } : {}),
-          ...(portable ? { output: { codeSplitting: false } } : {}),
+    const bundle = (layout) =>
+      build({
+        root,
+        base: target === 'web' ? '/' : './',
+        plugins,
+        configFile: false,
+        logLevel,
+        resolve: { alias },
+        envDir: false,
+        publicDir: false,
+        mode: 'production',
+        build: {
+          outDir: dist,
+          assetsDir,
+          sourcemap: false,
+          ...(portable ? { modulePreload: false } : split ? { modulePreload: { polyfill: false } } : {}),
+          ...(portable ? { assetsInlineLimit: () => true, cssCodeSplit: false } : {}),
+          rolldownOptions: { input: resolve(root, entry), output: layout },
         },
-      },
-    }).catch((error) => {
-      throw buildProblem(error, root)
-    })
+      }).catch((error) => {
+        throw buildProblem(error, root)
+      })
+    const layout = split ? streamingOutput(assetsDir) : portable ? { codeSplitting: false } : {}
+    let { output } = await bundle(layout)
+    // Keeping the order makes the files a little larger, so only those games pay for it that need it.
+    if (split && needEachOther(output))
+      ({ output } = await bundle({ ...layout, strictExecutionOrder: true }))
     const files = {}
     for (const item of output) {
       const name = item.fileName

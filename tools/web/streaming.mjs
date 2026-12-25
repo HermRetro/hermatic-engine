@@ -25,6 +25,18 @@ export function streamingOutput(assetsDir) {
   }
 }
 
+// Shared files can end up importing each other. One of them would then run before
+// what it calls is there, unless the bundler keeps the order of the source.
+export function needEachOther(output) {
+  const waiting = new Map(output.map((item) => [item.fileName, item.imports ?? []]))
+  for (let left = Infinity; waiting.size < left;) {
+    left = waiting.size
+    for (const [name, imports] of waiting)
+      if (!imports.some((other) => waiting.has(other))) waiting.delete(name)
+  }
+  return waiting.size > 0
+}
+
 export function startupFiles(output, entry) {
   const bundle = new Map(output.map((item) => [item.fileName, item]))
   const html = bundle.get(entry).source

@@ -26,7 +26,7 @@ console.log(stats.startupBytes, stats.deferredBytes)
 console.table(stats.deferred)
 ```
 
-The default web target writes hashed chunks under `dist/assets/coast/` and preloads shared startup dependencies. Deferred modules request their dependencies on demand. Code that several scenes share lies in files of its own, small pieces together, so a scene may fetch a little more than it uses. Serve the entire asset directory at `/assets/coast/`. The HTML can be returned for a missing page at any depth with HTTP status 404. Serve the assets themselves with a success status and their correct content types. The webview target uses relative URLs for a packaged app.
+The default web target writes hashed chunks under `dist/assets/coast/` and preloads shared startup dependencies. Deferred modules request their dependencies on demand. Code that several scenes share lies in files of its own, small pieces together, so a scene may fetch a little more than it uses. If two of these files need each other, the exporter keeps the order in which the source runs, which makes them slightly larger. Serve the entire asset directory at `/assets/coast/`. The HTML can be returned for a missing page at any depth with HTTP status 404. Serve the assets themselves with a success status and their correct content types. The webview target uses relative URLs for a packaged app.
 
 ## Reading the report
 
