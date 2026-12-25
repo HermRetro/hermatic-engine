@@ -321,7 +321,8 @@ fn blit(scope: &mut PinScope, args: Args, _: ReturnValue<Value>) {
     host(args.data()).blit(dst, src, rest);
 }
 
-// A frame fills and blits thousands of times. Compiled scripts call these two directly.
+// A frame fills and blits thousands of times. Compiled scripts call these two directly. On a Mac with an
+// Apple processor V8 passes at most eight values this way and calls `blit` above instead.
 #[allow(clippy::too_many_arguments)]
 extern "C" fn fill_directly(
     _this: Local<Value>,

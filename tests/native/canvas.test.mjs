@@ -9,6 +9,10 @@ import { bundleGame } from '../../tools/native/bundle.mjs'
 import { blended, modes, shaped } from '../support/drawings.mjs'
 import { players } from '../support/players.mjs'
 
+// On x64 a browser stays within 3 steps for blended colors and 2 for shapes. On ARM it rounds
+// differently, see parity.test.mjs, so allow as much more there.
+const rounding = process.arch === 'x64' ? 0 : 2
+
 async function onDesktop(t, player, draw, input) {
   const dir = mkdtempSync(join(tmpdir(), 'hermatic-canvas-'))
   t.after(() => rmSync(dir, { recursive: true }))
@@ -65,7 +69,7 @@ for (const player of players) {
           await inBrowser(blended, mode),
         ]
         const worst = furthest(desktop, web)
-        assert.ok(worst <= 3, 'colors differ by up to ' + worst)
+        assert.ok(worst <= 3 + rounding, 'colors differ by up to ' + worst)
       })
 
     test('fill, clip, cover and reset alike', async (t) => {
@@ -73,7 +77,7 @@ for (const player of players) {
       const size = 40 * 40 * 4
       for (let i = 0; i < web.length; i += size) {
         const worst = furthest(desktop.slice(i, i + size), web.slice(i, i + size))
-        assert.ok(worst <= 2, 'picture ' + i / size + ' differs by up to ' + worst)
+        assert.ok(worst <= 2 + rounding, 'picture ' + i / size + ' differs by up to ' + worst)
       }
     })
   })
