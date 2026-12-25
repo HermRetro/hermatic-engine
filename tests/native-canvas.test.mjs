@@ -337,6 +337,8 @@ test('reset clears the canvas and everything about the context', (t) => {
 test('what the desktop canvas has not says its name', (t) => {
   const { canvas } = host(t)
   const ctx = canvas(4, 4).getContext('2d')
+  for (const image of [null, { width: 4, height: 4 }])
+    assert.throws(() => ctx.drawImage(image, 0, 0), /draws canvases only/)
   for (const name of ['arc', 'lineTo', 'stroke', 'rotate', 'roundRect', 'createPattern'])
     assert.throws(() => ctx[name](1, 2, 3), new TypeError(`The desktop canvas has no ${name}()`))
 })
